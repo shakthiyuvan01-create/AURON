@@ -147,13 +147,13 @@ def match_all(text: str) -> list[dict]:
 # ── Running ─────────────────────────────────────────────────────────────────
 
 def _native_open(url: str, browser: str | None) -> str:
-    from actions.browser_control import _open_native
-    return _open_native(url, browser)
+    from actions.browser_control import open_in_browser
+    return open_in_browser(url, browser)
 
 
 def _web_results(query: str) -> list[dict]:
-    from actions.web_search import _ddg_search
-    return _ddg_search(query, max_results=6)
+    from actions.web_search import results
+    return results(query, max_results=6)
 
 
 _SKIP_HOSTS = ("duckduckgo.com", "google.com/search", "bing.com/search", "bing.com/aclick")

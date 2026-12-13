@@ -16,8 +16,6 @@ Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`)
 - `actions/game_updater.py`
 - `actions/proactive.py`
 - `actions/screen_processor.py`
-- `actions/system_monitor.py`
-- `actions/weather_report.py`
 - `core/_smoke_harness.py`
 - `core/appidentity.py`
 - `core/code_checks.py`
@@ -44,7 +42,6 @@ Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`)
 - `core/tasks/tools.py`
 - `core/tasks/web.py`
 - `core/tts.py`
-- `core/undo.py`
 - `dashboard/static/login.html`
 - `memory/memory_manager.py`
 
@@ -52,18 +49,9 @@ Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`)
 
 Same author and series as Mark-LVII; check its terms before redistributing.
 
-- `actions/browser_control.py`
-- `actions/computer_control.py`
 - `actions/desktop.py`
 - `actions/dev_agent.py`
-- `actions/file_controller.py`
-- `actions/file_processor.py`
 - `actions/flight_finder.py`
-- `actions/open_app.py`
-- `actions/reminder.py`
-- `actions/send_message.py`
-- `actions/web_search.py`
-- `actions/youtube_video.py`
 - `core/action_loader.py`
 - `core/config_manager.py`
 - `core/memory/config_manager.py`
@@ -97,7 +85,6 @@ See that project's license. Its trademark notice forbids presenting a fork as an
 - `actions/ppt_builder.py`
 - `actions/ppt_template_workflow.py`
 - `core/agent/task_queue.py`
-- `core/device_location.py`
 - `smart_home/providers/base.py`
 - `smart_home/providers/builtin.py`
 - `smart_home/service.py`
@@ -107,4 +94,3 @@ See that project's license. Its trademark notice forbids presenting a fork as an
 
 Same author as Brahma Sol; same caution.
 
-- `actions/daily_briefing.py`

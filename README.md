@@ -18,7 +18,24 @@
 
 ## 1. What IRA is
 
-IRA (Intelligent Responsive Assistant) is an AI assistant that lives on your Windows PC. You talk to it with your voice or type to it, and it answers out loud. It can open apps, search the web, read your screen, manage files, play music, take notes, brief you on the news and weather, and much more. IRA uses online AI services (Gemini and Xkiro) for its brain, and can also use a free AI model that runs on your own computer (Ollama), so it keeps working when the internet doesn't. The first time IRA starts on a new computer, it asks who you are and how you'd like it to talk. After that it calls you by your name.
+IRA (Intelligent Responsive Assistant) is an AI assistant that lives on your Windows PC. You talk to it with your voice or type to it, and it answers out loud in its own voice, **Iris**. IRA opens straight to its main screen: there is no face scan or password to get in. It uses online AI services (Gemini and Xkiro) for its brain, and can also use a free AI model that runs on your own computer (Ollama), so it keeps working when the internet doesn't. The first time IRA starts on a new computer, it asks who you are and how you'd like it to talk. After that it calls you by your name.
+
+### What IRA can do
+
+| Ask IRA to… | For example |
+|---|---|
+| Open apps and websites | "Open VS Code", "open WhatsApp" (opens the web version if the app isn't installed) |
+| Search the web and read the news | "What's the latest on the cricket score?", "search for best laptops under 60k" |
+| Tell you the weather | "Weather tomorrow", "will it rain in Hyderabad on Saturday?" |
+| Set reminders | "Remind me at 6 pm to call Amma" (a Windows notification with a sound, even if IRA is closed) |
+| Brief you on your day | "Good morning" / "daily briefing": weather, today's reminders, battery, storage and anything worth tidying |
+| Manage your files | Find, copy, move, rename, zip, delete to the Recycle Bin, tidy the Desktop. Every change IRA makes to your files can be undone |
+| Read and work with files | Summarise a PDF or Word file, describe a photo, filter or sort a spreadsheet, convert files |
+| Use a browser for you | Fill in a page, click buttons and read the result, in Chrome, Edge, Brave, Opera or Vivaldi |
+| Control the PC | Type, press shortcuts, switch windows, take screenshots; mouse moves only while you allow it |
+| Send messages | WhatsApp, Telegram, Signal, Discord, Instagram or Messenger. IRA shows the message and asks before sending |
+| Play YouTube | "Play Tum Hi Ho", "search YouTube for lofi", "summarise this video", "what's popular this week" |
+| Watch your PC's health | Warns you out loud when memory, the processor or the temperature stays too high |
 
 ---
 
@@ -49,7 +66,7 @@ Prefer to do it by hand? Follow steps 1 to 3 below.
 
 1. Open <https://github.com/shakthiyuvan01-create/Ira-V1.0>.
 2. Click the green **Code** button, then **Download ZIP**.
-3. **Before extracting:** right-click the downloaded ZIP, choose **Properties**, tick **Unblock** at the bottom, and click **OK**. This stops Smart App Control from blocking `Setup IRA.bat` (see [Troubleshooting](#7-troubleshooting)). If there is no Unblock box, the file is already fine.
+3. **Before extracting:** right-click the downloaded ZIP, choose **Properties**, tick **Unblock** at the bottom, and click **OK**. This stops Smart App Control from blocking `Setup IRA.bat` (see [Troubleshooting](#8-troubleshooting)). If there is no Unblock box, the file is already fine.
 4. Right-click the ZIP again, choose **Extract All…**, and extract it somewhere easy, such as `C:\IRA`.
 
 You'll get an IRA folder with three things to double-click, plus the `Application` folder and a few developer files:
@@ -112,7 +129,7 @@ IRA updates itself. A few seconds after it starts, and every 3 hours while it is
 
 ## 3. First-run setup (what you will see)
 
-When IRA starts on a new computer, it first asks to register your face for face unlock (you can use a password instead). Then a **Welcome to IRA** window walks you through five short steps. It takes about 5 minutes and only happens once.
+When IRA starts on a new computer, a **Welcome to IRA** window walks you through five short steps. There is no face scan or password: after this, IRA opens straight to its main screen every time. It takes about 5 minutes and only happens once.
 
 ![IRA's first-run window](docs/images/onboarding-first-run.png)
 
@@ -372,16 +389,6 @@ Run **`Application\tools\Launch IRA (debug).bat`** and read the error in the bla
 </details>
 
 <details>
-<summary><b>Face unlock doesn't recognise me / the camera won't start</b></summary>
-
-- Make sure no other app (Zoom, Teams, the Camera app) is using the webcam, and that **Windows Settings → Privacy & security → Camera** allows desktop apps.
-- Sit facing a light, not with a window behind you.
-- Use the **password** option on the lock screen to get in.
-- To turn face lock off, add `IRA_FACE_LOCK=0` to `Application\.env`.
-- To register your face again, delete `face.npz` in `%APPDATA%\IRA\face_lock\` (paste that path into File Explorer's address bar), then restart IRA.
-</details>
-
-<details>
 <summary><b>No sound, or IRA can't hear me</b></summary>
 
 - Check that Windows' default speaker and microphone are the ones you want (**Settings → System → Sound**).
@@ -461,7 +468,7 @@ IRA can reach Gmail, Google Calendar, Drive, Docs, Sheets, GitHub and other apps
 
 ### Updating IRA
 
-Download the new ZIP and copy its files over your IRA folder, or run `git pull` if you cloned it. Your keys (`.env`, `api_keys.json`) and your profile (`user_profile.json`) are not in the download, so they are kept. Then run `Setup IRA.bat` again to pick up new packages.
+IRA updates itself; see [Staying up to date](#staying-up-to-date). If you cloned it with Git you can also run `git pull` and then `Setup IRA.bat` to pick up new packages. Your keys (`.env`, `api_keys.json`) and your profile (`user_profile.json`) are never part of an update, so they are kept.
 
 ---
 
@@ -469,7 +476,7 @@ Download the new ZIP and copy its files over your IRA folder, or run `git pull` 
 
 - **IRA** was created by **Yuvan** (software and AI developer, Kothagudem, Telangana), who built it as a personal assistant and keeps improving it.
 - Voice and AI: Google Gemini, Xkiro, Ollama with Qwen3, and Kokoro text-to-speech.
-- Parts of IRA's toolset were adapted from other open projects. Those still in IRA are listed in `Application/THIRD-PARTY-CODE.md` while they are being rewritten.
+- Parts of IRA's toolset were first adapted from other open projects. They are being rewritten one by one as IRA's own code, and each copied file is removed once its replacement works. Rewritten so far: reminders, weather, web search, opening apps, files, reading files, browser control, computer control, undo, location, messaging, YouTube, the PC health monitor and the daily briefing. The files still borrowed (63, down from 77) are credited in `Application/THIRD-PARTY-CODE.md` until they are replaced.
 - A step-by-step install website for non-technical friends lives in `install-site/` (deployable to Render with `render.yaml`).
 
 More technical documentation for developers is in `Application/README.md`.

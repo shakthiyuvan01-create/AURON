@@ -192,7 +192,7 @@ class TaskTools:
         return web.format_page(doc, args.get("max_chars") or 15_000)
 
     def _search(self, args: dict) -> str:
-        from actions.web_search import _ddg_news, _ddg_search
+        from actions.web_search import news, results
 
         query = " ".join(str(args.get("query") or "").split())
         if not query:
@@ -201,7 +201,7 @@ class TaskTools:
             n = max(3, min(15, int(args.get("max_results") or 8)))
         except (TypeError, ValueError):
             n = 8
-        rows = _ddg_news(query, max_results=n) if args.get("news") else _ddg_search(query, max_results=n)
+        rows = news(query, max_results=n) if args.get("news") else results(query, max_results=n)
         rows = [r for r in rows or [] if r.get("url")]
         if not rows:
             return outcome.failed("search_web", "no results — try other words or another language",
