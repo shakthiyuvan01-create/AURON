@@ -19,7 +19,7 @@ from PyQt6.QtCore import Qt, pyqtSignal
 from PyQt6.QtGui import QBrush, QFont, QTextBlockFormat, QTextCharFormat
 from PyQt6.QtWidgets import QHBoxLayout, QTextEdit, QVBoxLayout, QWidget
 
-from . import agent, journal
+from . import agent, directives, heal, journal
 
 _DIFF_LINES_SHOWN = 260
 _LS = chr(0x2028)       # line break that stays inside one text block
@@ -196,7 +196,13 @@ class SelfImprovePanel(QWidget):
         self._view.message("ira", "Tell me what to improve, or which skill to add. "
                                   "I'll show you the exact code change first, and nothing "
                                   "is written until you press Apply. Type in Command Input "
-                                  "below, or just say it.")
+                                  "below, or just say it.\n\n"
+                                  "Other things I can do here:\n"
+                                  "  heal [paste traceback]  repair a bug in my own code\n"
+                                  "  diagnose                show the fix without applying it\n"
+                                  "  rules                   list standing rules I follow\n"
+                                  "  learn <text>            teach me a new standing rule\n"
+                                  "  status                  recent repairs and active rules")
         global _ACTIVE
         _ACTIVE = self
 
@@ -231,8 +237,19 @@ class SelfImprovePanel(QWidget):
             return self._history()
         if low == "restart":
             return _restart_ira()
+        if low == "status":
+            return self._status()
         if low.startswith("undo"):
             return self._undo(text[4:].strip() or None)
+        # Rules commands (list / learn / rule add / rule off / rule on / rule delete)
+        rules_reply = directives.handle(text)
+        if rules_reply is not None:
+            return self._view.message("ira", rules_reply)
+        # Self-repair commands
+        if low == "heal" or low.startswith("heal ") or low == "heal last":
+            return self._heal(text[4:].strip() or None, apply_now=True)
+        if low == "diagnose" or low.startswith("diagnose "):
+            return self._heal(text[8:].strip() or None, apply_now=False)
         if self._busy:
             return self._view.message("sys", "Still working on the last request…")
         if self._pending:
@@ -257,6 +274,25 @@ class SelfImprovePanel(QWidget):
     def _on_planned(self, result):
         self._busy = False
         self.set_placeholder(self.isVisible())
+        # A heal that should auto-apply after review (compile-verified).
+        if isinstance(result, tuple) and len(result) == 2 and result[0] == "heal-apply":
+            p = result[1]
+            added, removed = p.stats
+            files = ", ".join(c.path for c in p.changes)
+            self._view.message("ira", f"{p.summary}\n\n{files}\n+{added} / -{removed} lines. "
+                                      f"Applying and verifying with the compiler…")
+            self._view.diff(p.diff)
+            try:
+                res = heal.apply(p)
+            except Exception as exc:
+                return self._view.message("err", f"Apply failed, nothing was changed: {exc}")
+            if res.get("ok"):
+                self._view.message("ok", res["message"])
+                self._view.message("ira", "Say \"undo\" if the fix made things worse.")
+                self._restart_btn.show()
+            else:
+                self._view.message("err", res["message"])
+            return
         if isinstance(result, Exception):
             self._view.message("err", "Could not build a safe change.")
             self._view.message("ira", f"{result}\n\nTry rephrasing, or name the file or "
@@ -324,6 +360,54 @@ class SelfImprovePanel(QWidget):
                 pass
         self._view.message("ira", "Restored. Restart IRA so the running copy matches.")
         self._restart_btn.show()
+
+    def _status(self):
+        items = journal.history(20)
+        last = next((h for h in items if h.get("status") == "applied"), None)
+        repairs = [h for h in items if str(h.get("request", "")).startswith("Repair ")
+                   and h.get("status") == "applied"]
+        lines = ["Self Improve status:",
+                 f"  Applied self-changes: {sum(1 for h in items if h.get('status') == 'applied')}",
+                 f"  Self-repairs (traceback fixes): {len(repairs)}"]
+        if last:
+            lines.append(f"  Last change: {last['id']} - {last.get('summary', last.get('request', ''))[:70]}")
+        lines.append(f"  {directives.summary()}")
+        self._view.message("ira", "\n".join(lines))
+
+    def _heal(self, source, apply_now: bool):
+        if self._busy:
+            return self._view.message("sys", "Still working on the last request\u2026")
+        if self._pending:
+            self._view.message("sys", "Replacing the change that was waiting.")
+            self._set_pending(None)
+        arg = (source or "").strip()
+        if arg.lower() in ("", "last"):
+            traceback_text = heal.last_error() or ""
+            if not traceback_text:
+                crash = agent.APP_ROOT / "FATAL_CRASH.log"
+                traceback_text = crash.read_text(encoding="utf-8", errors="replace") if crash.is_file() else ""
+            if not traceback_text:
+                return self._view.message("ira", "No recent traceback to work on. "
+                                          "Paste one after 'heal' and I'll look at it.")
+        else:
+            traceback_text = arg
+
+        self._busy = True
+        self.set_placeholder(self.isVisible())
+        self._view.message("sys", "Reading the traceback and writing a fix\u2026")
+
+        def run():
+            try:
+                proposal = heal.propose(traceback_text)
+            except Exception as exc:
+                self._done_sig.emit(exc)
+                return
+            if apply_now:
+                self._done_sig.emit(("heal-apply", proposal))
+            else:
+                self._done_sig.emit(proposal)
+
+        threading.Thread(target=run, daemon=True, name="self-improve-heal").start()
 
     def _history(self):
         items = journal.history(8)
