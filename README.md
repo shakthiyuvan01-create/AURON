@@ -514,11 +514,3 @@ licences. Their respective terms continue to apply. This includes the
 code still listed in `Application/THIRD-PARTY-CODE.md`.
 
 **For permissions or commercial licensing:** shakthiyuvan01@gmail.com
-
-> Public visibility on GitHub does not mean that the code is released
-> into the public domain or that unrestricted reuse is permitted.
-> GitHub's own Terms of Service may allow viewing and forking on GitHub;
-> this custom licence does not override those platform terms. Do not
-> describe the repository as preventing GitHub forks. If preventing
-> platform-level forks is essential, review GitHub's current repository
-> and Terms of Service options before publishing.
