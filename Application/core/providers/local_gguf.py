@@ -4,6 +4,7 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
+import atexit
 import threading
 import time
 from pathlib import Path
@@ -32,7 +33,38 @@ class LocalGGUFProvider(Provider):
             candidate = Path(__file__).resolve().parents[2] / candidate
         return candidate
 
+    def _executable(self):
+        return os.getenv("LLAMA_SERVER_PATH") or shutil.which("llama-server")
+
     def available(self) -> bool:
+        """Cheap check: the server answers, or it could be started.
+
+        Never launches llama-server itself. Launching loads the whole model
+        (about 8 GB for the default) into RAM, and status checks and provider
+        scans call this often; the server now starts only when a reply is
+        actually requested from it.
+        """
+        try:
+            if requests.get(f"{self.base_url}/health", timeout=0.5).ok:
+                return True
+        except requests.RequestException:
+            pass
+        return bool(self._executable()) and self._model_path().is_file()
+
+    def stop(self) -> bool:
+        """Stop the llama-server IRA started, if any. True if one was stopped."""
+        with self._lock:
+            proc, self.__class__._process = self.__class__._process, None
+        if proc is None or proc.poll() is not None:
+            return False
+        proc.terminate()
+        try:
+            proc.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        return True
+
+    def _ensure_server(self) -> bool:
         try:
             if requests.get(f"{self.base_url}/health", timeout=1).ok:
                 return True
@@ -46,7 +78,7 @@ class LocalGGUFProvider(Provider):
             except requests.RequestException:
                 pass
 
-            executable = os.getenv("LLAMA_SERVER_PATH") or shutil.which("llama-server")
+            executable = self._executable()
             model = self._model_path()
             if not executable or not model.is_file():
                 return False
@@ -83,6 +115,8 @@ class LocalGGUFProvider(Provider):
             return False
 
     def _generate(self, prompt, system, model, max_tokens, temperature) -> str:
+        if not self._ensure_server():
+            raise RuntimeError("Local llama-server could not be started")
         messages = []
         if system:
             messages.append({"role": "system", "content": system})
@@ -102,7 +136,7 @@ class LocalGGUFProvider(Provider):
     def chat_with_tools(self, messages, tools, model=None, max_tokens=2000,
                         temperature=0.25):
         """Use llama.cpp's OpenAI-compatible function-calling endpoint."""
-        if not self.available():
+        if not self._ensure_server():
             raise RuntimeError("Local llama-server is not ready on the configured endpoint")
         response = requests.post(
             f"{self.base_url}/v1/chat/completions",
@@ -120,3 +154,7 @@ class LocalGGUFProvider(Provider):
             raise ValueError("Local GGUF model returned neither text nor tool calls")
         return message
 
+
+
+# A llama-server IRA started must not outlive IRA (it holds the model in RAM).
+atexit.register(lambda: LocalGGUFProvider().stop())

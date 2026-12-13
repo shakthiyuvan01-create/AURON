@@ -93,6 +93,21 @@ def get_provider(name: str):
     return _ALL.get((name or "").strip().lower())
 
 
+def free_local_models() -> str:
+    """Unload local AI models (Ollama, llama-server) to free RAM. Returns what was freed."""
+    freed = []
+    try:
+        freed += _ALL["ollama"].unload()
+    except Exception as exc:
+        log.debug("ollama unload failed: %s", exc)
+    try:
+        if _ALL["local_gguf"].stop():
+            freed.append("llama-server")
+    except Exception as exc:
+        log.debug("llama-server stop failed: %s", exc)
+    return ", ".join(freed)
+
+
 def is_cooling_down(name: str) -> bool:
     return _tripped(name)
 

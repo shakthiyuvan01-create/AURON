@@ -8,7 +8,8 @@ Configuration (all optional, read from the ignored .env):
     OLLAMA_URL         Server address (default http://127.0.0.1:11434).
     OLLAMA_MODEL       Model tag (default qwen3:4b-instruct).
     OLLAMA_NUM_CTX     Context window in tokens (default 8192).
-    OLLAMA_KEEP_ALIVE  How long the model stays loaded (default 30m).
+    OLLAMA_KEEP_ALIVE  How long the model stays loaded (default 30m when Ollama is
+                       the first provider, 2m when it is only a fallback).
     OLLAMA_TIMEOUT     Seconds to wait for one answer (default 240).
     OLLAMA_MAX_TOOLS   0 sends every tool; otherwise a fixed core set is used (default 8).
     OLLAMA_CORE_TOOLS  Comma-separated core tools (always sent, same order).
@@ -51,6 +52,15 @@ _CORE_TOOLS = (
     "reminder", "memory", "system_status", "browser_control", "file_controller",
     "live_info", "spotify_controller",
 )
+
+
+def _keep_alive() -> str:
+    """Keep the model loaded long only when it is IRA's first choice."""
+    explicit = os.getenv("OLLAMA_KEEP_ALIVE", "").strip()
+    if explicit:
+        return explicit
+    order = [n.strip().lower() for n in os.getenv("AI_PROVIDER_ORDER", "").split(",") if n.strip()]
+    return "30m" if order[:1] == ["ollama"] else "2m"
 
 
 def _env_int(name: str, default: int) -> int:
@@ -143,6 +153,23 @@ class OllamaProvider(Provider):
             time.sleep(0.5)
         return False
 
+    def unload(self) -> list[str]:
+        """Unload every model Ollama has in memory (frees its llama runner). Returns their names."""
+        try:
+            r = requests.get(f"{self.base_url}/api/ps", timeout=1.5)
+            loaded = [m.get("name") or m.get("model") for m in (r.json().get("models") or [])] if r.ok else []
+        except (requests.RequestException, ValueError):
+            return []
+        freed = []
+        for name in filter(None, loaded):
+            try:
+                requests.post(f"{self.base_url}/api/generate",
+                              json={"model": name, "keep_alive": 0}, timeout=5)
+                freed.append(name)
+            except requests.RequestException:
+                pass
+        return freed
+
     def _has_model(self, names: set[str], model: str) -> bool:
         return model in names or (":" not in model and f"{model}:latest" in names)
 
@@ -182,7 +209,7 @@ class OllamaProvider(Provider):
             "model": model,
             "messages": messages,
             "stream": False,
-            "keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "30m"),
+            "keep_alive": _keep_alive(),
             "options": {
                 "num_ctx": _env_int("OLLAMA_NUM_CTX", 8192),
                 "num_predict": max_tokens,

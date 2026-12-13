@@ -48,6 +48,24 @@
   .toolbar svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7;
     stroke-linecap: round; stroke-linejoin: round; }
 
+  #scene { opacity: 0; }
+  body.ready #scene { opacity: 1; }
+  body.flat.ready #scene { opacity: 0; }
+  #labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 500;
+    transition: opacity .45s var(--ease); }
+  body.flat #labels, body.nolabels #labels .lbl:not(.pin) { opacity: 0 !important; }
+  .lbl { position: absolute; left: 0; top: 0; white-space: nowrap; will-change: transform, opacity;
+    font-size: 11px; color: rgba(225, 236, 252, .9); text-shadow: 0 1px 3px #000, 0 0 8px rgba(0,0,0,.8);
+    transition: opacity .25s linear; opacity: 0; }
+  .lbl.city::before { content: ""; display: inline-block; width: 4px; height: 4px; margin-right: 5px;
+    border-radius: 50%; background: var(--accent); box-shadow: 0 0 6px var(--accent); vertical-align: 1px; }
+  .lbl.country { font-size: 10px; font-weight: 600; letter-spacing: .22em; text-transform: uppercase;
+    color: rgba(170, 200, 240, .75); }
+  .lbl.pin { font-size: 13px; font-weight: 600; padding: 5px 10px; border-radius: 9px; color: var(--text);
+    background: rgba(10, 18, 30, .82); border: 1px solid rgba(108, 196, 255, .55);
+    box-shadow: 0 6px 24px rgba(0,0,0,.5), 0 0 18px rgba(108,196,255,.25); text-shadow: none; }
+  .lbl.pin small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); }
+  .toolbar button[aria-pressed="true"] { border-color: rgba(108,196,255,.6); color: var(--accent); }
   .leaflet-container { background: var(--bg); font: inherit; }
   .leaflet-control-attribution { background: rgba(0,0,0,.5) !important; color: var(--muted) !important; }
   .leaflet-control-attribution a { color: var(--accent) !important; }
@@ -55,6 +73,7 @@
 </head>
 <body>
 <div id="scene"></div>
+<div id="labels" aria-hidden="true"></div>
 <div id="map"></div>
 
 <div class="toolbar" role="toolbar" aria-label="View">
@@ -63,6 +82,12 @@
   </button>
   <button id="btn-map" title="Map view" aria-label="Map view">
     <svg viewBox="0 0 24 24"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>
+  </button>
+  <button id="btn-labels" title="Labels" aria-label="Show labels" aria-pressed="true">
+    <svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h10M4 17h13"/></svg>
+  </button>
+  <button id="btn-spin" title="Auto-rotate" aria-label="Auto-rotate" aria-pressed="true">
+    <svg viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 4v4h-4"/></svg>
   </button>
   <button id="btn-clear" title="Clear" aria-label="Clear the globe">
     <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></svg>
@@ -79,6 +104,7 @@
 (() => {
   const RADIUS = 1;
   const DEG = Math.PI / 180;
+  const ACCENT = 0x6cc4ff, WARM = 0xffb45c;
 
   // ---------- three.js scene ------------------------------------------------
   const host = document.getElementById("scene");
@@ -87,57 +113,96 @@
   host.appendChild(renderer.domElement);
 
   const scene = new THREE.Scene();
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 100);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.01, 200);
   camera.position.set(0, 0.6, 3.2);
 
   const controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.enableDamping = true;
-  controls.dampingFactor = 0.07;
+  controls.dampingFactor = 0.08;
   controls.enablePan = false;
-  controls.minDistance = 1.25;
+  controls.minDistance = 1.18;
   controls.maxDistance = 6;
+  controls.zoomSpeed = 0.7;
   controls.autoRotate = true;
-  controls.autoRotateSpeed = 0.35;
-  controls.rotateSpeed = 0.5;
+  controls.autoRotateSpeed = 0.3;
 
-  scene.add(new THREE.AmbientLight(0x8899bb, 0.9));
-  const sun = new THREE.DirectionalLight(0xffffff, 0.6);
+  // Spin resumes by itself after a quiet spell, unless something is pinned.
+  let spinWanted = true, lastTouch = performance.now(), pinned = false;
+  const IDLE_SPIN_MS = 25000;
+  controls.addEventListener("start", () => { controls.autoRotate = false; lastTouch = performance.now(); flight = null; });
+  controls.addEventListener("end", () => { lastTouch = performance.now(); });
+
+  scene.add(new THREE.AmbientLight(0x6f86b0, 0.85));
+  const sun = new THREE.DirectionalLight(0xdfe9ff, 0.55);
   sun.position.set(5, 3, 5);
   scene.add(sun);
 
   const loader = new THREE.TextureLoader();
+  let pending = 2;
+  const loaded = () => { if (--pending <= 0) document.body.classList.add("ready"); };
+  const nightTex = loader.load("earth-night.jpg", loaded, undefined, loaded);
+  const bumpTex = loader.load("earth-topology.png", loaded, undefined, loaded);
+  nightTex.anisotropy = renderer.capabilities.getMaxAnisotropy();
+  setTimeout(() => document.body.classList.add("ready"), 2500);   // never stay hidden
+
   const earth = new THREE.Mesh(
-    new THREE.SphereGeometry(RADIUS, 96, 96),
+    new THREE.SphereGeometry(RADIUS, 128, 128),
     new THREE.MeshPhongMaterial({
-      map: loader.load("earth-night.jpg"),
-      bumpMap: loader.load("earth-topology.png"),
-      bumpScale: 0.012,
-      shininess: 6,
+      map: nightTex,
+      emissiveMap: nightTex, emissive: 0xffe2b0, emissiveIntensity: 0.45,   // city lights glow
+      bumpMap: bumpTex, bumpScale: 0.015,
+      specular: 0x1d3350, shininess: 14,
     })
   );
   scene.add(earth);
 
-  // Soft blue rim, computed in a tiny shader so it stays cheap.
-  const halo = new THREE.Mesh(
-    new THREE.SphereGeometry(RADIUS * 1.12, 64, 64),
+  // Thin Fresnel rim on the surface plus a wide glow behind the limb.
+  const rimVS = "varying vec3 vN; varying vec3 vV; void main(){ vec4 mv = modelViewMatrix*vec4(position,1.0); vN = normalize(normalMatrix*normal); vV = normalize(-mv.xyz); gl_Position = projectionMatrix*mv; }";
+  scene.add(new THREE.Mesh(
+    new THREE.SphereGeometry(RADIUS * 1.003, 96, 96),
+    new THREE.ShaderMaterial({
+      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+      vertexShader: rimVS,
+      fragmentShader: "varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - max(dot(vN, vV), 0.0), 3.2); gl_FragColor = vec4(0.36, 0.66, 1.0, 1.0) * f * 0.95; }",
+    })
+  ));
+  scene.add(new THREE.Mesh(
+    new THREE.SphereGeometry(RADIUS * 1.16, 96, 96),
     new THREE.ShaderMaterial({
       transparent: true, side: THREE.BackSide, depthWrite: false, blending: THREE.AdditiveBlending,
-      vertexShader: "varying vec3 n; void main(){ n = normalize(normalMatrix*normal); gl_Position = projectionMatrix*modelViewMatrix*vec4(position,1.0);} ",
-      fragmentShader: "varying vec3 n; void main(){ float k = pow(0.72 - dot(n, vec3(0.0,0.0,1.0)), 3.0); gl_FragColor = vec4(0.35,0.65,1.0,1.0)*k; }",
+      vertexShader: rimVS,
+      fragmentShader: "varying vec3 vN; varying vec3 vV; void main(){ float k = pow(max(0.0, 0.62 + dot(vN, vV)), 5.0); gl_FragColor = vec4(0.30, 0.58, 1.0, 1.0) * k * 1.6; }",
     })
-  );
-  scene.add(halo);
+  ));
 
-  // A sparse star field (one draw call).
+  // Faint latitude / longitude grid (one draw call).
   (() => {
-    const n = 1800, pos = new Float32Array(n * 3);
+    const pts = [];
+    const v = (la, lo) => toVec(la, lo, 0.0015);
+    for (let la = -75; la <= 75; la += 15)
+      for (let lo = -180; lo < 180; lo += 3) pts.push(v(la, lo), v(la, lo + 3));
+    for (let lo = -180; lo < 180; lo += 15)
+      for (let la = -84; la < 84; la += 3) pts.push(v(la, lo), v(la + 3, lo));
+    const g = new THREE.BufferGeometry().setFromPoints(pts);
+    earth.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({
+      color: 0x6cc4ff, transparent: true, opacity: 0.07, depthWrite: false })));
+  })();
+
+  // Star field with a little colour and size variety.
+  (() => {
+    const n = 2600, pos = new Float32Array(n * 3), col = new Float32Array(n * 3);
+    const tints = [[0.62, 0.71, 0.85], [1, 0.95, 0.85], [0.8, 0.86, 1]];
     for (let i = 0; i < n; i++) {
-      const r = 30 + Math.random() * 30, t = Math.random() * Math.PI * 2, p = Math.acos(2 * Math.random() - 1);
+      const r = 40 + Math.random() * 40, t = Math.random() * Math.PI * 2, p = Math.acos(2 * Math.random() - 1);
       pos.set([r * Math.sin(p) * Math.cos(t), r * Math.cos(p), r * Math.sin(p) * Math.sin(t)], i * 3);
+      const c = tints[i % 3], b = 0.4 + Math.random() * 0.6;
+      col.set([c[0] * b, c[1] * b, c[2] * b], i * 3);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ color: 0x9fb4d8, size: 0.06, sizeAttenuation: true })));
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    scene.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 0.11, vertexColors: true, sizeAttenuation: true,
+      transparent: true, opacity: 0.9, depthWrite: false })));
   })();
 
   const overlay = new THREE.Group();
@@ -164,37 +229,244 @@
     return m;
   }
 
+  // Arcs draw themselves in from the start point.
+  const growing = [];
   function arc(a, b, color, lift) {
     const start = toVec(a[0], a[1]), end = toVec(b[0], b[1]);
     const span = start.angleTo(end);
     const mid = start.clone().add(end).normalize().multiplyScalar(RADIUS * (1 + (lift ?? span * 0.25)));
     const curve = new THREE.QuadraticBezierCurve3(start, mid, end);
-    const geo = new THREE.TubeGeometry(curve, 96, 0.004, 6, false);
-    const line = new THREE.Mesh(geo, mat(color, 0.95));
+    const geo = new THREE.TubeGeometry(curve, 128, 0.0045, 8, false);
+    const line = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95 }));
+    const total = geo.index ? geo.index.count : geo.attributes.position.count;
+    geo.setDrawRange(0, 0);
+    growing.push({ geo, total, t: 0, start: performance.now(), mat: line.material });
     overlay.add(line);
     return line;
   }
 
-  function surfacePath(points, color) {
-    const pts = points.map(([la, lo]) => toVec(la, lo, 0.003));
-    if (pts.length < 2) return;
-    const geo = new THREE.BufferGeometry().setFromPoints(pts);
-    overlay.add(new THREE.Line(geo, new THREE.LineBasicMaterial({ color })));
+  // ---------- pins -----------------------------------------------------------
+  const pins = [];
+  const beamGeo = new THREE.CylinderGeometry(0.0028, 0.0028, 1, 10, 1, true).translate(0, 0.5, 0);
+  const ringGeo = new THREE.RingGeometry(0.75, 1, 48);
+  function pin(lat, lon, color = ACCENT, title = "", sub = "") {
+    const group = new THREE.Group();
+    const normal = toVec(lat, lon).normalize();
+    group.position.copy(normal).multiplyScalar(RADIUS * 1.001);
+    group.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), normal);
+    const beam = new THREE.Mesh(beamGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.9,
+      blending: THREE.AdditiveBlending, depthWrite: false }));
+    beam.scale.set(1, 0.0001, 1);
+    const head = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color: 0xffffff }));
+    head.scale.setScalar(0.009);
+    const halo = new THREE.Mesh(dotGeo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.35,
+      blending: THREE.AdditiveBlending, depthWrite: false }));
+    halo.scale.setScalar(0.022);
+    head.add(halo);
+    const ringMat = new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.8, side: THREE.DoubleSide,
+      blending: THREE.AdditiveBlending, depthWrite: false });
+    const rings = [0, 0.5].map(phase => {
+      const r = new THREE.Mesh(ringGeo, ringMat.clone());
+      r.rotation.x = -Math.PI / 2; r.position.y = 0.0008; r.userData.phase = phase;
+      group.add(r); return r;
+    });
+    group.add(beam, head);
+    overlay.add(group);
+    let label = null;
+    if (title) {
+      label = document.createElement("div");
+      label.className = "lbl pin";
+      label.textContent = title;
+      if (sub) label.appendChild(Object.assign(document.createElement("small"), { textContent: sub }));
+      labelHost.appendChild(label);
+    }
+    const p = { lat, lon, group, beam, head, rings, label, born: performance.now(), delay: 0, height: 0.09 };
+    pins.push(p);
+    return p;
+  }
+  // Pins keep about the same size on screen at any zoom.
+  const pinScale = () => THREE.MathUtils.clamp((camera.position.length() - 1) / 1.3, 0.3, 1.6);
+  function animatePins(now) {
+    const k = pinScale();
+    for (const p of pins) {
+      p.group.scale.setScalar(k);
+      const age = Math.max(0, (now - p.born - p.delay) / 1000);
+      const grow = 1 - Math.pow(1 - Math.min(1, age / 0.6), 3);
+      const h = p.height * grow;
+      p.beam.scale.y = Math.max(0.0001, h);
+      p.head.position.y = h;
+      p.head.visible = grow > 0.02;
+      for (const r of p.rings) {
+        const k = ((age * 0.7) + r.userData.phase) % 1;
+        r.scale.setScalar(0.006 + k * 0.045);
+        r.material.opacity = grow * 0.85 * (1 - k);
+      }
+    }
   }
 
   function clearOverlay() {
     for (const child of [...overlay.children]) {
       overlay.remove(child);
-      if (child.geometry && child.geometry !== dotGeo) child.geometry.dispose();
+      child.traverse(o => { if (o.geometry && o.geometry !== dotGeo && o.geometry !== beamGeo && o.geometry !== ringGeo) o.geometry.dispose(); });
+    }
+    for (const p of pins) if (p.label) p.label.remove();
+    pins.length = 0; growing.length = 0;
+    pinned = false;
+  }
+
+  // ---------- labels (countries far out, cities closer in) -------------------
+  const labelHost = document.getElementById("labels");
+  // [name, lat, lon, tier]  tier 1 shows from further out than tier 2.
+  const CITIES = [
+    ["New York", 40.71, -74.01, 1], ["Los Angeles", 34.05, -118.24, 1], ["Chicago", 41.88, -87.63, 2],
+    ["Toronto", 43.65, -79.38, 2], ["Vancouver", 49.28, -123.12, 2], ["Mexico City", 19.43, -99.13, 1],
+    ["San Francisco", 37.77, -122.42, 2], ["Miami", 25.76, -80.19, 2], ["Washington", 38.9, -77.04, 2],
+    ["Havana", 23.11, -82.37, 2], ["Bogotá", 4.71, -74.07, 2], ["Lima", -12.05, -77.04, 2],
+    ["São Paulo", -23.55, -46.63, 1], ["Rio de Janeiro", -22.91, -43.17, 2], ["Buenos Aires", -34.6, -58.38, 1],
+    ["Santiago", -33.45, -70.67, 2], ["London", 51.51, -0.13, 1], ["Paris", 48.86, 2.35, 1],
+    ["Berlin", 52.52, 13.4, 2], ["Madrid", 40.42, -3.7, 2], ["Rome", 41.9, 12.5, 2], ["Amsterdam", 52.37, 4.9, 2],
+    ["Stockholm", 59.33, 18.07, 2], ["Moscow", 55.76, 37.62, 1], ["Istanbul", 41.01, 28.98, 1],
+    ["Athens", 37.98, 23.73, 2], ["Kyiv", 50.45, 30.52, 2], ["Warsaw", 52.23, 21.01, 2],
+    ["Cairo", 30.04, 31.24, 1], ["Lagos", 6.52, 3.38, 1], ["Nairobi", -1.29, 36.82, 2],
+    ["Johannesburg", -26.2, 28.05, 1], ["Cape Town", -33.92, 18.42, 2], ["Casablanca", 33.57, -7.59, 2],
+    ["Addis Ababa", 9.03, 38.74, 2], ["Kinshasa", -4.44, 15.27, 2], ["Dubai", 25.2, 55.27, 1],
+    ["Riyadh", 24.71, 46.68, 2], ["Tehran", 35.69, 51.39, 2], ["Karachi", 24.86, 67.0, 2],
+    ["Delhi", 28.61, 77.21, 1], ["Mumbai", 19.08, 72.88, 1], ["Chennai", 13.08, 80.27, 1],
+    ["Bengaluru", 12.97, 77.59, 2], ["Kolkata", 22.57, 88.36, 2], ["Hyderabad", 17.39, 78.49, 2],
+    ["Coimbatore", 11.02, 76.96, 3], ["Madurai", 9.93, 78.12, 3], ["Kochi", 9.93, 76.27, 3],
+    ["Colombo", 6.93, 79.86, 2], ["Dhaka", 23.81, 90.41, 2], ["Kathmandu", 27.72, 85.32, 2],
+    ["Bangkok", 13.76, 100.5, 1], ["Singapore", 1.35, 103.82, 1], ["Kuala Lumpur", 3.14, 101.69, 2],
+    ["Jakarta", -6.21, 106.85, 1], ["Manila", 14.6, 120.98, 2], ["Hanoi", 21.03, 105.85, 2],
+    ["Hong Kong", 22.32, 114.17, 2], ["Shanghai", 31.23, 121.47, 1], ["Beijing", 39.9, 116.41, 1],
+    ["Seoul", 37.57, 126.98, 1], ["Tokyo", 35.68, 139.69, 1], ["Osaka", 34.69, 135.5, 2],
+    ["Taipei", 25.03, 121.57, 2], ["Sydney", -33.87, 151.21, 1], ["Melbourne", -37.81, 144.96, 2],
+    ["Perth", -31.95, 115.86, 2], ["Auckland", -36.85, 174.76, 2], ["Honolulu", 21.31, -157.86, 2],
+    ["Anchorage", 61.22, -149.9, 2], ["Reykjavík", 64.15, -21.94, 2],
+  ];
+  const COUNTRIES = [
+    ["Canada", 58, -100], ["United States", 39, -98], ["Mexico", 23, -102], ["Brazil", -10, -52],
+    ["Argentina", -36, -65], ["Peru", -9.5, -75], ["Colombia", 4, -73], ["Greenland", 72, -40],
+    ["United Kingdom", 54, -2.5], ["France", 46.5, 2.5], ["Spain", 40, -4], ["Germany", 51, 10],
+    ["Italy", 42.8, 12.5], ["Poland", 52, 19], ["Ukraine", 49, 31], ["Russia", 61, 95],
+    ["Turkey", 39, 35], ["Egypt", 26.5, 30], ["Nigeria", 9.5, 8], ["Algeria", 28, 2.5],
+    ["Ethiopia", 8.6, 39.6], ["DR Congo", -2.8, 23.6], ["Kenya", 0.2, 37.9], ["South Africa", -29, 24.5],
+    ["Saudi Arabia", 24, 45], ["Iran", 32.5, 54], ["Pakistan", 30, 69.5], ["India", 22.5, 79],
+    ["China", 35, 103], ["Mongolia", 46.8, 103], ["Kazakhstan", 48, 67], ["Japan", 37, 138.5],
+    ["Indonesia", -2.5, 118], ["Australia", -25, 134], ["New Zealand", -41.5, 172.5],
+    ["Thailand", 15.5, 101], ["Vietnam", 15.8, 107.5], ["Philippines", 12, 122.5], ["Sri Lanka", 7.8, 80.7],
+    ["Antarctica", -80, 30],
+  ];
+  const labels = [];
+  function addLabel(text, lat, lon, cls, priority) {
+    const el = document.createElement("div");
+    el.className = "lbl " + cls;
+    el.textContent = text;
+    labelHost.appendChild(el);
+    labels.push({ el, pos: toVec(lat, lon, 0.002), normal: toVec(lat, lon).normalize(), cls, priority, w: 0, h: 0, shown: false });
+  }
+  for (const [n, la, lo] of COUNTRIES) addLabel(n, la, lo, "country", 0);
+  for (const [n, la, lo, tier] of CITIES) addLabel(n, la, lo, "city", tier);
+  for (const l of labels) { l.w = l.el.offsetWidth || 60; l.h = l.el.offsetHeight || 14; }
+
+  const proj = new THREE.Vector3(), camDir = new THREE.Vector3();
+  let labelsOn = true, lastLabelKey = "";
+  function layoutLabels(force) {
+    const w = host.clientWidth || innerWidth, h = host.clientHeight || innerHeight;
+    const d = camera.position.length();
+    const key = camera.position.toArray().map(v => v.toFixed(4)).join() + w + "x" + h + pins.length;
+    if (!force && key === lastLabelKey) return;
+    lastLabelKey = key;
+    camDir.copy(camera.position).normalize();
+    const horizon = RADIUS / d;                       // cos of the angle where the surface turns away
+    const taken = [];
+    const place = (x, y, bw, bh) => {
+      for (const r of taken) if (x < r[0] + r[2] + 6 && x + bw + 6 > r[0] && y < r[1] + r[3] + 3 && y + bh + 3 > r[1]) return false;
+      taken.push([x, y, bw, bh]); return true;
+    };
+    // Pins first: they always win the space.
+    for (const p of pins) {
+      if (!p.label) continue;
+      const top = toVec(p.lat, p.lon, (p.height + 0.012) * pinScale());
+      const facing = toVec(p.lat, p.lon).normalize().dot(camDir);
+      proj.copy(top).project(camera);
+      const x = (proj.x + 1) / 2 * w, y = (1 - proj.y) / 2 * h;
+      const bw = p.label.offsetWidth, bh = p.label.offsetHeight;
+      const vis = facing > horizon * 0.98;
+      p.label.style.transform = `translate(${Math.round(x - bw / 2)}px, ${Math.round(y - bh - 6)}px)`;
+      p.label.style.opacity = vis ? "1" : "0";
+      if (vis) taken.push([x - bw / 2, y - bh - 6, bw, bh]);
+    }
+    const countryAlpha = THREE.MathUtils.clamp((d - 1.75) / 0.5, 0, 1);
+    for (const l of labels) {
+      let alpha = 0;
+      if (labelsOn) {
+        if (l.cls === "country") alpha = countryAlpha;
+        else {
+          const reach = l.priority === 1 ? 3.6 : l.priority === 2 ? 2.25 : 1.55;
+          alpha = THREE.MathUtils.clamp((reach - d) / 0.35, 0, 1);
+        }
+        const facing = l.normal.dot(camDir);
+        alpha *= THREE.MathUtils.clamp((facing - horizon) / 0.12, 0, 1);
+      }
+      if (alpha > 0.02) {
+        proj.copy(l.pos).project(camera);
+        const x = (proj.x + 1) / 2 * w, y = (1 - proj.y) / 2 * h;
+        const lx = l.cls === "city" ? x - 4 : x - l.w / 2, ly = y - l.h / 2;
+        if (place(lx, ly, l.w, l.h)) {
+          l.el.style.transform = `translate(${Math.round(lx)}px, ${Math.round(ly)}px)`;
+          l.el.style.opacity = alpha.toFixed(2);
+          l.shown = true;
+          continue;
+        }
+      }
+      if (l.shown) { l.el.style.opacity = "0"; l.shown = false; }
     }
   }
 
-  // Smooth camera flight to look straight down at lat/lon.
+  // ---------- camera flights --------------------------------------------------
+  // Travels along the great circle and lifts away from the surface on long
+  // hops, so the Earth turns under the camera instead of cutting through it.
   let flight = null;
-  function flyTo(lat, lon, distance = 2.1) {
+  const qIdentity = new THREE.Quaternion(), qStep = new THREE.Quaternion();
+  function flyTo(lat, lon, distance = 2.1, seconds) {
     controls.autoRotate = false;
-    const target = toVec(lat, lon).applyMatrix4(earth.matrixWorld).normalize().multiplyScalar(distance);
-    flight = { from: camera.position.clone(), to: target, t: 0 };
+    lastTouch = performance.now();
+    const fromDir = camera.position.clone().normalize();
+    const toDir = toVec(lat, lon).normalize();
+    const angle = fromDir.angleTo(toDir);
+    const r0 = camera.position.length();
+    const r1 = THREE.MathUtils.clamp(distance, controls.minDistance, controls.maxDistance);
+    const lift = Math.max(0, Math.min(1.4, angle * 0.55) - Math.abs(r0 - r1) * 0.3);
+    flight = { fromDir, q: new THREE.Quaternion().setFromUnitVectors(fromDir, toDir), r0, r1, lift, t: 0, start: performance.now(),
+               dur: seconds ?? THREE.MathUtils.clamp(1.0 + angle * 0.55 + Math.abs(r0 - r1) * 0.25, 1.1, 2.6) };
+    return flight.dur;
+  }
+  const easeInOut = t => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  function stepFlight(now) {
+    const f = flight;
+    f.t = Math.min(1, Math.max(0, (now - f.start) / 1000 / f.dur));   // wall clock: same speed at any frame rate
+    const e = easeInOut(f.t);
+    qStep.copy(qIdentity).slerp(f.q, e);
+    const r = THREE.MathUtils.lerp(f.r0, f.r1, e) + f.lift * Math.sin(Math.PI * e);
+    camera.position.copy(f.fromDir).applyQuaternion(qStep).multiplyScalar(r);
+    camera.lookAt(controls.target);
+    if (f.t === 1) flight = null;
+  }
+
+  // How far to stand back so the whole place fits: a country, a city or a street.
+  function distanceFor(p) {
+    const b = p.bbox;
+    if (Array.isArray(b) && b.length === 4 && b.every(Number.isFinite)) {
+      const latSpan = Math.abs(b[1] - b[0]);
+      const lonSpan = Math.abs(b[3] - b[2]) * Math.cos(p.lat * DEG);
+      const span = Math.min(180, Math.max(latSpan, lonSpan));
+      return THREE.MathUtils.clamp(1 + span / 24, 1.45, 3.4);
+    }
+    const k = String(p.kind || "").toLowerCase();
+    if (k === "continent") return 3.2;
+    if (k === "country") return 2.2;
+    if (k === "state" || k === "region" || k === "province") return 1.65;
+    return 1.5;
   }
 
   function resize() {
@@ -203,21 +475,25 @@
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
     if (map) map.invalidateSize();
+    lastLabelKey = "";
   }
   new ResizeObserver(resize).observe(host);
 
-  let last = performance.now();
   renderer.setAnimationLoop(now => {
-    const dt = Math.min((now - last) / 1000, 0.05); last = now;
     if (document.body.classList.contains("flat")) return;   // map view: idle the GPU
-    if (flight) {
-      flight.t = Math.min(1, flight.t + dt / 1.4);
-      const e = 1 - Math.pow(1 - flight.t, 3);
-      camera.position.copy(flight.from).lerp(flight.to, e).setLength(
-        THREE.MathUtils.lerp(flight.from.length(), flight.to.length(), e));
-      if (flight.t === 1) flight = null;
+    if (!flight && !pinned && spinWanted && !controls.autoRotate && now - lastTouch > IDLE_SPIN_MS) controls.autoRotate = true;
+    // Rotate more gently up close, where the same drag covers less ground.
+    controls.rotateSpeed = THREE.MathUtils.clamp((camera.position.length() - 1) * 0.45, 0.08, 0.6);
+    if (flight) stepFlight(now); else controls.update();
+    for (let i = growing.length - 1; i >= 0; i--) {
+      const g = growing[i];
+      g.t = Math.min(1, (now - g.start) / 1200);
+      const count = Math.floor(easeInOut(g.t) * g.total / 3) * 3;
+      g.geo.setDrawRange(0, count);
+      if (g.t === 1) growing.splice(i, 1);
     }
-    controls.update();
+    animatePins(now);
+    layoutLabels(false);
     renderer.render(scene, camera);
   });
 
@@ -237,6 +513,7 @@
   function setView(flat) {
     document.body.classList.toggle("flat", flat);
     if (flat) { ensureMap(); map.invalidateSize({ pan: false }); }
+    else lastLabelKey = "";
   }
 
   // ---------- info card ------------------------------------------------------
@@ -248,6 +525,7 @@
     ul.replaceChildren(...items.slice(0, 12).map(s => Object.assign(document.createElement("li"), { textContent: s })));
     card.classList.toggle("show", Boolean(title));
   }
+  const fmt = (lat, lon) => `${Math.abs(lat).toFixed(2)}° ${lat >= 0 ? "N" : "S"}, ${Math.abs(lon).toFixed(2)}° ${lon >= 0 ? "E" : "W"}`;
 
   // ---------- API called from Python ----------------------------------------
   let issMarker = null;
@@ -256,22 +534,27 @@
       clearOverlay(); issMarker = null; info("");
       if (mapLayer) mapLayer.clearLayers();
       if (radarLayer) { map.removeLayer(radarLayer); radarLayer = null; }
-      controls.autoRotate = true;
+      controls.autoRotate = spinWanted;
+      lastLabelKey = "";
       return true;
     },
     place(p) {
       setView(false); clearOverlay();
-      dot(p.lat, p.lon, 0x6cc4ff, 0.012);
-      flyTo(p.lat, p.lon, 2.4);
-      info(p.name, `${p.lat.toFixed(3)}, ${p.lon.toFixed(3)}`);
+      const short = p.short || String(p.name || "").split(",")[0];
+      const dur = flyTo(p.lat, p.lon, distanceFor(p));
+      const pn = pin(p.lat, p.lon, ACCENT, short, fmt(p.lat, p.lon));
+      pn.delay = dur * 1000 * 0.7;                       // the pin drops as the camera arrives
+      pinned = true;
+      info(p.name || short, fmt(p.lat, p.lon));
       return true;
     },
     flightRoute(r) {
       setView(false); clearOverlay();
-      dot(r.a.lat, r.a.lon, 0x6cc4ff, 0.014);
-      dot(r.b.lat, r.b.lon, 0xffb45c, 0.014);
+      pin(r.a.lat, r.a.lon, ACCENT, r.a.short);
+      pin(r.b.lat, r.b.lon, WARM, r.b.short).delay = 900;
       arc([r.a.lat, r.a.lon], [r.b.lat, r.b.lon], 0x9fd8ff);
-      flyTo(r.mid.lat, r.mid.lon, 2.4 + Math.min(r.km, 18000) / 18000 * 2.2);
+      flyTo(r.mid.lat, r.mid.lon, 2.0 + Math.min(r.km, 18000) / 18000 * 2.4);
+      pinned = true;
       info(`${r.a.short} to ${r.b.short}`, `${Math.round(r.km).toLocaleString()} km, about ${r.time} in the air`);
       return true;
     },
@@ -279,14 +562,14 @@
       setView(false);
       if (issMarker) overlay.remove(issMarker);
       issMarker = dot(p.lat, p.lon, 0xffffff, 0.02, 0.07);
-      if (p.focus) flyTo(p.lat, p.lon, 2.4);
-      info("International Space Station", `Over ${p.lat.toFixed(1)}, ${p.lon.toFixed(1)} at about ${Math.round(p.alt_km || 420)} km`);
+      if (p.focus) { flyTo(p.lat, p.lon, 2.4); pinned = true; }
+      info("International Space Station", `Over ${fmt(p.lat, p.lon)} at about ${Math.round(p.alt_km || 420)} km`);
       return true;
     },
     quakes(list) {
       setView(false); clearOverlay();
-      for (const q of list) dot(q.lat, q.lon, q.mag >= 5 ? 0xff6b6b : 0xffb45c, 0.006 + q.mag * 0.003);
-      controls.autoRotate = true;
+      for (const q of list) dot(q.lat, q.lon, q.mag >= 5 ? 0xff6b6b : WARM, 0.006 + q.mag * 0.003);
+      controls.autoRotate = spinWanted;
       const big = [...list].sort((x, y) => y.mag - x.mag).slice(0, 8).map(q => `M${q.mag.toFixed(1)}  ${q.place}`);
       info(`${list.length} earthquakes in the last day`, "Largest:", big);
       return true;
@@ -295,7 +578,7 @@
       setView(false); clearOverlay();
       const size = area ? 0.0025 : 0.004;
       for (const f of list) dot(f.lat, f.lon, 0x9fd8ff, size, 0.004 + Math.min(f.alt_m || 0, 13000) / 13000 * 0.01);
-      if (area) flyTo(area.lat, area.lon, 1.6);
+      if (area) { flyTo(area.lat, area.lon, 1.6); pinned = true; }
       info(`${list.length} aircraft${area ? " near " + area.name : ""}`, "Live positions",
            list.slice(0, 8).map(f => `${f.callsign || "unknown"}  ${f.country || ""}`));
       return true;
@@ -334,9 +617,15 @@
     },
   };
 
+  const toggle = (id, get, set) => {
+    const b = document.getElementById(id);
+    b.onclick = () => { set(!get()); b.setAttribute("aria-pressed", String(get())); };
+  };
   document.getElementById("btn-globe").onclick = () => setView(false);
   document.getElementById("btn-map").onclick = () => setView(true);
   document.getElementById("btn-clear").onclick = () => window.globe.clear();
+  toggle("btn-labels", () => labelsOn, v => { labelsOn = v; document.body.classList.toggle("nolabels", !v); lastLabelKey = ""; });
+  toggle("btn-spin", () => spinWanted, v => { spinWanted = v; controls.autoRotate = v && !pinned; lastTouch = 0; });
   resize();
   window.globeReady = true;
 })();

@@ -43,10 +43,25 @@
     stateEl.textContent = starting ? "Starting" : active ? "On" : "Off";
     panel.classList.toggle("on", active);
   }
+  // The channel loads asynchronously, so a click right after the page opens
+  // waits for it instead of reporting that IRA is missing.
+  function getBridge() {
+    if (bridge) return Promise.resolve(bridge);
+    const ch = window.iraChannel || Promise.resolve(null);
+    return Promise.race([ch, new Promise(r => setTimeout(() => r(null), 3000))])
+      .then(c => (bridge = (c && c.objects && c.objects.ira) || null));
+  }
   btn.addEventListener("click", () => {
-    if (!bridge) { S.say("Gesture mode needs the IRA app, which reads your webcam."); return; }
-    if (!active) { starting = true; paintButton(); }
-    bridge.setGestureMode(!active);
+    const turnOn = !active;
+    if (turnOn) { starting = true; paintButton(); }
+    getBridge().then(b => {
+      if (!b) {
+        starting = false; paintButton();
+        S.say("Gesture mode needs the IRA app, which reads your webcam.");
+        return;
+      }
+      b.setGestureMode(turnOn);
+    });
   });
 
   // ── Filtering ──────────────────────────────────────────────────────────
