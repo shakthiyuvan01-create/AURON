@@ -903,16 +903,16 @@ def auto_heal(
         rule = params.get("rule") or params.get("directive") or params.get("text") or ""
         if not rule:
             return "Please specify a rule to learn (e.g. rule='Always use Chrome browser')."
-        from core.learned_rules import LearnedRulesEngine
-        res = LearnedRulesEngine.add_rule(rule)
+        from core import learned_rules
+        res = learned_rules.add_rule(rule)
         msg = res.get("message", "Rule saved.")
         if speak:
             speak(f"Understood. I have committed that rule to my memory.")
         return msg
 
     elif action in ("list_rules", "rules"):
-        from core.learned_rules import LearnedRulesEngine
-        rules = LearnedRulesEngine.list_rules()
+        from core import learned_rules
+        rules = learned_rules.list_rules()
         if not rules:
             return "No learned rules stored."
         lines = ["🧠 LEARNED BEHAVIORAL DIRECTIVES:"]
@@ -924,8 +924,8 @@ def auto_heal(
     else:  # status
         patches = AutoHealEngine.get_patch_history(limit=1)
         last_patch = patches[0] if patches else None
-        from core.learned_rules import LearnedRulesEngine
-        rule_count = len(LearnedRulesEngine.list_rules(active_only=True))
+        from core import learned_rules
+        rule_count = len(learned_rules.list_rules(active_only=True))
 
         lines = [
             "🛡️ AUTO-HEAL & SELF-IMPROVEMENT STATUS",

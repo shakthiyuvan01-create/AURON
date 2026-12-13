@@ -1385,7 +1385,7 @@ _HANDLER_TOOLS = {t["name"]: t for t in (_SCREEN_AGENT_TOOL, _APP_CONTROL_TOOL, 
 
 try:
     # HTTPS that also trusts certifi's roots, so a Windows certificate store that
-    # is missing a root no longer breaks web tools (from Mark-LVII's core/tls.py).
+    # is missing a root no longer breaks web tools.
     from core import tls as _tls
     _tls.install()
 except Exception as _tls_error:

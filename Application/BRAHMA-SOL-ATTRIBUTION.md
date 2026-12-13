@@ -11,8 +11,6 @@ owner's request and renamed to fit IRA.
 | `actions/iris_spotify_controller.py`, `actions/iris_system_diagnostics_mcp.py` | `actions/spotify_controller.py`, `actions/system_diagnostics_mcp.py` |
 | `actions/iris_mobile_autopilot.py`, `actions/iris_connect.py`, `actions/iris_playwright_mcp.py`, `actions/iris_google_workspace_mcp.py` | the matching Brahma Sol actions |
 | `core/workspace_snapshots.py` | `core/flowstate.py` |
-| `core/learned_rules.py`, `core/window_context.py` | `core/learned_rules.py`, `core/window_context.py` |
-| `actions/live_info.py` | `features/internet_speed_test.py`, `crypto_live_price.py`, `check_current_stock_prices.py`, `live_cricket_scores.py` |
 
 The globe page bundles three.js, OrbitControls and Leaflet, which carry their
 own MIT/BSD licenses, and uses OpenStreetMap, OSRM, USGS, RainViewer and

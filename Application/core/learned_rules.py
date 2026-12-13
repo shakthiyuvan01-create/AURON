@@ -1,130 +1,154 @@
-"""Learned rules: standing instructions the user teaches IRA.
+"""Standing instructions the user teaches IRA ("from now on, ...").
 
-Adapted from the owner's Brahma Sol learned-rules engine. Rules such as
-"from now on, answer in short sentences" are stored in core/config (ignored by
-Git) and added to every system prompt, so IRA's behaviour changes without
-editing code. Only explicit phrasings are learned automatically; corrections
-inside ordinary requests are left to the conversation.
+Rules live in core/config/learned_rules.json (ignored by Git) and the active
+ones are appended to every system prompt. IRA only picks a rule up on its own
+when the user states it outright; anything else goes through the
+`learned_rules` tool so the model decides.
 """
 from __future__ import annotations
 
 import json
 import re
+import secrets
 import threading
 import time
-import uuid
 from pathlib import Path
-from typing import Any
 
 RULES_FILE = Path(__file__).resolve().parent / "config" / "learned_rules.json"
-_LOCK = threading.Lock()
-_MAX_RULES_IN_PROMPT = 25
+PROMPT_LIMIT = 25
+
+_guard = threading.RLock()
 
 
-def _load() -> list[dict]:
+# -- storage -----------------------------------------------------------------
+
+def _read() -> list[dict]:
     try:
-        data = json.loads(RULES_FILE.read_text(encoding="utf-8"))
-        return data if isinstance(data, list) else []
-    except (FileNotFoundError, json.JSONDecodeError):
+        rules = json.loads(RULES_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
         return []
+    return [r for r in rules if isinstance(r, dict)] if isinstance(rules, list) else []
 
 
-def _save(rules: list[dict]) -> None:
+def _write(rules: list[dict]) -> None:
     RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = RULES_FILE.with_suffix(".tmp")
-    tmp.write_text(json.dumps(rules, indent=2), encoding="utf-8")
-    tmp.replace(RULES_FILE)
+    staging = RULES_FILE.with_name(RULES_FILE.name + ".new")
+    staging.write_text(json.dumps(rules, indent=2, ensure_ascii=False), encoding="utf-8")
+    staging.replace(RULES_FILE)
 
 
-def add_rule(text: str, origin: str = "user") -> dict[str, Any]:
-    text = " ".join((text or "").split())
-    if len(text) < 4:
-        return {"ok": False, "message": "That rule is too short to keep."}
-    text = text[0].upper() + text[1:]
-    with _LOCK:
-        rules = _load()
-        for rule in rules:
-            if rule.get("rule", "").lower() == text.lower():
-                rule["active"] = True
-                _save(rules)
-                return {"ok": True, "rule": rule, "message": f"I already follow this: {text}"}
-        rule = {"id": uuid.uuid4().hex[:6], "rule": text, "origin": origin,
-                "active": True, "created_at": time.time()}
-        rules.append(rule)
-        _save(rules)
-    return {"ok": True, "rule": rule, "message": f"Got it. From now on: {text}"}
+def _tidy(text: str) -> str:
+    text = re.sub(r"\s+", " ", text or "").strip().rstrip(".!")
+    return text[:1].upper() + text[1:]
 
+
+def _result(ok: bool, message: str, rule: dict | None = None) -> dict:
+    out = {"ok": ok, "message": message}
+    if rule is not None:
+        out["rule"] = rule
+    return out
+
+
+# -- public API --------------------------------------------------------------
 
 def list_rules(active_only: bool = False) -> list[dict]:
-    rules = _load()
+    rules = _read()
     return [r for r in rules if r.get("active", True)] if active_only else rules
 
 
-def set_active(rule_id: str, active: bool) -> dict[str, Any]:
-    with _LOCK:
-        rules = _load()
+def add_rule(text: str, origin: str = "user") -> dict:
+    text = _tidy(text)
+    if len(text) < 4:
+        return _result(False, "That rule is too short to keep.")
+    with _guard:
+        rules = _read()
+        existing = next((r for r in rules if r.get("rule", "").casefold() == text.casefold()), None)
+        if existing:
+            existing["active"] = True
+            _write(rules)
+            return _result(True, f"I already follow this: {existing['rule']}", existing)
+        rule = {"id": secrets.token_hex(3), "rule": text, "origin": origin,
+                "active": True, "created_at": time.time()}
+        _write(rules + [rule])
+    return _result(True, f"Got it. From now on: {text}", rule)
+
+
+def set_active(rule_id: str, active: bool) -> dict:
+    with _guard:
+        rules = _read()
         for rule in rules:
             if rule.get("id") == rule_id:
-                rule["active"] = active
-                _save(rules)
-                return {"ok": True, "message": f"Rule {rule_id} {'on' if active else 'off'}."}
-    return {"ok": False, "message": f"No rule with id {rule_id}."}
+                rule["active"] = bool(active)
+                _write(rules)
+                return _result(True, f"Rule {rule_id} is {'on' if active else 'off'}.", rule)
+    return _result(False, f"No rule with id {rule_id}.")
 
 
-def delete_rule(rule_id: str) -> dict[str, Any]:
-    with _LOCK:
-        rules = _load()
-        kept = [r for r in rules if r.get("id") != rule_id]
-        if len(kept) == len(rules):
-            return {"ok": False, "message": f"No rule with id {rule_id}."}
-        _save(kept)
-    return {"ok": True, "message": f"Removed rule {rule_id}."}
+def delete_rule(rule_id: str) -> dict:
+    with _guard:
+        rules = _read()
+        remaining = [r for r in rules if r.get("id") != rule_id]
+        if len(remaining) == len(rules):
+            return _result(False, f"No rule with id {rule_id}.")
+        _write(remaining)
+    return _result(True, f"Removed rule {rule_id}.")
 
 
 def prompt_section() -> str:
-    """Active rules formatted for the system prompt ("" when there are none)."""
-    active = [r["rule"] for r in list_rules(active_only=True) if r.get("rule")]
-    if not active:
+    """The active rules as a system-prompt block, or "" when there are none."""
+    texts = [r["rule"] for r in list_rules(active_only=True) if r.get("rule")]
+    if not texts:
         return ""
-    lines = "\n".join(f"- {rule}" for rule in active[-_MAX_RULES_IN_PROMPT:])
-    return "\nStanding instructions the user taught you (follow them):\n" + lines + "\n"
+    body = "\n".join(f"- {t}" for t in texts[-PROMPT_LIMIT:])
+    return f"\nStanding instructions the user taught you (follow them):\n{body}\n"
 
 
-_EXPLICIT = re.compile(
-    r"^\s*(?:from now on|going forward|in future|always|never)\b[\s,:]*(.+)$",
-    re.IGNORECASE,
-)
+# -- learning from speech ----------------------------------------------------
+
+_LEAD_INS = ("from now on", "going forward", "in future", "in the future")
+_STANDALONE = ("always", "never")
 
 
 def learn_from_utterance(text: str) -> dict | None:
-    """Store a rule when the user states one explicitly ("from now on, ...")."""
-    raw = (text or "").strip().rstrip(".!")
-    m = _EXPLICIT.match(raw)
-    if not m or len(raw.split()) < 4 or "?" in raw:
+    """Save a rule if `text` states one explicitly; otherwise return None."""
+    said = (text or "").strip()
+    if "?" in said or len(said.split()) < 4:
         return None
-    if re.match(r"^\s*never\s*mind\b", raw, re.IGNORECASE):
+    low = said.lower()
+    if re.match(r"never\s*mind\b", low):
         return None
-    low = raw.lower()
-    rule = raw if low.startswith(("always", "never")) else m.group(1).strip()
-    result = add_rule(rule, origin="conversation")
-    return result.get("rule") if result.get("ok") else None
+    rule = None
+    for lead in _LEAD_INS:
+        if low.startswith(lead):
+            rule = said[len(lead):].lstrip(" ,:;-")
+            break
+    else:
+        first = low.split(maxsplit=1)[0].strip(",")
+        if first in _STANDALONE:
+            rule = said
+    if not rule:
+        return None
+    saved = add_rule(rule, origin="conversation")
+    return saved.get("rule") if saved["ok"] else None
 
+
+# -- tool --------------------------------------------------------------------
 
 def learned_rules(parameters: dict | None = None) -> str:
-    p = parameters or {}
-    action = (p.get("action") or "list").strip().lower()
+    args = parameters or {}
+    action = str(args.get("action") or "list").strip().lower()
+    rule_id = str(args.get("id") or "")
     if action == "add":
-        return add_rule(p.get("rule", ""))["message"]
+        return add_rule(str(args.get("rule") or ""))["message"]
     if action in ("delete", "remove"):
-        return delete_rule(p.get("id", ""))["message"]
+        return delete_rule(rule_id)["message"]
     if action in ("enable", "disable"):
-        return set_active(p.get("id", ""), action == "enable")["message"]
+        return set_active(rule_id, action == "enable")["message"]
     rules = list_rules()
     if not rules:
         return "You haven't taught me any standing rules yet."
-    return "Your rules:\n" + "\n".join(
-        f"{r['id']}: {r['rule']}{'' if r.get('active', True) else ' (off)'}" for r in rules
-    )
+    lines = [f"{r['id']}: {r['rule']}" + ("" if r.get("active", True) else " (off)") for r in rules]
+    return "Your rules:\n" + "\n".join(lines)
 
 
 TOOL = {
@@ -145,20 +169,3 @@ TOOL = {
     },
     "handler": learned_rules,
 }
-
-
-class LearnedRulesEngine:
-    """Compatibility wrapper for code written against the older class-based API
-    (the auto-heal engine uses it). Same storage as the functions above."""
-
-    add_rule = staticmethod(lambda rule_text, category="general", origin="user": add_rule(rule_text, origin))
-    list_rules = staticmethod(list_rules)
-    delete_rule = staticmethod(delete_rule)
-    get_prompt_injections = staticmethod(prompt_section)
-
-    @staticmethod
-    def toggle_rule(rule_id: str) -> dict:
-        rule = next((r for r in list_rules() if r.get("id") == rule_id), None)
-        if rule is None:
-            return {"ok": False, "message": f"No rule with id {rule_id}."}
-        return set_active(rule_id, not rule.get("active", True))

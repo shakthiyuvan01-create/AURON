@@ -1,4 +1,4 @@
-"""Offline tests for features ported from Brahma Sol."""
+"""Offline tests for learned rules and tool declarations."""
 import sys
 import tempfile
 import unittest
