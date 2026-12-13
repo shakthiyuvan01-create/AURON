@@ -46,6 +46,11 @@ class LocalGGUFProvider(Provider):
             except requests.RequestException:
                 pass
 
+            from .ollama import local_model_selected
+            if not local_model_selected():
+                # Behind a cloud model this is only a fallback: never load
+                # an 8 GB model on the CPU for it.
+                return False
             executable = os.getenv("LLAMA_SERVER_PATH") or shutil.which("llama-server")
             model = self._model_path()
             if not executable or not model.is_file():

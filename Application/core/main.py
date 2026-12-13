@@ -1556,11 +1556,19 @@ class JarvisLive:
         # rest of the reply if they keep talking (a new request).
         self._barge_in_enabled = True
         self._barge_cut_s      = 1.1   # talk this long over IRA to cancel the reply
+        # Talk this long over IRA before she pauses. Her own echo comes in short
+        # bursts; pausing on every burst chopped her sentences up.
+        self._barge_pause_s    = 0.35
+        # Once the mic is shown to hear IRA herself, stop pausing for it this
+        # long. Two minutes was too short: every new reply got chopped again.
+        self._barge_echo_hold_s = 900.0
         try:
             import json as _json
             _voice_cfg = _json.loads(API_CONFIG_PATH.read_text(encoding="utf-8"))
             self._barge_in_enabled = bool(_voice_cfg.get("barge_in", True))
             self._barge_cut_s = float(_voice_cfg.get("barge_in_cut_seconds", 1.1))
+            self._barge_pause_s = float(_voice_cfg.get("barge_in_pause_seconds", 0.35))
+            self._barge_echo_hold_s = float(_voice_cfg.get("barge_in_echo_hold_seconds", 900))
         except Exception:
             pass
         self._barge_paused     = False
@@ -3347,7 +3355,11 @@ class JarvisLive:
         time.sleep(45)
         try:
             from core.providers.manager import get_provider, provider_order
-            if "ollama" not in provider_order():
+            from core.providers.ollama import local_model_selected
+            if "ollama" not in provider_order() or not local_model_selected():
+                # Only warm Ollama when the user picked a local model. As a
+                # fallback behind cloud models, loading it here started the
+                # Llama server, held GBs of memory and starved the voice of CPU.
                 return
             provider = get_provider("ollama")
             if not provider.available():
@@ -3677,8 +3689,9 @@ class JarvisLive:
         """IRA's own voice through the speakers kept pausing her ("hi ... hello ...").
 
         After two short false alarms within 30 s, stop pausing for her echo
-        for 2 minutes, so her replies play smoothly. STOP still works, and the
-        detector has meanwhile learned to expect more echo.
+        for 15 minutes (barge_in_echo_hold_seconds), so her replies play
+        smoothly. STOP still works, and the detector has meanwhile learned to
+        expect more echo.
         """
         now = time.monotonic()
         alarms = [t for t in getattr(self, "_barge_false_alarms", []) if now - t < 30.0]
@@ -3686,8 +3699,10 @@ class JarvisLive:
         self._barge_false_alarms = alarms
         if len(alarms) >= 2:
             self._barge_false_alarms = []
-            self._barge_echo_hold_until = now + 120.0
-            print("[Barge-in] mic keeps hearing IRA's own voice; not pausing for 2 min")
+            hold = getattr(self, "_barge_echo_hold_s", 900.0)
+            self._barge_echo_hold_until = now + hold
+            print(f"[Barge-in] mic keeps hearing IRA's own voice; "
+                  f"not pausing for {hold / 60:.0f} min")
 
     def _english_only_listening(self) -> bool:
         try:
@@ -3724,6 +3739,8 @@ class JarvisLive:
             if ira_talking or _tts.is_playing():
                 if time.monotonic() < getattr(self, "_barge_echo_hold_until", 0.0):
                     return   # the mic keeps hearing IRA herself; don't chop her up
+                if event.duration < getattr(self, "_barge_pause_s", 0.35):
+                    return   # wait: a short burst is usually her own echo
                 self._barge_paused = True
                 _tts.pause_playback()
                 self.ui.set_output_level(0.0)
