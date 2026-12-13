@@ -45,7 +45,7 @@ SKIP_DIRS = {"__pycache__", ".venv", "venv", "node_modules", ".next", "tests",
              "_scratch", "staging", ".git", "orb-ui", "brahma-connect-android",
              "Data", "reports", "certs"}
 SKIP_FILES = {
-    ".env", "api_keys.json", "ui_settings.json", "firebase_config.json",
+    ".env", "api_keys.json", "key_carryover.json", "ui_settings.json", "firebase_config.json",
     "smart_home.key", "learned_rules.json", "user_profile.json",
     "user_profile.backup.json", "contacts.json", "MEMORY.md.lock",
     "chat_history.jsonl", "clipboard_history.json", "long_term.json",

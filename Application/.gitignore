@@ -1,6 +1,7 @@
 # ---- Secrets — NEVER commit ----
 .env
 core/config/api_keys.json
+core/config/key_carryover.json
 core/config/youtube_client_secret.json
 core/config/youtube_token.json
 core/config/ui_settings.json

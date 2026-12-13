@@ -23,6 +23,14 @@ import os as _genai_os
 _genai_os.environ.setdefault("GOOGLE_GENAI_API_VERSION", "v1beta")
 
 # ── Load .env for multi-provider support ──────────────────────────────────
+# A fresh install (IRA-Setup.exe) has no keys yet: reuse the ones from an
+# earlier IRA on this computer so onboarding does not ask for them again.
+try:
+    from core import key_carryover as _key_carryover
+    _key_carryover.run_once()
+except Exception as _kc_err:
+    print(f"[IRA] Key carry-over skipped: {_kc_err}")
+
 from dotenv import load_dotenv
 load_dotenv()
 # Also merge existing api_keys.json values into os.environ

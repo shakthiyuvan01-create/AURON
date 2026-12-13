@@ -35,3 +35,16 @@ The exe is not code-signed, so SmartScreen shows "Windows protected your PC" (Mo
 powershell -ExecutionPolicy Bypass -File packaging\windows\build.ps1 -Version 1.0.0
 ```
 Needs Python 3.11 (64-bit) and Inno Setup 6.
+
+## Keys from an earlier IRA
+
+On the first launch of a new install that has no Gemini key, IRA looks for an
+earlier copy of IRA on the same computer (folders starting with `IRA` in
+Downloads, Desktop, Documents, their OneDrive versions, the user folder, and
+`%LOCALAPPDATA%\Programs`) and copies its Gemini key (from
+`core\config\api_keys.json`, or `GEMINI_API_KEY`/`GOOGLE_API_KEY` in `.env`),
+its Xkiro key and model, and its other provider keys into the new install.
+Onboarding then shows them filled in. It never overwrites a key the new
+install already has and only runs once. Set `IRA_IMPORT_KEYS_FROM` to a folder
+to point it somewhere else, or `IRA_SKIP_KEY_IMPORT=1` to turn it off. The
+code is `Application/core/key_carryover.py`.

@@ -397,6 +397,9 @@ class OnboardingOverlay(QWidget):
         self._k_xk.setText(have.get("xkiro", ""))
         self._field(lay, "XKIRO API KEY", self._k_xk, ob.XKIRO_KEY_URL,
                     "IRA's cloud backup brain when Gemini is busy.")
+        carried = ob.carried_over_note()
+        if carried:
+            lay.addWidget(_label(carried, 10, C.SECONDARY))
 
         self._other_combo = QComboBox()
         self._other_combo.setFixedHeight(36)

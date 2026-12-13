@@ -110,6 +110,23 @@ def current_keys() -> Dict[str, str]:
     return keys
 
 
+def carried_over_note() -> str:
+    """One line for the keys page when the first launch reused earlier keys."""
+    try:
+        from core import key_carryover
+        info = key_carryover.carried_over()
+    except Exception:
+        return ""
+    names = info.get("keys") or []
+    if not names:
+        return ""
+    label = {"XKIRO_API_KEY": "Xkiro"}
+    shown = [label.get(n, n.replace("_API_KEY", "").title()) for n in names]
+    return (f"Found your {', '.join(shown)} key{'s' if len(shown) > 1 else ''} from the IRA "
+            f"in {info.get('source', 'an earlier folder')} and filled {'them' if len(shown) > 1 else 'it'} in. "
+            "Press NEXT to keep, or paste a different key.")
+
+
 def validate_keys(gemini: str, xkiro: str, other: str) -> List[str]:
     """Warnings (not errors) about the entered keys. Every key may be skipped."""
     warn: list[str] = []
