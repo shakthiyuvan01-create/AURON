@@ -102,6 +102,23 @@ def type_text(text: str, clear_first: bool = False) -> str:
 
 def focus_window(title: str) -> str:
     """Bring the first visible window whose title contains `title` to the front."""
+    if sys.platform == "darwin":
+        from core import mac_support
+        name = title.strip()
+        if not name:
+            raise ControlError("Which window?")
+        script = (
+            'tell application "System Events"\n'
+            f'  set hits to (name of every application process whose visible is true '
+            f'and name contains {mac_support._as_string(name)})\n'
+            '  if hits is {} then return ""\n'
+            '  set frontmost of application process (item 1 of hits) to true\n'
+            '  return item 1 of hits\n'
+            'end tell')
+        hit = mac_support.osascript(script)
+        if not hit:
+            raise ControlError(f"No open app matches '{name}'.")
+        return f"Switched to {hit}."
     if sys.platform != "win32":
         raise ControlError("Focusing windows only works on Windows.")
     wanted = title.strip().lower()

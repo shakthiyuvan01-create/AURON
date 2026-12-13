@@ -19,6 +19,10 @@ _REPLY_SPEECH: "contextvars.ContextVar" = contextvars.ContextVar("ira_reply_spee
 _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
 if _PROJECT_ROOT not in sys.path:
     sys.path.insert(0, _PROJECT_ROOT)
+# macOS: fill in os.startfile (and friends) so actions written for Windows work.
+if sys.platform == "darwin":
+    from core import mac_support as _mac_support
+    _mac_support.install_shims()
 # ─────────────────────────────────────────────────────────────────────────────
 
 # google-genai 3.x talks to Gemini API "v1" by default, where the Live API
@@ -132,7 +136,7 @@ from actions.daily_briefing      import compile_daily_briefing
 
 def get_base_dir():
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
+        return Path(_os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 
@@ -2499,10 +2503,15 @@ class JarvisLive:
         threading.Thread(target=_talk, daemon=True).start()
 
     def _speak_windows_sapi(self, text: str, speed: float | None = None) -> None:
-        """Use the installed Windows voice locally if online speech fails."""
+        """Use the installed Windows voice locally if online speech fails.
+
+        On macOS the built-in ``say`` voice plays the same role."""
+        from core import tts as _tts
+        if sys.platform == "darwin":
+            self._speak_mac_say(text, speed)
+            return
         if _os.name != "nt":
             return
-        from core import tts as _tts
 
         def _cancelled() -> bool:
             return self._sapi_stop_event.is_set() or self._closing or _tts.is_stopped()
@@ -2535,6 +2544,29 @@ class JarvisLive:
                 voice.Speak("", 3)  # purge queued speech
         except Exception as e:
             print(f"[Windows TTS] Local speech fallback failed: {e}")
+        finally:
+            self.set_speaking(False)
+
+    def _speak_mac_say(self, text: str, speed: float | None = None) -> None:
+        """macOS's built-in voice: the last fallback when no other voice works."""
+        import subprocess
+        from core import mac_support
+        from core import tts as _tts
+
+        cmd = mac_support.say_command(text, _tts.speech_speed() if speed is None else speed)
+        if not cmd:
+            return
+        try:
+            self.set_speaking(True)
+            proc = subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            while proc.poll() is None:
+                if self._sapi_stop_event.is_set() or self._closing or _tts.is_stopped():
+                    proc.terminate()
+                    break
+                _tts.note_output()   # echo reference for barge-in
+                time.sleep(0.05)
+        except Exception as e:
+            print(f"[macOS TTS] Local speech fallback failed: {e}")
         finally:
             self.set_speaking(False)
 

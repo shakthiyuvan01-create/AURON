@@ -35,7 +35,7 @@ DEFAULT_STALE_AFTER_DAYS = 90
 def _get_base_dir() -> Path:
     import sys
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
+        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent.parent
 
 

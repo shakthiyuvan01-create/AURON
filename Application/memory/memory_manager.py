@@ -3,12 +3,13 @@ import re
 from datetime import datetime
 from threading import Lock
 from pathlib import Path
+import os
 import sys
 
 
 def get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
+        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 

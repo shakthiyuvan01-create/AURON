@@ -16,6 +16,9 @@ RUNTIME = ROOT / "Runtime"
 
 
 def _python() -> str:
+    if os.name != "nt":   # macOS / Linux: the venv's python (no console window to hide)
+        venv = RUNTIME / ".venv" / "bin" / "python"
+        return str(venv) if venv.exists() else sys.executable
     here = Path(sys.executable)
     console = here.with_name("python.exe")
     if console.exists():
@@ -70,9 +73,15 @@ def _report_early_crash(proc: subprocess.Popen, log_path: Path, wait_s: float = 
         "IRA closed while starting.\n\n"
         + ("\n".join(tail) + "\n\n" if tail else "")
         + f"Full log: {log_path}\n"
-        + f"To see every message, run: {debug}\n"
-        + "Running Setup IRA again fixes most start-up problems."
+        + (f"To see every message, run: {debug}\n" if os.name == "nt" else "")
+        + ("Running Setup IRA again fixes most start-up problems." if os.name == "nt"
+           else "Running the IRA install line again fixes most start-up problems.")
     )
+    if sys.platform == "darwin":
+        sys.path.insert(0, str(APP))
+        from core import mac_support
+        mac_support.message_box(text)
+        return
     try:
         import ctypes
 

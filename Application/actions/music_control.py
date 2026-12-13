@@ -34,7 +34,10 @@ _VOLUME_STEPS = 6  # each key press is 2% on Windows
 
 
 def tap(key: str, times: int = 1) -> bool:
-    """Press a Windows media key `times` times."""
+    """Press a media key `times` times (Windows), or do the same on macOS."""
+    if sys.platform == "darwin":
+        from core import mac_support
+        return mac_support.media_key(key, times)
     if sys.platform != "win32":
         return False
     vk = _MEDIA_KEYS[key]
@@ -54,6 +57,9 @@ def _first_existing(paths) -> str | None:
 
 
 def spotify_app() -> str | None:
+    if sys.platform == "darwin":
+        from core import mac_support
+        return "Spotify" if mac_support.spotify_installed() else None
     env = os.environ
     return _first_existing([
         Path(env.get("APPDATA", "")) / "Spotify" / "Spotify.exe",
@@ -68,6 +74,7 @@ def _chrome() -> str | None:
         Path(env.get("PROGRAMFILES", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe",
         Path(env.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / "Google/Chrome/Application/chrome.exe",
         Path(env.get("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe",
+        Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
         shutil.which("chrome"),
     ])
 
@@ -115,7 +122,11 @@ def play_song(song: str, player=None) -> str:
     app = spotify_app()
     if app:
         try:
-            os.startfile(f"spotify:search:{urllib.parse.quote(song)}")
+            uri = f"spotify:search:{urllib.parse.quote(song)}"
+            if sys.platform == "darwin":
+                subprocess.Popen(["open", uri], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            else:
+                os.startfile(uri)
             # Spotify needs a moment to show the results before play starts them.
             threading.Timer(1.5, tap, args=("play_pause",)).start()
             return f"Playing '{song}' on Spotify."
@@ -137,7 +148,8 @@ def play_song(song: str, player=None) -> str:
 def open_spotify() -> str:
     app = spotify_app()
     if app:
-        subprocess.Popen([app], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        cmd = ["open", "-a", app] if sys.platform == "darwin" else [app]
+        subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         return "Opened Spotify."
     open_in_browser("https://open.spotify.com")
     return "Opened Spotify's web player."

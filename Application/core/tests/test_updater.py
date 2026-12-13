@@ -130,7 +130,8 @@ class VersionTests(unittest.TestCase):
     def test_release_metadata_from_version_asset(self):
         rel = {"tag_name": "build-7", "body": "notes", "published_at": "t",
                "assets": [{"name": "version.json", "browser_download_url": "V"},
-                          {"name": "IRA-Setup.exe", "browser_download_url": "S"}]}
+                          {"name": "IRA-Setup.exe", "browser_download_url": "S"},
+                          {"name": "IRA.dmg", "browser_download_url": "D"}]}
 
         def fake(url):
             return rel if url.endswith("/releases/latest") else {"version": "1.0.7",
@@ -141,8 +142,14 @@ class VersionTests(unittest.TestCase):
         self.assertEqual((info.sha, info.version, info.label), ("c0ffee", "1.0.7", "v1.0.7"))
         self.assertTrue(info.url.endswith("/zip/c0ffee"))
         with mock.patch.object(updater, "_get_json", side_effect=fake), \
-             mock.patch.object(updater, "FROZEN", True):
+             mock.patch.object(updater, "FROZEN", True), \
+             mock.patch.object(updater, "SETUP_ASSET", "IRA-Setup.exe"):
             self.assertEqual(updater.latest_build().url, "S")
+        # The packaged Mac app installs IRA.dmg from the same release.
+        with mock.patch.object(updater, "_get_json", side_effect=fake), \
+             mock.patch.object(updater, "FROZEN", True), \
+             mock.patch.object(updater, "SETUP_ASSET", "IRA.dmg"):
+            self.assertEqual(updater.latest_build().url, "D")
 
 
 class GitCheckoutTests(unittest.TestCase):

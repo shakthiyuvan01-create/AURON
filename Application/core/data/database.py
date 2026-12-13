@@ -15,6 +15,7 @@ Usage:
 """
 
 import sqlite3
+import os
 import sys
 import json
 from pathlib import Path
@@ -23,7 +24,7 @@ from datetime import datetime
 
 def _get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
+        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent.parent
 
 
