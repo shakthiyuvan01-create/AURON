@@ -62,8 +62,14 @@ def find_place(name: str) -> dict:
         raise GeoError(f"I couldn't find a place called {query}")
     hit = hits[0]
     full = hit.get("display_name") or query
-    return {"name": full, "short": full.split(",")[0].strip(),
-            "lat": float(hit["lat"]), "lon": float(hit["lon"])}
+    place = {"name": full, "short": full.split(",")[0].strip(),
+             "lat": float(hit["lat"]), "lon": float(hit["lon"]),
+             "kind": str(hit.get("addresstype") or hit.get("type") or "")}
+    try:  # south, north, west, east: lets the globe zoom to the place's size
+        place["bbox"] = [float(v) for v in hit.get("boundingbox") or []][:4] or None
+    except (TypeError, ValueError):
+        place["bbox"] = None
+    return place
 
 
 def distance_km(a: dict, b: dict) -> float:
