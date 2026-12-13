@@ -137,8 +137,8 @@ def check_imports() -> list[Check]:
     modules = sorted(f"actions.{p.stem}" for p in (APP_DIR / "actions").glob("*.py")
                      if p.stem != "__init__")
     modules += ["core.providers.manager", "core.fast_intents", "core.learned_rules",
-                "core.window_context", "core.workspace_snapshots", "core.iris_auto_heal",
-                "core.iris_skill_forge", "core.feature_ingest", "core.tts",
+                "core.window_context", "core.workspace_snapshots", "core.self_repair",
+                "core.feature_ingest", "core.tts",
                 "core.memory.memory_tool", "dashboard.server"]
     try:
         _, output = _run_python(_IMPORT_SCRIPT % json.dumps(modules))
@@ -315,50 +315,36 @@ def _web_notes(query: str, audit: _Audit, report: Report) -> str:
 
 
 def _heal(check: Check, apply: bool, audit: _Audit, report: Report) -> Fix | None:
-    from core.iris_auto_heal import AutoHealEngine, SafetySandbox, TracebackAnalyzer
+    from core import self_repair
 
-    parsed = TracebackAnalyzer.parse(check.traceback)
-    target = parsed.get("target_file") or ""
-    if not parsed.get("success") or not _safe_target(target):
-        audit.write("heal_skipped", check=check.name, reason="no patchable IRA source frame",
-                    target=target)
+    loc = self_repair.locate(check.traceback)
+    if loc is None or not _safe_target(str(loc.path)):
+        audit.write("heal_skipped", check=check.name, reason="no editable IRA source frame",
+                    target=str(loc.path) if loc else "")
         return None
 
     notes = f"Found by IRA's health check '{check.name}'."
     result, used_web = {}, False
     for attempt in range(2):
-        result = AutoHealEngine.heal_traceback(check.traceback, context_notes=notes,
-                                               dry_run=not apply, player=None, speak=None)
-        if result.get("success") and (result.get("target_chunk") or result.get("patch_id")):
+        result = self_repair.repair(check.traceback, notes=notes, apply=apply)
+        if result.get("ok"):
             break
         if attempt == 0:
-            query = f"python {parsed.get('exception_type', '')}: {parsed.get('exception_message', '')}"[:200]
-            web = _web_notes(query, audit, report)
+            web = _web_notes(f"python {loc.exc_type}: {loc.exc_message}"[:200], audit, report)
             if not web:
                 break
             notes += "\n" + web
             used_web = True
-    if not result.get("success") or not (result.get("target_chunk") or result.get("patch_id")):
-        audit.write("heal_failed", check=check.name, target=target,
+    if not result.get("ok"):
+        audit.write("heal_failed", check=check.name, target=str(loc.path),
                     message=result.get("message", ""), used_web=used_web)
         return None
 
-    fix = Fix(check=check.name, target_file=target, explanation=result.get("explanation", ""),
-              diff="", used_web=used_web, provider=result.get("provider", ""))
-    if result.get("patch_id"):
+    fix = Fix(check=check.name, target_file=str(loc.path), explanation=result.get("explanation", ""),
+              diff=result.get("diff", ""), used_web=used_web, provider=result.get("provider", ""))
+    if result.get("change_id"):
         fix.applied = True
-        setattr(fix, "_patch_id", result["patch_id"])
-        entry = next((e for e in reversed(SafetySandbox._load_history())
-                      if e.get("patch_id") == result["patch_id"]), {})
-        fix.explanation = fix.explanation or entry.get("explanation", "")
-        try:
-            before = Path(entry["backup_path"]).read_text(encoding="utf-8")
-            after = Path(target).read_text(encoding="utf-8")
-            fix.diff = f"# patch {result['patch_id']}\n" + _diff(target, before, after)
-        except Exception:
-            pass
-    else:
-        fix.diff = _diff(target, result["target_chunk"], result["replacement_chunk"])
+        setattr(fix, "_patch_id", result["change_id"])
     audit.write("fix", **asdict(fix))
     return fix
 
@@ -370,9 +356,9 @@ def _rollback_if_still_failing(fix: Fix, checks: list[Check], audit: _Audit) -> 
     still = any(c.name == fix.check and not c.ok for c in checks)
     tests_broken = any(c.name == "unit tests" and not c.ok for c in checks)
     if still or tests_broken:
-        from core.iris_auto_heal import SafetySandbox
-        result = SafetySandbox.rollback_patch(patch_id)
-        fix.rolled_back = bool(result.get("success"))
+        from core import self_repair
+        result = self_repair.undo(patch_id)
+        fix.rolled_back = bool(result.get("ok"))
         audit.write("rollback", patch_id=patch_id, result=result.get("message", ""))
 
 

@@ -464,8 +464,8 @@ class DynamicToolRegistry:
             logger.error(f"[Registry] Execution error in feature '{name}': {e}", exc_info=True)
             try:
                 import traceback
-                from .iris_auto_heal import AutoHealEngine
-                AutoHealEngine.record_last_error(traceback.format_exc())
+                from .self_repair import record_error
+                record_error(traceback.format_exc())
             except Exception:
                 pass
             raise
@@ -486,8 +486,8 @@ class DynamicToolRegistry:
             # Route to auto heal engine if available
             try:
                 import traceback
-                from .iris_auto_heal import AutoHealEngine
-                AutoHealEngine.record_last_error(traceback.format_exc())
+                from .self_repair import record_error
+                record_error(traceback.format_exc())
             except Exception:
                 pass
             raise

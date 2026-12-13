@@ -106,7 +106,7 @@ from actions.web_scraper       import web_scraper
 from actions.content_drafter   import content_drafter
 from actions.expense_tracker   import expense_tracker
 from actions.task_manager      import task_manager
-from core.iris_auto_heal      import auto_heal
+from core.self_repair         import auto_heal
 from core.data.database import init_db
 
 # ── Self-improvement system ──────────────────────────────────────────────
@@ -1303,25 +1303,24 @@ TOOL_DECLARATIONS = [
     {
         "name": "auto_heal",
         "description": (
-            "IRIS Auto-Heal Engine: Detects bugs, tracebacks, and tool exceptions, "
-            "synthesizes minimal surgical hotfixes, verifies syntax in an isolated sandbox, "
-            "and safely applies patches with atomic rollback guarantees. "
-            "Use when IRA encounters errors or needs to self-repair."
+            "Repair a bug in IRA's own code from a Python traceback: finds the failing "
+            "line, asks the model for a minimal fix, checks it, applies it with a backup, "
+            "and can undo it. Use when IRA hits an error in one of its own features."
         ),
         "parameters": {
             "type": "OBJECT",
             "properties": {
                 "action": {
                     "type": "STRING",
-                    "description": "Action: heal, rollback, status, or diagnose"
+                    "description": "heal, diagnose (propose only), history, or rollback"
                 },
                 "error": {
                     "type": "STRING",
                     "description": "Optional: Error message or traceback to analyze"
                 },
-                "file": {
+                "patch_id": {
                     "type": "STRING",
-                    "description": "Optional: Specific file to patch"
+                    "description": "Optional: which repair to roll back"
                 }
             },
             "required": ["action"]
@@ -3571,7 +3570,7 @@ class JarvisLive:
                     None,
                     lambda: auto_heal(parameters=args, player=self.ui, speak=self.speak)
                 )
-                result = r or f"IRIS Auto-Heal {action} completed."
+                result = r or f"Self-repair {action} finished."
 
             elif name == "screen_process":
                 # JARVIS-style vision: capture screen/camera, analyze through the
