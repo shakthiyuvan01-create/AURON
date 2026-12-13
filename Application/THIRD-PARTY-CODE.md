@@ -16,7 +16,6 @@ Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`)
 - `actions/game_updater.py`
 - `actions/proactive.py`
 - `actions/screen_processor.py`
-- `actions/system_monitor.py`
 - `core/_smoke_harness.py`
 - `core/appidentity.py`
 - `core/code_checks.py`
@@ -95,4 +94,3 @@ See that project's license. Its trademark notice forbids presenting a fork as an
 
 Same author as Brahma Sol; same caution.
 
-- `actions/daily_briefing.py`

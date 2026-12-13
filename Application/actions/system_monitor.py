@@ -1,200 +1,146 @@
+"""PC health snapshot and spoken warnings when the PC is struggling.
+
+``get_system_status()`` backs the system_status tool. ``SystemMonitor.check()``
+runs every few seconds from IRA's main loop; it returns one short sentence
+for IRA to say, or None. Each warning waits at least five minutes before it
+can repeat, and CPU must stay high for several checks in a row, so a brief
+spike never interrupts anyone.
 """
-System Monitor — background metric checks with voice alert support.
-Zero subprocess calls on all platforms — uses ctypes/pynvml/psutil/wmi only.
-"""
+from __future__ import annotations
+
 import ctypes
-import platform
+import sys
 import time
 
 import psutil
 
-_OS = platform.system()  # "Windows" | "Darwin" | "Linux"
+DEFAULT_THRESHOLDS = {"cpu": 90.0, "ram": 90.0, "temp": 85.0, "gpu": 95.0}
+_REPEAT_AFTER = 300          # seconds between two warnings of the same kind
+_CPU_CHECKS_IN_A_ROW = 3
 
-DEFAULT_THRESHOLDS = {
-    "cpu":  90.0,
-    "ram":  90.0,
-    "temp": 85.0,
-    "gpu":  95.0,
-}
-
-_COOLDOWN   = 300
-_CPU_STREAK = 3
-
-# ── NVML DLL cache (Windows: nvml.dll, Linux: libnvidia-ml.so.1) ─────────────
-_nvml_lib: object = None
-_nvml_ok:  object = None   # None=untested  True=works  False=unavailable
+_nvml = None                 # loaded NVIDIA management library, or False if absent
 
 
-def _nvml_gpu() -> float:
-    """GPU utilisation via NVML — zero subprocess on all platforms."""
-    global _nvml_lib, _nvml_ok
-    if _nvml_ok is False:
-        return -1.0
+def gpu_percent() -> float | None:
+    """NVIDIA GPU load from nvml.dll (comes with the driver), or None."""
+    global _nvml
+    if _nvml is False:
+        return None
     try:
-        class _Util(ctypes.Structure):
+        if _nvml is None:
+            names = ("nvml.dll", r"C:\Windows\System32\nvml.dll") if sys.platform == "win32" \
+                else ("libnvidia-ml.so.1",)
+            loader = ctypes.WinDLL if sys.platform == "win32" else ctypes.CDLL
+            for name in names:
+                try:
+                    lib = loader(name)
+                    if lib.nvmlInit_v2() == 0:
+                        _nvml = lib
+                        break
+                except OSError:
+                    continue
+            else:
+                _nvml = False
+                return None
+
+        class Utilization(ctypes.Structure):
             _fields_ = [("gpu", ctypes.c_uint), ("memory", ctypes.c_uint)]
 
-        if _nvml_lib is None:
-            if _OS == "Windows":
-                candidates = ("nvml", r"C:\Windows\System32\nvml.dll")
-                _load = ctypes.WinDLL
-            else:
-                candidates = (
-                    "libnvidia-ml.so.1",
-                    "libnvidia-ml.so",
-                    "libnvidia-ml.dylib",
-                )
-                _load = ctypes.CDLL
-            for name in candidates:
-                try:
-                    lib = _load(name)
-                    lib.nvmlInit_v2()
-                    _nvml_lib = lib
-                    break
-                except Exception:
-                    continue
-
-        if _nvml_lib is None:
-            _nvml_ok = False
-            return -1.0
-
-        dev = ctypes.c_void_p()
-        _nvml_lib.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(dev))
-        u = _Util()
-        _nvml_lib.nvmlDeviceGetUtilizationRates(dev, ctypes.byref(u))
-        _nvml_ok = True
-        return float(u.gpu)
+        handle, util = ctypes.c_void_p(), Utilization()
+        if _nvml.nvmlDeviceGetHandleByIndex_v2(0, ctypes.byref(handle)) != 0:
+            return None
+        if _nvml.nvmlDeviceGetUtilizationRates(handle, ctypes.byref(util)) != 0:
+            return None
+        return float(util.gpu)
     except Exception:
-        _nvml_ok = False
-        return -1.0
+        _nvml = False
+        return None
 
 
-def _get_gpu_usage() -> float:
-    # pynvml — subprocess-free, works everywhere if installed
+def cpu_temperature() -> float | None:
+    """CPU temperature in °C where the hardware reports one (often not on Windows)."""
     try:
-        import pynvml  # type: ignore
-        pynvml.nvmlInit()
-        h = pynvml.nvmlDeviceGetHandleByIndex(0)
-        return float(pynvml.nvmlDeviceGetUtilizationRates(h).gpu)
+        sensors = psutil.sensors_temperatures() if hasattr(psutil, "sensors_temperatures") else {}
+        for readings in sensors.values():
+            if readings and readings[0].current:
+                return float(readings[0].current)
     except Exception:
         pass
-
-    return _nvml_gpu()
-
-
-def _get_cpu_temp() -> float:
-    # psutil — works on Linux; occasionally Windows with proper drivers
-    try:
-        temps = psutil.sensors_temperatures()
-        for name in ["coretemp", "k10temp", "cpu_thermal", "acpitz",
-                     "cpu-thermal", "zenpower", "it8688"]:
-            if name in temps and temps[name]:
-                return temps[name][0].current
-        for entries in temps.values():
-            if entries:
-                return entries[0].current
-    except Exception:
-        pass
-
-    # Windows: wmi module (pure Python COM, zero subprocess)
-    if _OS == "Windows":
+    if sys.platform == "win32":
         try:
-            import wmi  # type: ignore
-            w = wmi.WMI(namespace="root/wmi")
-            tz = w.MSAcpi_ThermalZoneTemperature()
-            if tz:
-                return (tz[0].CurrentTemperature / 10.0) - 273.15
+            import wmi
+            zones = wmi.WMI(namespace="root/wmi").MSAcpi_ThermalZoneTemperature()
+            if zones:
+                return zones[0].CurrentTemperature / 10.0 - 273.15
         except Exception:
             pass
-
-    return -1.0
+    return None
 
 
 def get_system_status() -> dict:
-    """Snapshot of current system metrics for the system_status tool."""
-    cpu  = psutil.cpu_percent(interval=0.2)
-    ram  = psutil.virtual_memory()
-    temp = _get_cpu_temp()
-    gpu  = _get_gpu_usage()
-
-    boot_time   = psutil.boot_time()
-    uptime_secs = time.time() - boot_time
-    uptime_h    = int(uptime_secs // 3600)
-    uptime_m    = int((uptime_secs % 3600) // 60)
-
+    ram = psutil.virtual_memory()
+    up = int(time.time() - psutil.boot_time())
+    temp, gpu = cpu_temperature(), gpu_percent()
     return {
-        "cpu_percent":   round(cpu, 1),
-        "ram_percent":   round(ram.percent, 1),
-        "ram_used_gb":   round(ram.used   / 1024 ** 3, 1),
-        "ram_total_gb":  round(ram.total  / 1024 ** 3, 1),
-        "cpu_temp_c":    round(temp, 1) if temp > 0 else None,
-        "gpu_percent":   round(gpu,  1) if gpu  >= 0 else None,
-        "uptime":        f"{uptime_h}h {uptime_m}m",
+        "cpu_percent": round(psutil.cpu_percent(interval=0.2), 1),
+        "ram_percent": round(ram.percent, 1),
+        "ram_used_gb": round(ram.used / 1024 ** 3, 1),
+        "ram_total_gb": round(ram.total / 1024 ** 3, 1),
+        "cpu_temp_c": round(temp, 1) if temp else None,
+        "gpu_percent": round(gpu, 1) if gpu is not None else None,
+        "uptime": f"{up // 3600}h {up % 3600 // 60}m",
         "process_count": len(psutil.pids()),
     }
 
 
+def _heaviest_app() -> str:
+    """Name of the app using the most memory right now, for a useful hint."""
+    usage: dict[str, int] = {}
+    for p in psutil.process_iter(["name", "memory_info"]):
+        try:
+            name = (p.info["name"] or "").removesuffix(".exe")
+            usage[name] = usage.get(name, 0) + p.info["memory_info"].rss
+        except (psutil.Error, AttributeError, TypeError):
+            continue
+    for windows_part in ("System Idle Process", "System", "MemCompression", "Registry", "svchost", "dwm"):
+        usage.pop(windows_part, None)
+    return max(usage, key=usage.get) if usage else ""
+
+
 class SystemMonitor:
-    """
-    Stateful monitor — cooldown state persists across session reconnections.
-    Call check() periodically; returns a [SYSTEM_ALERT] string or None.
-    """
-
     def __init__(self, thresholds: dict | None = None):
-        self.thresholds   = {**DEFAULT_THRESHOLDS, **(thresholds or {})}
-        self._last_alert: dict[str, float] = {}
-        self._cpu_streak  = 0
+        self.thresholds = {**DEFAULT_THRESHOLDS, **(thresholds or {})}
+        self._last_warned: dict[str, float] = {}
+        self._cpu_high = 0
 
-    def _can_alert(self, key: str) -> bool:
-        return (time.monotonic() - self._last_alert.get(key, 0)) > _COOLDOWN
-
-    def _record(self, key: str):
-        self._last_alert[key] = time.monotonic()
+    def _due(self, kind: str) -> bool:
+        if time.monotonic() - self._last_warned.get(kind, -_REPEAT_AFTER) < _REPEAT_AFTER:
+            return False
+        self._last_warned[kind] = time.monotonic()
+        return True
 
     def check(self) -> str | None:
+        """One sentence for IRA to say, or None when all is well."""
         try:
-            cpu  = psutil.cpu_percent(interval=None)
-            ram  = psutil.virtual_memory().percent
-            temp = _get_cpu_temp()
-            gpu  = _get_gpu_usage()
+            cpu = psutil.cpu_percent(interval=None)
+            ram = psutil.virtual_memory().percent
         except Exception:
             return None
-
-        alerts: list[str] = []
-
-        if cpu >= self.thresholds["cpu"]:
-            self._cpu_streak += 1
-            if self._cpu_streak >= _CPU_STREAK and self._can_alert("cpu"):
-                alerts.append(
-                    f"[SYSTEM_ALERT] CPU usage has been critically high ({cpu:.0f}%) "
-                    "for several seconds. Warn the user in their language and suggest "
-                    "closing heavy applications."
-                )
-                self._record("cpu")
-                self._cpu_streak = 0
-        else:
-            self._cpu_streak = 0
-
-        if ram >= self.thresholds["ram"] and self._can_alert("ram"):
-            alerts.append(
-                f"[SYSTEM_ALERT] RAM is at {ram:.0f}% — nearly exhausted. "
-                "Warn the user in their language and suggest freeing memory."
-            )
-            self._record("ram")
-
-        if temp > 0 and temp >= self.thresholds["temp"] and self._can_alert("temp"):
-            alerts.append(
-                f"[SYSTEM_ALERT] CPU temperature is {temp:.0f}°C — above the safe limit. "
-                "Warn the user in their language and advise reducing system load "
-                "or checking cooling."
-            )
-            self._record("temp")
-
-        if gpu >= 0 and gpu >= self.thresholds["gpu"] and self._can_alert("gpu"):
-            alerts.append(
-                f"[SYSTEM_ALERT] GPU load is at {gpu:.0f}%. "
-                "Briefly inform the user in their language."
-            )
-            self._record("gpu")
-
-        return " ".join(alerts) if alerts else None
+        warnings = []
+        self._cpu_high = self._cpu_high + 1 if cpu >= self.thresholds["cpu"] else 0
+        if self._cpu_high >= _CPU_CHECKS_IN_A_ROW and self._due("cpu"):
+            self._cpu_high = 0
+            warnings.append(f"Your processor has been at {cpu:.0f} percent for a while; "
+                            "closing a heavy app would help.")
+        if ram >= self.thresholds["ram"] and self._due("ram"):
+            app = _heaviest_app()
+            hint = f" {app} is using the most." if app else ""
+            warnings.append(f"Memory is {ram:.0f} percent full.{hint}")
+        temp = cpu_temperature()
+        if temp and temp >= self.thresholds["temp"] and self._due("temp"):
+            warnings.append(f"The processor is at {temp:.0f} degrees, which is hot. "
+                            "Give it a break or check the fan.")
+        gpu = gpu_percent()
+        if gpu is not None and gpu >= self.thresholds["gpu"] and self._due("gpu"):
+            warnings.append(f"The graphics card is at {gpu:.0f} percent.")
+        return " ".join(warnings) or None
