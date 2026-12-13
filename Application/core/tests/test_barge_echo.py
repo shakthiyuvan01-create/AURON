@@ -109,6 +109,8 @@ class BargePauseDelayTests(unittest.TestCase):
         if self._old_tts is not None:
             core.tts = self._old_tts
             sys.modules["core.tts"] = self._old_tts
+        elif hasattr(core, "tts"):
+            del core.tts
 
     def test_short_burst_does_not_pause(self):
         self.on_voice(VadEvent(started=True, speaking=True, duration=0.0))
