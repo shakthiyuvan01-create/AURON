@@ -120,11 +120,36 @@ def keep_user_copy(rel: str) -> bool:
     return Path(rel).suffix.lower() not in CODE_SUFFIXES
 
 
+def _file_attributes(path: Path) -> int | None:
+    """Windows attributes of an existing file, or None."""
+    if os.name != "nt" or not path.exists():
+        return None
+    import ctypes
+    attrs = ctypes.windll.kernel32.GetFileAttributesW(str(path))
+    return None if attrs == 0xFFFFFFFF else attrs
+
+
+def _set_file_attributes(path: Path, attrs: int) -> None:
+    if os.name == "nt":
+        import ctypes
+        ctypes.windll.kernel32.SetFileAttributesW(str(path), attrs)
+
+
+_HIDDEN_OR_READONLY = 0x2 | 0x1     # FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_READONLY
+
+
 def _copy(src: Path, dst: Path, tries: int = 10) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
+    # Windows refuses to overwrite a hidden or read-only file ("Permission
+    # denied"), and the IRA folder hides its extra files (tools/tidy_folder.py).
+    attrs = _file_attributes(dst)
+    if attrs is not None and attrs & _HIDDEN_OR_READONLY:
+        _set_file_attributes(dst, attrs & ~_HIDDEN_OR_READONLY or 0x80)   # 0x80: NORMAL
     for i in range(tries):
         try:
             shutil.copy2(src, dst)
+            if attrs is not None and attrs & _HIDDEN_OR_READONLY:
+                _set_file_attributes(dst, attrs)
             return
         except PermissionError:                # file still locked by antivirus/indexer
             if i == tries - 1:

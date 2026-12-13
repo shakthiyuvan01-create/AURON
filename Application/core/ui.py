@@ -4688,15 +4688,10 @@ class MainWindow(QMainWindow):
         self.on_onboarded = None          # callable(greeting) set by main.py
         self._pending_greeting = ""
         self._ready = self._check_config() and not self._needs_onboarding()
-        # Face lock: the main window opens first, then the face scan covers it.
-        # IRA's voice loop waits until the face (or password) is verified.
-        self._face_lock = None
-        self._unlocked = os.environ.get("IRA_FACE_LOCK", "1").strip() == "0"
-        if self._unlocked:
-            if not self._ready:
-                self._show_setup()
-        else:
-            QTimer.singleShot(700, self._show_face_lock)
+        # IRA opens straight to the main window: no face scan or password.
+        self._unlocked = True
+        if not self._ready:
+            self._show_setup()
 
         sc_mute = QShortcut(QKeySequence("F4"), self)
         sc_mute.activated.connect(self._toggle_mute)

@@ -80,6 +80,15 @@ class ApplyTests(unittest.TestCase):
         self.assertTrue((app / "gone.py").exists())
         self.assertFalse((self.dest / "Runtime" / "ira_version.json").exists())
 
+    @unittest.skipUnless(sys.platform == "win32", "hidden files are a Windows attribute")
+    def test_overwrites_hidden_files(self):
+        _write(self.dest, "README.md", "old readme")
+        _write(self.src, "README.md", "new readme")
+        update_apply._set_file_attributes(self.dest / "README.md", 0x2)    # hidden
+        self.assertEqual(self.run_apply(), 0)
+        self.assertEqual((self.dest / "README.md").read_text(), "new readme")
+        self.assertTrue(update_apply._file_attributes(self.dest / "README.md") & 0x2)
+
     def test_reinstalls_packages_only_when_requirements_change(self):
         with mock.patch.object(update_apply, "install_requirements") as pip:
             self.run_apply()
@@ -134,6 +143,25 @@ class VersionTests(unittest.TestCase):
         with mock.patch.object(updater, "_get_json", side_effect=fake), \
              mock.patch.object(updater, "FROZEN", True):
             self.assertEqual(updater.latest_build().url, "S")
+
+
+class GitCheckoutTests(unittest.TestCase):
+    def test_git_checkout_is_never_auto_updated(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / ".git").mkdir()
+            events = []
+            service = updater.UpdateService(lambda kind, info, extra: events.append(kind))
+            with mock.patch.multiple(updater, ROOT_DIR=root, FROZEN=False), \
+                 mock.patch.object(updater, "check_for_update") as check, \
+                 mock.patch.object(updater, "launch_apply") as apply:
+                service._check(manual=False)
+                service.ready = updater.UpdateInfo(sha="new", version="1.0.9", url="u")
+                service.apply_on_exit()
+                self.assertEqual(updater._cli([]), 0)
+            check.assert_not_called()
+            apply.assert_not_called()
+            self.assertEqual(events, [])
 
 
 class DownloadTests(unittest.TestCase):

@@ -121,6 +121,19 @@ def _git_head() -> str:
     return ""
 
 
+def is_git_checkout() -> bool:
+    """True for a folder cloned with git (a developer copy).
+
+    Such a folder is updated with git. Swapping its files for a downloaded
+    build would overwrite work that is not committed yet, so it is skipped.
+    """
+    return not FROZEN and (ROOT_DIR / ".git").exists()
+
+
+GIT_CHECKOUT_NOTE = ("This IRA folder is a git checkout, so automatic updates are off; "
+                     "update it with git instead.")
+
+
 def installed_version() -> dict:
     """{"sha": ..., "version": ...}; sha is "" when the build is unknown."""
     paths = (APP_VERSION_FILE,) if FROZEN else (STATE_FILE, APP_VERSION_FILE)
@@ -409,6 +422,11 @@ class UpdateService:
                 return
 
     def _check(self, manual: bool) -> None:
+        if is_git_checkout():
+            print(f"[Updater] {GIT_CHECKOUT_NOTE}")
+            if manual:
+                self._on_event("uptodate", None, installed_label())
+            return
         if not self._lock.acquire(blocking=False):
             return
         try:
@@ -436,7 +454,7 @@ class UpdateService:
 
     def apply_on_exit(self) -> None:
         """Install a downloaded update after IRA closes, without relaunching."""
-        if self.ready and auto_update_enabled():
+        if self.ready and auto_update_enabled() and not is_git_checkout():
             try:
                 launch_apply(self.ready, relaunch=False)
             except Exception as e:
@@ -447,6 +465,10 @@ class UpdateService:
 
 def _cli(argv: list[str]) -> int:
     print(f"IRA updater  (installed: {installed_label()})")
+    if is_git_checkout() and "--force" not in argv:
+        print(GIT_CHECKOUT_NOTE)
+        print("To replace this folder with the newest build anyway, add --force.")
+        return 0
     try:
         info = check_for_update()
     except Exception as e:
