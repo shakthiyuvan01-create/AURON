@@ -42,7 +42,7 @@ mediapipe
 openpyxl
 python-docx
 reportlab
-edge-tts
+edge-tts>=7.4.2               # older builds get HTTP 403 from Microsoft's voice service
 miniaudio
 PyQt6-WebEngine
 yt-dlp                       # video_player: turns a YouTube link or search into a playable stream

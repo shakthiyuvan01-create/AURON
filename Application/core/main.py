@@ -2373,9 +2373,27 @@ class JarvisLive:
         # Only the words not yet spoken go to the local voice, so nothing repeats.
         if fallback_to_local and not self._speech_cancelled(generation, token):
             feed.prepend([part for part, _ in pending])
-            fallback_config = dict(cfg)
-            fallback_config.update(tts_engine="kokoro", tts_voice="af_heart")
-            self._speak_configured_tts(feed, fallback_config, generation, token)
+            kokoro_config = dict(cfg, tts_engine="kokoro", tts_voice="af_heart")
+            if self._kokoro_is_quick(kokoro_config):
+                self._speak_configured_tts(feed, kokoro_config, generation, token)
+                return
+            # Kokoro on a slower CPU needs several seconds per sentence (10-20 s
+            # of silence before a reply); the Edge voice starts in about one.
+            speed = _tts.speech_speed(cfg)
+            if not self._speak_edge_fallback(feed, generation, token, speed=speed):
+                rest = "" if self._speech_cancelled(generation, token) else feed.rest_text()
+                if rest.strip():
+                    self._speak_windows_sapi(rest, speed)
+
+    # Kokoro is used in place of Gemini voice only when it renders an opening
+    # phrase this fast; slower than this, the reply would start late.
+    _KOKORO_QUICK_SECONDS = 1.5
+
+    def _kokoro_is_quick(self, config: dict) -> bool:
+        """True when Kokoro is loaded and starts speaking quickly on this PC."""
+        player = self._kokoro_player_if_ready(config)
+        seconds = getattr(getattr(player, "_engine", None), "first_audio_seconds", None)
+        return seconds is not None and seconds <= self._KOKORO_QUICK_SECONDS
 
     def _play_media_on_device(self, path: str) -> None:
         """Decode and play an audio file (MP3/WAV/OGG) on the user-selected

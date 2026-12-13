@@ -748,6 +748,49 @@ class EdgeTTSEngine:
             raise RuntimeError("Edge TTS returned no audio")
         _play_audio_bytes(audio_bytes)
 
+    def speak_stream(self, parts) -> None:
+        """Speak parts (an iterable or a SpeechFeed) as they arrive.
+
+        Each part takes about a second to download, so the next one downloads
+        while the current one plays; part by part with speak() left a gap of
+        that second between every sentence.
+        """
+        import miniaudio
+
+        token = thread_token()
+        if token is None:
+            token = use_token()
+        audio_q: "_queue.Queue[tuple[np.ndarray, int] | None]" = _queue.Queue(maxsize=3)
+        synth_error: list[Exception] = []
+
+        def _cancelled() -> bool:
+            return is_stopped(token)
+
+        def _synth():
+            loop = asyncio.new_event_loop()
+            try:
+                for part in parts:
+                    if _cancelled():
+                        break
+                    audio_bytes = loop.run_until_complete(self._synth(part))
+                    if not audio_bytes:
+                        raise RuntimeError("Edge TTS returned no audio")
+                    decoded = miniaudio.decode(
+                        audio_bytes, output_format=miniaudio.SampleFormat.FLOAT32, nchannels=1)
+                    audio_q.put((np.array(decoded.samples, dtype=np.float32), decoded.sample_rate))
+            except Exception as exc:
+                synth_error.append(exc)
+            finally:
+                loop.close()
+                audio_q.put(None)
+
+        synth_thread = threading.Thread(target=_synth, daemon=True, name="IRA-Edge-Synth")
+        synth_thread.start()
+        _play_queue(audio_q, lambda item: play(item[0], item[1], token=token), _cancelled)
+        synth_thread.join(timeout=2.0)
+        if synth_error:
+            raise synth_error[0]
+
     async def _synth(self, text: str) -> bytes:
         import edge_tts
         comm = edge_tts.Communicate(text, self.voice, rate=edge_rate(self.speed))
@@ -826,6 +869,10 @@ def _import_kokoro_pipeline():
             ) from retry_err
 
 
+# Timed at warmup: a typical opening phrase. On a slow CPU Kokoro takes several
+# seconds for it, and IRA then uses a faster voice when Gemini is unavailable.
+KOKORO_SPEED_PROBE = "Sure, here is what I found."
+
 # Kokoro voice prefix → KPipeline lang_code mapping
 _KOKORO_LANG_CODES = {
     "a": "a",   # American English  (af_*, am_*)
@@ -857,6 +904,8 @@ class KokoroTTSEngine:
     def __init__(self, voice: str = "af_heart", speed: float = 1.0):
         self.voice     = voice
         self.speed     = speed
+        # Seconds to render a short opening phrase; measured at warmup.
+        self.first_audio_seconds: Optional[float] = None
         self._pipeline = None
         self._lock     = threading.Lock()
         self._stop_event = threading.Event()
@@ -937,7 +986,11 @@ class KokoroTTSEngine:
         try:
             for _ in self._pipeline("hello", voice=self.voice, speed=self.speed):
                 pass
-            print("[TTS] Kokoro ready.")
+            started = time.monotonic()
+            for _ in self._pipeline(KOKORO_SPEED_PROBE, voice=self.voice, speed=self.speed):
+                pass
+            self.first_audio_seconds = time.monotonic() - started
+            print(f"[TTS] Kokoro ready ({self.first_audio_seconds:.1f} s for a short phrase).")
         except Exception as e:
             print(f"[TTS] Kokoro warmup warning: {e}")
 
@@ -1026,7 +1079,10 @@ class KokoroOnnxEngine:
         print("[TTS] Kokoro (ONNX) — loading…")
         self._kokoro = Kokoro(os.environ["KOKORO_ONNX_MODEL"], os.environ["KOKORO_ONNX_VOICES"])
         self._kokoro.create("ready", voice=self.voice, speed=self.speed, lang=self.lang)
-        print("[TTS] Kokoro (ONNX) ready.")
+        started = time.monotonic()
+        self._kokoro.create(KOKORO_SPEED_PROBE, voice=self.voice, speed=self.speed, lang=self.lang)
+        self.first_audio_seconds = time.monotonic() - started
+        print(f"[TTS] Kokoro (ONNX) ready ({self.first_audio_seconds:.1f} s for a short phrase).")
 
     def speak(self, text: str) -> None:
         self.speak_stream(speech_chunks(text))
