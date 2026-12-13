@@ -1,296 +1,165 @@
-import json
-import subprocess
-import sys
+"""Send a chat message through WhatsApp, Telegram, Signal, Discord, Instagram
+or Messenger, the way a person would with the keyboard.
+
+IRA always shows the message and asks before this runs (core/main.py).
+
+* A phone number on WhatsApp opens the chat directly with the text filled
+  in (whatsapp:// in the app, or WhatsApp Web), so no contact search is
+  needed. A Telegram @username opens with tg://resolve.
+* Otherwise IRA opens the app, focuses it, searches for the contact with
+  Ctrl+F, opens the first match and pastes the message.
+* Instagram and Messenger use their websites.
+
+Text is pasted rather than typed, so any language works.
+"""
+from __future__ import annotations
+
+import re
 import time
-from pathlib import Path
+import urllib.parse
+import webbrowser
 
-try:
-    import pyautogui
-    pyautogui.FAILSAFE = True
-    pyautogui.PAUSE    = 0.06
-    _PYAUTOGUI = True
-except ImportError:
-    _PYAUTOGUI = False
+from actions.computer_control import ControlError, _keys, focus_window, paste_text
+from actions.open_app import find_app, launch
 
-try:
-    import pyperclip
-    _PYPERCLIP = True
-except ImportError:
-    _PYPERCLIP = False
-
-def _base_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
-    return Path(__file__).resolve().parent.parent
-
-def _get_os() -> str:
-    try:
-        cfg = json.loads(
-            (_base_dir() / "core" / "config" / "api_keys.json").read_text(encoding="utf-8")
-        )
-        return cfg.get("os_system", "windows").lower()
-    except Exception:
-        return "windows"
+APPS = {
+    "whatsapp": ("WhatsApp", {"whatsapp", "wa", "wapp", "wp"}),
+    "telegram": ("Telegram", {"telegram", "tg"}),
+    "signal": ("Signal", {"signal"}),
+    "discord": ("Discord", {"discord"}),
+    "instagram": ("Instagram", {"instagram", "insta", "ig"}),
+    "messenger": ("Messenger", {"messenger", "facebook", "fb"}),
+}
+_PHONE = re.compile(r"^\+?[\d\s\-()]{8,}$")
 
 
-def _require_pyautogui():
-    if not _PYAUTOGUI:
-        raise RuntimeError("PyAutoGUI not installed. Run: pip install pyautogui")
+def platform_key(text: str) -> str:
+    t = (text or "whatsapp").strip().lower()
+    for key, (_name, words) in APPS.items():
+        if t in words or any(w in t for w in words if len(w) > 3):
+            return key
+    return t
 
 
-def _paste_text(text: str) -> None:
-    _require_pyautogui()
-
-    os_name = _get_os()
-    paste_hotkey = ("command", "v") if os_name == "mac" else ("ctrl", "v")
-
-    if _PYPERCLIP:
-        pyperclip.copy(text)
-        time.sleep(0.15)
-        pyautogui.hotkey(*paste_hotkey)
-        time.sleep(0.1)
-    else:
-        pyautogui.write(text, interval=0.03)
-
-
-def _clear_and_paste(text: str) -> None:
-    _require_pyautogui()
-    os_name = _get_os()
-    select_all = ("command", "a") if os_name == "mac" else ("ctrl", "a")
-    pyautogui.hotkey(*select_all)
-    time.sleep(0.1)
-    pyautogui.press("delete")
-    time.sleep(0.1)
-    _paste_text(text)
-
-def _open_app(app_name: str) -> bool:
-    _require_pyautogui()
-    os_name = _get_os()
-
-    try:
-        if os_name == "windows":
-            pyautogui.press("win")
-            time.sleep(0.5)
-            _paste_text(app_name)
+def _wait_for_window(title: str, seconds: float = 12) -> None:
+    end = time.monotonic() + seconds
+    while True:
+        try:
+            focus_window(title)
             time.sleep(0.6)
-            pyautogui.press("enter")
-            time.sleep(2.5)
-            return True
-
-        elif os_name == "mac":
-            result = subprocess.run(
-                ["open", "-a", app_name],
-                capture_output=True, text=True, timeout=10,
-            )
-            if result.returncode != 0:
-                result = subprocess.run(
-                    ["open", "-a", f"{app_name}.app"],
-                    capture_output=True, text=True, timeout=10,
-                )
-            time.sleep(2.5)
-            return result.returncode == 0
-
-        else: 
-            launched = False
-            for launcher in [
-                ["gtk-launch", app_name.lower()],
-                [app_name.lower()],
-            ]:
-                try:
-                    subprocess.Popen(
-                        launcher,
-                        stdout=subprocess.DEVNULL,
-                        stderr=subprocess.DEVNULL,
-                    )
-                    launched = True
-                    break
-                except FileNotFoundError:
-                    continue
-            time.sleep(2.5)
-            return launched
-
-    except Exception as e:
-        print(f"[SendMessage] ⚠️ Could not open {app_name}: {e}")
-        return False
+            return
+        except ControlError:
+            if time.monotonic() > end:
+                raise ControlError(f"{title} didn't open.")
+            time.sleep(0.5)
 
 
-def _open_browser_url(url: str) -> bool:
-    import webbrowser
-    try:
-        webbrowser.open(url)
-        time.sleep(4.0) 
-        return True
-    except Exception as e:
-        print(f"[SendMessage] ⚠️ Could not open browser: {e}")
-        return False
+def _press(*keys: str, pause: float = 0.3) -> None:
+    k = _keys()
+    (k.hotkey(*keys) if len(keys) > 1 else k.press(keys[0]))
+    time.sleep(pause)
 
-def _search_in_app(query: str) -> None:
-    _require_pyautogui()
-    os_name = _get_os()
-    search_hotkey = ("command", "f") if os_name == "mac" else ("ctrl", "f")
 
-    pyautogui.hotkey(*search_hotkey)
-    time.sleep(0.5)
-    _clear_and_paste(query)
-    time.sleep(1.0)
+def _whatsapp_number(number: str, text: str) -> str:
+    digits = re.sub(r"\D", "", number)
+    if len(digits) == 10:                       # an Indian mobile number without the code
+        digits = "91" + digits
+    query = urllib.parse.urlencode({"phone": digits, "text": text})
+    if find_app("whatsapp"):
+        webbrowser.open(f"whatsapp://send?{query}")
+        _wait_for_window("WhatsApp")
+        time.sleep(1.5)
+    else:
+        webbrowser.open(f"https://web.whatsapp.com/send?{query}")
+        time.sleep(12)                          # WhatsApp Web loads the chat slowly
+    _press("enter")
+    return f"Sent to {number} on WhatsApp."
 
-def _desktop_send(app_name: str, receiver: str, message: str) -> str:
-    if not _open_app(app_name):
-        return f"Could not open {app_name}."
 
-    time.sleep(1.0)
-    _search_in_app(receiver)
-    pyautogui.press("enter")
-    time.sleep(0.8)
-
-    _paste_text(message)
+def _desktop_app(key: str, receiver: str, text: str) -> str:
+    name = APPS.get(key, (key.title(), set()))[0]
+    if not find_app(key):
+        raise ControlError(f"{name} isn't installed on this PC.")
+    if key == "telegram" and receiver.startswith("@"):
+        webbrowser.open(f"tg://resolve?domain={receiver[1:]}")
+        _wait_for_window("Telegram")
+    else:
+        launch(name)
+        _wait_for_window(name)
+        _press("ctrl", "f", pause=0.5)
+        _press("ctrl", "a", pause=0.1)
+        paste_text(receiver)
+        time.sleep(1.5)                         # search results appear as you type
+        if key == "discord":                    # Discord's quick switcher needs the first result picked
+            _press("down", pause=0.2)
+        _press("enter", pause=1.0)
+    paste_text(text)
     time.sleep(0.2)
-    pyautogui.press("enter")
-    time.sleep(0.3)
-    return f"Message sent to {receiver} via {app_name}."
-
-def _send_whatsapp(receiver: str, message: str) -> str:
-    return _desktop_send("WhatsApp", receiver, message)
-
-def _send_telegram(receiver: str, message: str) -> str:
-    return _desktop_send("Telegram", receiver, message)
-
-def _send_signal(receiver: str, message: str) -> str:
-    return _desktop_send("Signal", receiver, message)
+    _press("enter")
+    return f"Sent to {receiver} on {name}."
 
 
-def _send_discord(receiver: str, message: str) -> str:
-    return _desktop_send("Discord", receiver, message)
+def _website(key: str, receiver: str, text: str) -> str:
+    if key == "instagram":
+        webbrowser.open("https://www.instagram.com/direct/new/")
+        time.sleep(6)
+        paste_text(receiver)
+        time.sleep(2)
+        _press("down", pause=0.2)
+        _press("enter", pause=0.5)
+        for _ in range(4):                      # move focus to the Chat button
+            _press("tab", pause=0.15)
+        _press("enter", pause=3)
+    else:
+        webbrowser.open("https://www.messenger.com/")
+        time.sleep(6)
+        _press("ctrl", "f", pause=0.5)
+        paste_text(receiver)
+        time.sleep(1.5)
+        _press("down", pause=0.2)
+        _press("enter", pause=1.5)
+    paste_text(text)
+    _press("enter")
+    return f"Sent to {receiver} on {APPS[key][0]}."
 
 
-def _send_instagram(receiver: str, message: str) -> str:
-    _require_pyautogui()
-
-    if not _open_browser_url("https://www.instagram.com/direct/new/"):
-        return "Could not open Instagram in browser."
-
-    _paste_text(receiver)
-    time.sleep(1.5)
-
-    pyautogui.press("down")
-    time.sleep(0.3)
-    pyautogui.press("enter")   
-    time.sleep(0.4)
-
-    for _ in range(4):
-        pyautogui.press("tab")
-        time.sleep(0.15)
-    pyautogui.press("enter")
-    time.sleep(2.0)
-
-    _paste_text(message)
-    time.sleep(0.2)
-    pyautogui.press("enter")
-    time.sleep(0.3)
-
-    return f"Message sent to {receiver} via Instagram."
-
-
-def _send_messenger(receiver: str, message: str) -> str:
-    _require_pyautogui()
-
-    if not _open_browser_url("https://www.messenger.com/"):
-        return "Could not open Messenger in browser."
-
-
-    _search_in_app(receiver)
-    time.sleep(0.5)
-    pyautogui.press("down")
-    time.sleep(0.3)
-    pyautogui.press("enter")
-    time.sleep(1.0)
-
-    _paste_text(message)
-    time.sleep(0.2)
-    pyautogui.press("enter")
-    time.sleep(0.3)
-
-    return f"Message sent to {receiver} via Messenger."
-
-_PLATFORM_MAP = [
-    ({"whatsapp", "wp", "wapp"},              _send_whatsapp),
-    ({"telegram", "tg"},                      _send_telegram),
-    ({"instagram", "ig", "insta"},            _send_instagram),
-    ({"signal"},                               _send_signal),
-    ({"discord"},                              _send_discord),
-    ({"messenger", "facebook", "fb"},         _send_messenger),
-]
-
-
-def _resolve_platform(platform_str: str):
-    key = platform_str.lower().strip()
-    for keywords, handler in _PLATFORM_MAP:
-        if any(k in key for k in keywords):
-            return handler
-    return lambda r, m: _desktop_send(platform_str.strip().title(), r, m)
-
-
-def send_message(
-    parameters: dict,
-    response=None,
-    player=None,
-    session_memory=None,
-) -> str:
-    params       = parameters or {}
-    receiver     = params.get("receiver", "").strip()
-    message_text = params.get("message_text", "").strip()
-    platform     = params.get("platform", "whatsapp").strip()
-
+def send_message(parameters: dict | None = None, response=None, player=None, session_memory=None) -> str:
+    a = parameters or {}
+    receiver = str(a.get("receiver") or "").strip()
+    text = str(a.get("message_text") or "").strip()
+    key = platform_key(str(a.get("platform") or "whatsapp"))
     if not receiver:
-        return "Please specify a recipient."
-    if not message_text:
-        return "Please specify the message content."
-    if not _PYAUTOGUI:
-        return "PyAutoGUI is not installed — cannot control the desktop."
-
-    preview = message_text[:50] + ("…" if len(message_text) > 50 else "")
-    print(f"[SendMessage] 📨 {platform} → {receiver}: {preview}")
-    if player:
-        player.write_log(f"[msg] {platform} → {receiver}")
-
+        return "Who should I send it to?"
+    if not text:
+        return "What should the message say?"
+    if player is not None and hasattr(player, "write_log"):
+        try:
+            player.write_log(f"[message] {key} -> {receiver}")
+        except Exception:
+            pass
     try:
-        handler = _resolve_platform(platform)
-        result  = handler(receiver, message_text)
+        if key == "whatsapp" and _PHONE.match(receiver):
+            return _whatsapp_number(receiver, text)
+        if key in ("instagram", "messenger"):
+            return _website(key, receiver, text)
+        return _desktop_app(key, receiver, text)
+    except ControlError as e:
+        return f"I didn't send it: {e}"
     except Exception as e:
-        result = f"Could not send message: {e}"
-
-    print(f"[SendMessage] {'✅' if 'sent' in result.lower() else '❌'} {result}")
-    if player:
-        player.write_log(f"[msg] {result}")
-
-    return result
+        return f"I didn't send it: {str(e)[:200]}"
 
 
-# ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "send_message",
     "description": "Sends a text message via WhatsApp, Telegram, or other messaging platform.",
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "receiver": {
-                "type": "STRING",
-                "description": "Recipient contact name"
-            },
-            "message_text": {
-                "type": "STRING",
-                "description": "The message to send"
-            },
-            "platform": {
-                "type": "STRING",
-                "description": "Platform: WhatsApp, Telegram, etc."
-            }
+            "receiver": {"type": "STRING", "description": "Contact name, phone number (WhatsApp) or @username (Telegram)"},
+            "message_text": {"type": "STRING", "description": "The message to send"},
+            "platform": {"type": "STRING", "description": "Platform: WhatsApp, Telegram, Signal, Discord, Instagram, Messenger"},
         },
-        "required": [
-            "receiver",
-            "message_text",
-            "platform"
-        ]
+        "required": ["receiver", "message_text", "platform"],
     },
     "handler": send_message,
 }
