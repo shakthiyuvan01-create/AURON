@@ -29,7 +29,18 @@ trap 'rm -rf "$STAGE"' EXIT
 ditto "$APP" "$STAGE/IRA.app"
 ln -s /Applications "$STAGE/Applications"
 rm -f "$DMG"
-hdiutil create -volname "IRA" -srcfolder "$STAGE" -fs HFS+ -format UDZO -imagekey zlib-level=9 "$DMG"
+# hdiutil sometimes fails with "Resource busy" while Spotlight or XProtect is
+# still scanning the freshly copied app (common on CI runners): retry.
+for attempt in 1 2 3 4 5; do
+  if hdiutil create -volname "IRA" -srcfolder "$STAGE" -fs HFS+ -format UDZO \
+       -imagekey zlib-level=9 "$DMG"; then
+    break
+  fi
+  [ "$attempt" = 5 ] && { echo "hdiutil create kept failing" >&2; exit 1; }
+  echo "hdiutil create failed (attempt $attempt); retrying in $((attempt * 10))s..."
+  rm -f "$DMG"
+  sleep $((attempt * 10))
+done
 
 if [ "$IDENTITY" != "-" ]; then
   codesign --force --timestamp --sign "$IDENTITY" "$DMG"
