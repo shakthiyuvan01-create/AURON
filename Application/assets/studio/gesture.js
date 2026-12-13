@@ -81,8 +81,8 @@
   const clamp01 = v => Math.min(1, Math.max(0, v));
 
   function makeHand(id) {
-    return { id, seen: false, lastSeen: 0, grab: false, off: 0, pts: null,
-             fx: new OneEuro(1.4, 6), fy: new OneEuro(1.4, 6), fs: new OneEuro(1.0, 3), fa: new OneEuro(1.0, 0.04),
+    return { id, seen: false, lastSeen: 0, grab: false, off: 0, pts: null, gesture: "hand",
+             fx: new OneEuro(1.0, 5), fy: new OneEuro(1.0, 5), fs: new OneEuro(1.0, 3), fa: new OneEuro(1.0, 0.04),
              x: 0, y: 0, size: 0.1, angle: 0, rawAngle: 0, unwrapped: 0,   // filtered (camera rate)
              u: 0, v: 0, s: 0.1, a: 0 };                     // displayed (screen rate)
   }
@@ -117,7 +117,7 @@
         h.rawAngle = r.angle; h.unwrapped = r.angle; h.angle = r.angle;
         Object.assign(h, { x: r.x, y: r.y, size: r.size, u: screenU(r.x), v: screenV(r.y), s: r.size, a: r.angle });
       }
-      h.seen = true; h.lastSeen = now; h.pts = r.pts || null;
+      h.seen = true; h.lastSeen = now; h.pts = r.pts || null; h.gesture = r.gesture || (r.grab ? "pinch" : "hand");
       h.x = h.fx.filter(r.x, t); h.y = h.fy.filter(r.y, t); h.size = h.fs.filter(r.size, t);
       h.unwrapped += wrap180(r.angle - h.rawAngle); h.rawAngle = r.angle;   // no jump at +-180
       h.angle = h.fa.filter(h.unwrapped, t);
@@ -253,6 +253,7 @@
   }
 
   // ── Drawing ────────────────────────────────────────────────────────────
+  const GESTURE_HINT = { pinch: "Pinch", fist: "Fist", open: "Open hand", point: "Pointing", hand: "Hand" };
   let overlayClear = true;
   function sizeOverlay() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -272,6 +273,19 @@
       octx.lineWidth = 2; octx.strokeStyle = ACCENT; octx.stroke();
       if (h.grab) { octx.fillStyle = "rgba(124,156,255,0.35)"; octx.fill(); }
       octx.beginPath(); octx.arc(x, y, 2.5, 0, Math.PI * 2); octx.fillStyle = "#e8eaf0"; octx.fill();
+      // What IRA recognised, under the cursor, so a missed pinch is obvious.
+      const hint = h.grab ? (h.gesture === "fist" ? "Fist: holding" : "Pinch: holding") : GESTURE_HINT[h.gesture];
+      if (hint) {
+        octx.font = "500 11px " + getComputedStyle(document.body).fontFamily;
+        const tw = octx.measureText(hint).width + 12;
+        octx.fillStyle = h.grab ? "rgba(124,156,255,0.9)" : "rgba(18,21,28,0.78)";
+        octx.beginPath();
+        if (octx.roundRect) octx.roundRect(x - tw / 2, y + 20, tw, 18, 9); else octx.rect(x - tw / 2, y + 20, tw, 18);
+        octx.fill();
+        octx.fillStyle = h.grab ? "#0b0d12" : "#e8eaf0";
+        octx.fillText(hint, x - tw / 2 + 6, y + 33);
+        octx.font = "600 12px " + getComputedStyle(document.body).fontFamily;
+      }
       const label = h.id === 0 ? (mode === "idle" ? hovered : target) : null;
       if (label) {
         const w = octx.measureText(label).width + 16;

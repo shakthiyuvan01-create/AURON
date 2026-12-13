@@ -72,3 +72,33 @@ def test_pinch_hysteresis_holds_a_slightly_opened_pinch():
     # ...but a fresh hand at the same gap does not start a pinch.
     assert HandPoseTracker().update([_hand(pinch_gap=0.4 * size)])[0]["pinch"] is False
     assert tracker.update([_hand(pinch_gap=0.6 * size)])[0]["pinch"] is False
+
+
+def test_grab_needs_two_frames_then_holds():
+    tracker = HandPoseTracker()
+    assert tracker.update([_hand(curl=True)])[0]["grab"] is False   # one frame: maybe a blip
+    assert tracker.update([_hand(curl=True)])[0]["grab"] is True    # confirmed
+    assert tracker.update([_hand(curl=True)])[0]["grab"] is True
+    assert tracker.update([_hand()])[0]["grab"] is False            # open hand lets go at once
+
+
+def test_one_frame_blip_never_grabs():
+    tracker = HandPoseTracker()
+    tracker.update([_hand()])
+    assert tracker.update([_hand(pinch_gap=0.0)])[0]["grab"] is False
+    assert tracker.update([_hand()])[0]["grab"] is False
+
+
+def test_gesture_labels():
+    assert hand_pose(_hand())["gesture"] == "open"
+    assert hand_pose(_hand(curl=True))["gesture"] == "fist"
+    assert hand_pose(_hand(pinch_gap=0.0))["gesture"] == "pinch"
+
+
+def test_aspect_makes_sideways_gaps_count_fully():
+    # The same thumb-index gap: on a 4:3 frame it is wider than it looks in
+    # per-axis normalised coordinates, so it must not read as a pinch.
+    size = hand_pose(_hand())["size"]
+    hand = _hand(pinch_gap=0.29 * size)
+    assert hand_pose(hand)["pinch"] is True
+    assert hand_pose(hand, aspect=4 / 3)["pinch"] is False

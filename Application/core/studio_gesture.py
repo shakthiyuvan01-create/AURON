@@ -16,6 +16,7 @@ Gestures (shown in the studio's Gesture panel too):
 """
 from __future__ import annotations
 
+import os
 import platform
 import threading
 import time
@@ -89,15 +90,20 @@ class StudioGestureService:
 
         tracker = None
         try:
-            # model_complexity=0 is MediaPipe's fast model: ~2x quicker on CPU
-            # and accurate enough for palm position and pinch.
-            tracker = HandTracker(max_hands=2, min_detection_confidence=0.6, model_complexity=0)
+            # The full landmark model (complexity 1) places fingertips much more
+            # precisely, which is what pinch and fist detection rely on.
+            # STUDIO_GESTURE_FAST=1 switches back to the lighter model on slow PCs.
+            fast = os.getenv("STUDIO_GESTURE_FAST", "").strip().lower() in ("1", "true", "yes")
+            tracker = HandTracker(max_hands=2, min_detection_confidence=0.7,
+                                  min_tracking_confidence=0.65, model_complexity=0 if fast else 1)
         except Exception as exc:
             cap.release()
             self._fail(f"Hand tracking could not start ({exc}).")
             return
 
-        poses = HandPoseTracker()
+        width = cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 640
+        height = cap.get(cv2.CAP_PROP_FRAME_HEIGHT) or 480
+        poses = HandPoseTracker(aspect=width / height if height else 4 / 3)
         self._status("Gesture mode on.")
         had_hands = True
         misses = 0
