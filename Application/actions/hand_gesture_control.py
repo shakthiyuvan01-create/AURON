@@ -127,7 +127,7 @@ class HandTracker:
 
     Uses the legacy `solutions.hands` API when the installed mediapipe ships
     it (official wheels); falls back to the Tasks API `HandLandmarker` for
-    Tasks-only builds — the dual-API pattern from Brahma-AI-Lite.
+    Tasks-only builds — a dual-API pattern.
     """
 
     def __init__(self, max_hands: int = 2, min_detection_confidence: float = 0.7,

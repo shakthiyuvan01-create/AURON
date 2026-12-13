@@ -21,7 +21,7 @@ from actions.ppt_template_workflow import (
 
 
 PROJECT_NAME = "IRA"
-DEFAULT_OUTPUT_DIR = Path.home() / "Desktop" / "BrahmaAI"
+DEFAULT_OUTPUT_DIR = Path.home() / "Desktop" / "IRA"
 
 
 def _sanitize_filename(name: str, default: str) -> str:
@@ -48,7 +48,7 @@ def _resolve_output_path(output_path: str | None, title: str, ext: str) -> Path:
         return path
 
     DEFAULT_OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    return DEFAULT_OUTPUT_DIR / f"{_sanitize_filename(title, 'brahma_ai_output')}{ext}"
+    return DEFAULT_OUTPUT_DIR / f"{_sanitize_filename(title, 'ira_output')}{ext}"
 
 
 def _parse_json_arg(value, fallback):

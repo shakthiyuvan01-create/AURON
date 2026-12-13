@@ -842,7 +842,7 @@ class SmartHomePage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(12)
         text = QVBoxLayout()
-        title = QLabel("BRAHMA ECHO HOME")
+        title = QLabel("IRA HOME")
         title.setFont(QFont("Segoe UI Variable Text", 24, QFont.Weight.Black))
         title.setStyleSheet(f"color: {TEXT}; letter-spacing: 1px;")
         subtitle = QLabel("Control your smart home with IRA Echo.")

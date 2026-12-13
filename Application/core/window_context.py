@@ -1,75 +1,93 @@
-"""Foreground window context for IRA (Windows).
+"""What window is the user looking at?
 
-Adapted from the owner's Brahma Sol window-context module. Lets IRA know which
-app and window the user is looking at, so commands like "close this" or
-"summarize what I'm reading" resolve to the right target.
+IRA uses this to resolve "this", "here" and "what I'm reading": the system
+prompt gets one line naming the front window, and the focus timer glances at
+it. Windows only; on other systems every function returns an empty result.
 """
 from __future__ import annotations
 
 import ctypes
+import io
 import sys
 from ctypes import wintypes
-from typing import Any, Dict
+from typing import Any
 
-_user32 = ctypes.windll.user32 if sys.platform == "win32" else None
+if sys.platform == "win32":
+    _u32 = ctypes.WinDLL("user32", use_last_error=True)
+    _u32.GetForegroundWindow.restype = wintypes.HWND
+    _u32.GetWindowTextLengthW.argtypes = [wintypes.HWND]
+    _u32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
+    _u32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
+    _u32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
+else:  # pragma: no cover - IRA's desktop app is Windows-only
+    _u32 = None
+
+_MIN_CAPTURE_SIDE = 10
 
 
-class _RECT(ctypes.Structure):
-    _fields_ = [("left", wintypes.LONG), ("top", wintypes.LONG),
-                ("right", wintypes.LONG), ("bottom", wintypes.LONG)]
+def _title(hwnd) -> str:
+    n = _u32.GetWindowTextLengthW(hwnd)
+    if n <= 0:
+        return ""
+    buf = ctypes.create_unicode_buffer(n + 1)
+    _u32.GetWindowTextW(hwnd, buf, n + 1)
+    return buf.value.strip()
 
 
-def foreground_window() -> Dict[str, Any]:
-    """Title, process name, pid and bounds of the active window ({} if unknown)."""
-    if not _user32:
+def _program(pid: int) -> str:
+    try:
+        import psutil
+        return psutil.Process(pid).name()
+    except Exception:
+        return ""
+
+
+def foreground_window() -> dict[str, Any]:
+    """{"title", "process", "pid", "bbox"} for the front window, or {}."""
+    if _u32 is None:
         return {}
     try:
-        hwnd = _user32.GetForegroundWindow()
+        hwnd = _u32.GetForegroundWindow()
         if not hwnd:
             return {}
-        length = _user32.GetWindowTextLengthW(hwnd)
-        buf = ctypes.create_unicode_buffer(length + 1)
-        _user32.GetWindowTextW(hwnd, buf, length + 1)
-        pid = wintypes.DWORD()
-        _user32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
-        rect = _RECT()
-        _user32.GetWindowRect(hwnd, ctypes.byref(rect))
-        process = ""
-        try:
-            import psutil
-            process = psutil.Process(pid.value).name()
-        except Exception:
-            pass
-        return {
-            "title": buf.value.strip(),
-            "process": process,
-            "pid": pid.value,
-            "bbox": (rect.left, rect.top, rect.right, rect.bottom),
-        }
-    except Exception:
+        pid = wintypes.DWORD(0)
+        _u32.GetWindowThreadProcessId(hwnd, ctypes.byref(pid))
+        r = wintypes.RECT()
+        _u32.GetWindowRect(hwnd, ctypes.byref(r))
+    except OSError:
         return {}
+    return {
+        "title": _title(hwnd),
+        "process": _program(pid.value),
+        "pid": pid.value,
+        "bbox": (r.left, r.top, r.right, r.bottom),
+    }
 
 
 def describe_foreground() -> str:
-    """One line for the system prompt, or "" when nothing useful is known."""
-    info = foreground_window()
-    title, process = info.get("title", ""), info.get("process", "")
-    if not title and not process:
+    """A sentence for the system prompt, or "" if nothing is known."""
+    win = foreground_window()
+    title = (win.get("title") or "")[:120]
+    program = win.get("process") or ""
+    if not (title or program):
         return ""
-    return f"The user's active window: \"{title[:120]}\"" + (f" ({process})" if process else "") + "."
+    where = f" ({program})" if program else ""
+    return f'The user\'s active window: "{title}"{where}.'
 
 
 def capture_foreground_jpeg() -> bytes | None:
-    """JPEG of just the active window, or None."""
-    bbox = foreground_window().get("bbox")
-    if not bbox or bbox[2] - bbox[0] < 10 or bbox[3] - bbox[1] < 10:
+    """A JPEG screenshot of only the front window, or None."""
+    box = foreground_window().get("bbox")
+    if not box:
+        return None
+    left, top, right, bottom = box
+    if right - left < _MIN_CAPTURE_SIDE or bottom - top < _MIN_CAPTURE_SIDE:
         return None
     try:
-        import io
         from PIL import ImageGrab
-        image = ImageGrab.grab(bbox=bbox, all_screens=True)
-        out = io.BytesIO()
-        image.convert("RGB").save(out, format="JPEG", quality=85)
-        return out.getvalue()
+        shot = ImageGrab.grab(bbox=box, all_screens=True).convert("RGB")
     except Exception:
         return None
+    buf = io.BytesIO()
+    shot.save(buf, "JPEG", quality=85)
+    return buf.getvalue()

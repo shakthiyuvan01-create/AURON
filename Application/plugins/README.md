@@ -1,32 +1,34 @@
-# IRA Plugin System (ported from IRA)
+# IRA plugins
 
-Plugins live in this directory. Drop a `.py` file here and IRA loads it at boot.
+Drop a `.py` file in this folder and IRA loads it at start-up as a new tool the
+model can call. `core/plugin_loader.py` does the loading; each plugin can be
+turned on or off in Settings without a restart.
 
-## Contract
-
-A plugin module can either:
-
-1. export a `plugin` object (instance/class), or
-2. just define hook functions directly (the module itself is used).
-
-## Hooks
-
-IRA calls these hooks on every loaded plugin:
-
-| Hook | Signature | When |
-|------|-----------|------|
-| `on_brahma_created(brahma)` | once at boot, after loading | register state, wire callbacks |
-| `on_command(text)` | on every typed/voice command | return `True` to consume the command |
-
-Example:
+## What a plugin file needs
 
 ```python
-def on_command(text: str) -> bool:
-    if text.strip().lower().startswith("hello plugin"):
-        print("[Plugin] hello from my plugin")
-        return True
-    return False
+PLUGIN = {
+    "name": "say_hello",                      # letters, digits, underscores
+    "description": "Greets someone by name.",  # what the model reads
+    "parameters": {
+        "type": "OBJECT",
+        "properties": {"name": {"type": "STRING", "description": "Who to greet"}},
+        "required": ["name"],
+    },
+}
+
+
+def run(parameters, player=None, session_memory=None):
+    return f"Hello, {parameters.get('name', 'there')}!"
 ```
 
-If any plugin returns `True` from `on_command`, IRA treats the command as
-handled and does not send it to the model.
+- `PLUGIN` is required, with a `name`, a non-empty `description`, and
+  `parameters` whose `type` is `"OBJECT"`.
+- `run` is required. It may accept only `parameters`; IRA passes the other
+  arguments when the function takes them. Return the text IRA should say or show.
+- A name already used by another plugin is rejected, and the log says why.
+- Optional `PLUGIN_SETTINGS` describes settings fields shown on the plugin's
+  page in Settings.
+
+A plugin that raises an error doesn't stop IRA; the error is reported as the
+tool's result.

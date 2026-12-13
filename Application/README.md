@@ -95,9 +95,9 @@ relevant to each request (`OLLAMA_MAX_TOOLS`, default 8). Short commands such as
 "volume up", "play lo-fi on YouTube" or "open Notepad and type hello" skip the
 model entirely and run instantly.
 
-### Features merged from Brahma Sol
+### Everyday tools
 
-These tools came from the owner's Brahma Sol assistant (see `BRAHMA-SOL-ATTRIBUTION.md`):
+These are written for IRA:
 
 - **Globe** (`globe_view`): 3D Earth with places, flight and driving routes, live ISS, earthquakes, nearby places, live flights and weather radar.
 - **Music** (`spotify_controller`): play songs in Chrome or Spotify, pause, skip and volume.
@@ -197,9 +197,8 @@ server for these jobs, set `AI_PROVIDER_ORDER=local_gguf,gemini,aimlapi,xkiro,op
 and start llama-server on the configured local endpoint first. Function calling on llama.cpp
 requires `--jinja` and a chat template compatible with the model's tool format.
 
-The background task, research, routine, and profile modules are adapted from Mark-LVII by
-FatihMakes. See [MARK-LVII-ATTRIBUTION.md](MARK-LVII-ATTRIBUTION.md) and the included license before
-redistributing these adaptations.
+Some modules still come from other projects while they are being rewritten. See
+[THIRD-PARTY-CODE.md](THIRD-PARTY-CODE.md) for the list and their terms before redistributing IRA.
 
 ---
 

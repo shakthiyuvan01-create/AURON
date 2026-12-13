@@ -1,122 +1,139 @@
-"""Live information: internet speed, crypto and stock prices, cricket scores.
+"""Live numbers IRA can look up: connection speed, coin and share prices, cricket.
 
-Ported from the owner's Brahma Sol "features" (speed test, crypto price, stock
-price, live cricket) and rewritten for IRA: one tool, no new dependencies, and
-measured numbers only. When a measurement fails, IRA says so instead of
-reporting estimated values.
+Every answer is a measurement or a quoted market figure. If a source can't be
+reached IRA says so; it never guesses a number.
 """
 from __future__ import annotations
 
-import re
+import statistics
 import time
 import xml.etree.ElementTree as ET
+from typing import Callable
 
 import requests
 
-_UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) IRA-assistant"}
+_HEADERS = {"User-Agent": "IRA-desktop-assistant/1.0"}
+_SPEED_HOST = "https://speed.cloudflare.com"
+_DOWNLOAD_BYTES = 25 * 1024 * 1024
+_UPLOAD_BYTES = 8 * 1024 * 1024
+
+_COIN_TICKERS = {
+    "btc": "bitcoin", "eth": "ethereum", "sol": "solana", "doge": "dogecoin",
+    "xrp": "ripple", "ada": "cardano", "bnb": "binancecoin", "matic": "matic-network",
+    "dot": "polkadot", "ltc": "litecoin",
+}
 
 
-def _speed_test() -> str:
-    # Latency: median of five small requests to Cloudflare's edge.
-    pings = []
+def _get(url: str, **kw) -> requests.Response:
+    kw.setdefault("timeout", 10)
+    resp = requests.get(url, headers=_HEADERS, **kw)
+    resp.raise_for_status()
+    return resp
+
+
+def _mbps(byte_count: int, seconds: float) -> float:
+    return byte_count * 8 / max(seconds, 1e-6) / 1_000_000
+
+
+def measure_speed() -> str:
+    rtts = []
     for _ in range(5):
-        t0 = time.perf_counter()
-        requests.get("https://speed.cloudflare.com/__down?bytes=0", headers=_UA, timeout=5)
-        pings.append((time.perf_counter() - t0) * 1000)
-    ping = sorted(pings)[len(pings) // 2]
+        start = time.perf_counter()
+        _get(f"{_SPEED_HOST}/__down", params={"bytes": 0}, timeout=5)
+        rtts.append((time.perf_counter() - start) * 1000)
 
-    size = 25_000_000
-    t0 = time.perf_counter()
-    received = 0
-    with requests.get(f"https://speed.cloudflare.com/__down?bytes={size}", headers=_UA,
-                      timeout=30, stream=True) as r:
-        r.raise_for_status()
-        for chunk in r.iter_content(1 << 16):
-            received += len(chunk)
-    down = received * 8 / (time.perf_counter() - t0) / 1e6
+    start = time.perf_counter()
+    got = 0
+    with requests.get(f"{_SPEED_HOST}/__down", params={"bytes": _DOWNLOAD_BYTES},
+                      headers=_HEADERS, timeout=30, stream=True) as resp:
+        resp.raise_for_status()
+        for block in resp.iter_content(chunk_size=64 * 1024):
+            got += len(block)
+    down = _mbps(got, time.perf_counter() - start)
 
-    payload = b"0" * 8_000_000
-    t0 = time.perf_counter()
-    requests.post("https://speed.cloudflare.com/__up", data=payload, headers=_UA, timeout=30)
-    up = len(payload) * 8 / (time.perf_counter() - t0) / 1e6
+    blob = bytes(_UPLOAD_BYTES)
+    start = time.perf_counter()
+    requests.post(f"{_SPEED_HOST}/__up", data=blob, headers=_HEADERS, timeout=30).raise_for_status()
+    up = _mbps(len(blob), time.perf_counter() - start)
 
-    return (f"Internet speed: {down:.1f} Mbps download, {up:.1f} Mbps upload, "
-            f"{ping:.0f} ms latency (measured against Cloudflare).")
+    return (f"Internet speed: {down:.1f} Mbps down, {up:.1f} Mbps up, "
+            f"{statistics.median(rtts):.0f} ms ping (tested against Cloudflare).")
 
 
-def _crypto(coin: str) -> str:
-    coin_id = (coin or "bitcoin").strip().lower().replace(" ", "-")
-    aliases = {"btc": "bitcoin", "eth": "ethereum", "sol": "solana", "doge": "dogecoin",
-               "xrp": "ripple", "ada": "cardano", "bnb": "binancecoin"}
-    coin_id = aliases.get(coin_id, coin_id)
-    r = requests.get("https://api.coingecko.com/api/v3/simple/price",
-                     params={"ids": coin_id, "vs_currencies": "usd,inr",
-                             "include_24hr_change": "true"},
-                     headers=_UA, timeout=10)
-    r.raise_for_status()
-    data = r.json().get(coin_id)
+def coin_price(name: str) -> str:
+    key = (name or "bitcoin").strip().lower().replace(" ", "-")
+    coin = _COIN_TICKERS.get(key, key)
+    data = _get("https://api.coingecko.com/api/v3/simple/price",
+                params={"ids": coin, "vs_currencies": "usd,inr",
+                        "include_24hr_change": "true"}).json().get(coin)
     if not data:
-        return f"I couldn't find a coin called '{coin}'. Try its full name, such as ethereum."
-    change = data.get("usd_24h_change")
-    trend = f", {change:+.2f}% over 24 hours" if change is not None else ""
-    return (f"{coin_id.replace('-', ' ').title()} is ${data['usd']:,.2f} "
-            f"(Rs {data.get('inr', 0):,.0f}){trend}.")
+        return f"I don't know a coin called '{name}'. Try its full name, like ethereum."
+    label = coin.replace("-", " ").title()
+    move = data.get("usd_24h_change")
+    tail = f", {move:+.2f}% in the last 24 hours" if isinstance(move, (int, float)) else ""
+    inr = f" (₹{data['inr']:,.0f})" if "inr" in data else ""
+    return f"{label} is ${data['usd']:,.2f}{inr}{tail}."
 
 
-def _stock(symbol: str) -> str:
-    symbol = (symbol or "").strip().upper()
-    if not symbol:
-        return "Tell me the stock symbol, for example AAPL, or RELIANCE.NS for NSE."
-    r = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}",
-                     params={"range": "5d", "interval": "1d"}, headers=_UA, timeout=10)
-    if r.status_code == 404:
-        return f"I couldn't find the stock symbol {symbol}."
-    r.raise_for_status()
-    result = (r.json().get("chart") or {}).get("result") or []
-    if not result:
-        return f"No market data came back for {symbol}."
-    meta = result[0].get("meta") or {}
+def share_price(symbol: str) -> str:
+    ticker = (symbol or "").strip().upper()
+    if not ticker:
+        return "Which stock? Give me its symbol, like AAPL, or TCS.NS for the NSE."
+    resp = requests.get(f"https://query1.finance.yahoo.com/v8/finance/chart/{ticker}",
+                        params={"range": "5d", "interval": "1d"}, headers=_HEADERS, timeout=10)
+    if resp.status_code == 404:
+        return f"There's no stock with the symbol {ticker}."
+    resp.raise_for_status()
+    found = (resp.json().get("chart") or {}).get("result") or []
+    meta = found[0].get("meta", {}) if found else {}
     price = meta.get("regularMarketPrice")
-    prev = meta.get("chartPreviousClose") or meta.get("previousClose")
-    currency = meta.get("currency", "")
-    name = meta.get("longName") or meta.get("shortName") or symbol
     if price is None:
-        return f"No current price is available for {symbol}."
-    change = f", {((price - prev) / prev * 100):+.2f}% from the previous close" if prev else ""
-    return f"{name} ({symbol}) is at {price:,.2f} {currency}{change}."
+        return f"No current price is available for {ticker}."
+    name = meta.get("longName") or meta.get("shortName") or ticker
+    prior = meta.get("chartPreviousClose") or meta.get("previousClose")
+    delta = f", {(price / prior - 1) * 100:+.2f}% since the last close" if prior else ""
+    return f"{name} ({ticker}): {price:,.2f} {meta.get('currency', '')}{delta}."
 
 
-def _cricket(limit: int = 5) -> str:
-    r = requests.get("https://static.cricinfo.com/rss/livescores.xml", headers=_UA, timeout=10)
-    r.raise_for_status()
-    items = ET.fromstring(r.content).findall(".//item")
-    titles = [re.sub(r"\s+", " ", (i.findtext("title") or "")).strip() for i in items]
-    titles = [t for t in titles if t][:limit]
-    if not titles:
-        return "There are no live cricket matches listed right now."
-    return "Live cricket: " + "; ".join(titles) + "."
+def cricket_scores(limit: int = 5) -> str:
+    feed = ET.fromstring(_get("https://static.cricinfo.com/rss/livescores.xml").content)
+    matches = [" ".join((item.findtext("title") or "").split()) for item in feed.iter("item")]
+    matches = [m for m in matches if m][:limit]
+    if not matches:
+        return "No cricket matches are live right now."
+    return "Live cricket: " + "; ".join(matches) + "."
+
+
+_KINDS: dict[str, tuple[str, ...]] = {
+    "speed_test": ("speed_test", "speed", "internet_speed"),
+    "crypto": ("crypto", "crypto_price", "coin"),
+    "stock": ("stock", "stock_price", "share"),
+    "cricket": ("cricket", "cricket_scores"),
+}
 
 
 def live_info(parameters: dict | None = None, player=None) -> str:
-    p = parameters or {}
-    kind = (p.get("kind") or p.get("action") or "").strip().lower()
-    try:
-        if kind in ("speed_test", "speed", "internet_speed"):
-            if player is not None:
-                try:
-                    player.write_log("SYS: Running internet speed test...")
-                except Exception:
-                    pass
-            return _speed_test()
-        if kind in ("crypto", "crypto_price"):
-            return _crypto(p.get("symbol") or p.get("query") or "bitcoin")
-        if kind in ("stock", "stock_price"):
-            return _stock(p.get("symbol") or p.get("query") or "")
-        if kind in ("cricket", "cricket_scores"):
-            return _cricket()
+    args = parameters or {}
+    asked = str(args.get("kind") or args.get("action") or "").strip().lower()
+    kind = next((k for k, names in _KINDS.items() if asked in names), None)
+    query = args.get("symbol") or args.get("query") or ""
+    if kind == "speed_test" and player is not None and hasattr(player, "write_log"):
+        try:
+            player.write_log("SYS: Testing internet speed...")
+        except Exception:
+            pass
+    actions: dict[str, Callable[[], str]] = {
+        "speed_test": measure_speed,
+        "crypto": lambda: coin_price(query or "bitcoin"),
+        "stock": lambda: share_price(query),
+        "cricket": cricket_scores,
+    }
+    if kind is None:
         return "Choose one of: speed_test, crypto, stock, cricket."
+    try:
+        return actions[kind]()
     except requests.RequestException as exc:
-        return f"I couldn't reach the data source: {exc}"
+        return f"I couldn't reach the data source ({exc.__class__.__name__})."
 
 
 TOOL = {

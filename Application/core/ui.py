@@ -2841,7 +2841,7 @@ class RemoteKeyOverlay(QWidget):
 # ─────────────────────────────────────────────────────────────────────────────
 
 # ─────────────────────────────────────────────────────────────────────────────
-#  Smart-home overlay (Brahma Echo port — premium device-control page)
+#  Smart-home overlay (device-control page; see THIRD-PARTY-CODE.md)
 # ─────────────────────────────────────────────────────────────────────────────
 
 class SmartHomeOverlay(QWidget):

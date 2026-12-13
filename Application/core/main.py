@@ -118,7 +118,7 @@ from actions.web_scraper       import web_scraper
 from actions.content_drafter   import content_drafter
 from actions.expense_tracker   import expense_tracker
 from actions.task_manager      import task_manager
-from core.iris_auto_heal      import auto_heal
+from core.self_repair         import auto_heal
 from core.data.database import init_db
 
 # ── Self-improvement system ──────────────────────────────────────────────
@@ -1370,25 +1370,24 @@ TOOL_DECLARATIONS = [
     {
         "name": "auto_heal",
         "description": (
-            "IRIS Auto-Heal Engine: Detects bugs, tracebacks, and tool exceptions, "
-            "synthesizes minimal surgical hotfixes, verifies syntax in an isolated sandbox, "
-            "and safely applies patches with atomic rollback guarantees. "
-            "Use when IRA encounters errors or needs to self-repair."
+            "Repair a bug in IRA's own code from a Python traceback: finds the failing "
+            "line, asks the model for a minimal fix, checks it, applies it with a backup, "
+            "and can undo it. Use when IRA hits an error in one of its own features."
         ),
         "parameters": {
             "type": "OBJECT",
             "properties": {
                 "action": {
                     "type": "STRING",
-                    "description": "Action: heal, rollback, status, or diagnose"
+                    "description": "heal, diagnose (propose only), history, or rollback"
                 },
                 "error": {
                     "type": "STRING",
                     "description": "Optional: Error message or traceback to analyze"
                 },
-                "file": {
+                "patch_id": {
                     "type": "STRING",
-                    "description": "Optional: Specific file to patch"
+                    "description": "Optional: which repair to roll back"
                 }
             },
             "required": ["action"]
@@ -1416,8 +1415,8 @@ from actions.live_info import TOOL as _LIVE_INFO_TOOL
 from actions.globe_view import TOOL as _GLOBE_TOOL
 from core.learned_rules import TOOL as _LEARNED_RULES_TOOL
 from core.workspace_snapshots import TOOL as _WORKSPACE_SNAPSHOT_TOOL
-from actions.iris_spotify_controller import PLUGIN as _MUSIC_PLUGIN, spotify_controller as _music_control
-from actions.iris_system_diagnostics_mcp import system_diagnostics as _system_diagnostics
+from actions.music_control import TOOL as _MUSIC_PLUGIN, music_control as _music_control
+from actions.pc_health import system_diagnostics as _system_diagnostics
 
 _SYSTEM_DIAGNOSTICS_TOOL = {
     "name": "system_diagnostics",
@@ -1438,7 +1437,7 @@ _SYSTEM_DIAGNOSTICS_TOOL = {
 
 from core.iris_protocol import TOOL as _IRIS_PROTOCOL_TOOL
 from core.feature_ingest import TOOL as _FEATURE_INGEST_TOOL
-# From Mark-LVII: screen agent, app focus/close, project checks.
+# Screen agent, app focus/close, project checks (see THIRD-PARTY-CODE.md).
 from actions.screen_agent import TOOL as _SCREEN_AGENT_TOOL
 from actions.app_control import TOOL as _APP_CONTROL_TOOL
 from actions.project_check import TOOL as _PROJECT_CHECK_TOOL
@@ -1455,7 +1454,7 @@ _HANDLER_TOOLS = {t["name"]: t for t in (_SCREEN_AGENT_TOOL, _APP_CONTROL_TOOL, 
 
 try:
     # HTTPS that also trusts certifi's roots, so a Windows certificate store that
-    # is missing a root no longer breaks web tools (from Mark-LVII's core/tls.py).
+    # is missing a root no longer breaks web tools.
     from core import tls as _tls
     _tls.install()
 except Exception as _tls_error:
@@ -1468,7 +1467,7 @@ try:
 except Exception as _fallback_error:
     print(f"[Gemini fallback] not installed: {_fallback_error}")
 
-# Tools ported from the owner's Brahma Sol assistant, plus IRA's own additions.
+# IRA's everyday tools: globe, music, PC health, live info, snapshots, rules.
 for _extra_tool in (_NASA_WALLPAPER_TOOL, _LIVE_INFO_TOOL, _GLOBE_TOOL,
                     _LEARNED_RULES_TOOL, _MUSIC_PLUGIN, _SYSTEM_DIAGNOSTICS_TOOL,
                     _WORKSPACE_SNAPSHOT_TOOL, _IRIS_PROTOCOL_TOOL, _FEATURE_INGEST_TOOL,
@@ -4088,7 +4087,7 @@ class JarvisLive:
                     None,
                     lambda: auto_heal(parameters=args, player=self.ui, speak=self.speak)
                 )
-                result = r or f"IRIS Auto-Heal {action} completed."
+                result = r or f"Self-repair {action} finished."
 
             elif name == "screen_process":
                 # JARVIS-style vision: capture screen/camera, analyze through the
