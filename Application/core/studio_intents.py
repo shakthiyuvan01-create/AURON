@@ -9,7 +9,8 @@ from __future__ import annotations
 
 import re
 
-SHAPES = r"(cube|box|sphere|ball|cylinder|tube|pillar|cone|pyramid|plane|floor|ground|torus|donut|ring|light|lamp)s?"
+SHAPES = (r"(cube|box|sphere|ball|cylinder|tube|pillar|cone|pyramid|plane|floor|ground|torus|donut|ring|light|lamp"
+          r"|pencil|eraser|rubber|mug|cup|chair|table|desk|car|rocket|tree)s?")
 COLORS = (
     "red|green|blue|yellow|orange|purple|violet|pink|white|black|gray|grey|silver|gold|brown|cyan|"
     "magenta|teal|navy|maroon|olive|lime|indigo|turquoise|beige|coral|crimson|salmon|skyblue|lightblue|"
@@ -24,6 +25,29 @@ OPEN_RE = re.compile(
     r"|^design\s+with\s+ira$|^(?:let'?s\s+)?design\s+(?:something\s+)?in\s+3d$|^3d\s+studio$",
     re.IGNORECASE,
 )
+
+
+_HANDS = r"(?:gesture|gestures|hand|hands)(?:\s+(?:mode|control|controls|tracking|gestures?))?"
+GESTURE_RES = (
+    (re.compile(rf"^(?:turn|switch)\s+(on|off)\s+(?:the\s+|my\s+)?{_HANDS}$"), None),
+    (re.compile(rf"^(?:turn|switch)\s+(?:the\s+|my\s+)?{_HANDS}\s+(on|off)$"), None),
+    (re.compile(rf"^(?:the\s+)?{_HANDS}\s+(on|off)$"), None),
+    (re.compile(rf"^(start|enable|activate|use|stop|disable|deactivate|end|exit|close)\s+(?:the\s+|my\s+)?{_HANDS}$"), None),
+    (re.compile(r"^(?:control|move|use)\s+(?:it|this|the\s+(?:3d\s+)?studio|the\s+objects?|the\s+scene|3d\s+studio)"
+                r"\s+(?:with|using)\s+(?:my\s+)?(?:hands?|gestures?|hand\s+gestures?)$"), True),
+)
+_OFF_WORDS = {"off", "stop", "disable", "deactivate", "end", "exit", "close"}
+
+
+def gesture_command(text: str) -> dict | None:
+    """{"action": "gesture", "on": bool} for "gesture mode on/off" and friends."""
+    t = _clean(text)
+    for pattern, fixed in GESTURE_RES:
+        m = pattern.match(t)
+        if m:
+            on = fixed if fixed is not None else m.group(1) not in _OFF_WORDS
+            return {"action": "gesture", "on": on}
+    return None
 
 
 def is_open_command(text: str) -> bool:
@@ -53,6 +77,9 @@ def match(text: str) -> dict | None:
         return {"action": "open"}
     if re.match(r"^(?:close|exit|hide)\s+(?:the\s+)?(?:3d\s+)?(?:studio|designer)$", t):
         return {"action": "close"}
+    gesture = gesture_command(t)
+    if gesture:
+        return gesture
 
     m = re.match(rf"^(?:add|create|make|put|insert|place)\s+(\d+|a|an|one|two|three|four|five|six|seven|eight|nine|ten)?\s*"
                  rf"(?:({COLORS})\s+)?{SHAPES}(?:\s+(?:called|named)\s+(\w+))?$", t)
@@ -122,6 +149,11 @@ def match(text: str) -> dict | None:
                  r"(?:\s+(?:file\s+)?(?:called|named|as)\s+(.+))?$", t)
     if m:
         return {"action": "export", "format": m.group(1) or "glb", "name": m.group(2) or ""}
+    m = re.match(r"^(?:import|load|open|add)\s+(?:the\s+)?(?:3d\s+)?(?:model|file|object)?\s*"
+                 r"([a-z]:[\\/].+\.(?:glb|gltf|obj|fbx))$", t)
+    if m:
+        # paths were lower-cased by _clean; Windows paths are case-insensitive
+        return {"action": "import", "path": m.group(1)}
     m = re.match(r"^save(?:\s+(?:the\s+)?(?:scene|design))?(?:\s+as\s+(.+))?$", t)
     if m:
         return {"action": "save", "name": m.group(1) or ""}

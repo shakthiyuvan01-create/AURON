@@ -339,6 +339,13 @@ _ICON_SVG: dict[str, str] = {
                    '<path d="M9 20v2"/><path d="M15 20v2"/>'
                    '<path d="M2 9h2"/><path d="M2 15h2"/>'
                    '<path d="M20 9h2"/><path d="M20 15h2"/>',
+    "download":    '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>'
+                   '<polyline points="7 10 12 15 17 10"/>'
+                   '<line x1="12" x2="12" y1="15" y2="3"/>',
+    "refresh":     '<path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/>'
+                   '<path d="M21 3v5h-5"/>'
+                   '<path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/>'
+                   '<path d="M8 16H3v5"/>',
     "database":    '<ellipse cx="12" cy="5" rx="9" ry="3"/>'
                    '<path d="M3 5V19A9 3 0 0 0 21 19V5"/>'
                    '<path d="M3 12A9 3 0 0 0 21 12"/>',
@@ -490,6 +497,12 @@ _ICON_SVG: dict[str, str] = {
     "shield":      '<path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/>',
     "speaker":     '<path d="M12 2a3 3 0 0 1 3 3v7a3 3 0 0 1-6 0V5a3 3 0 0 1 3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/>',
     "volume-2":    '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/>',
+    "volume-x":    '<polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" x2="16" y1="9" y2="15"/><line x1="16" x2="22" y1="9" y2="15"/>',
+    "play":        '<polygon points="6 3 20 12 6 21 6 3"/>',
+    "keyboard":    '<rect width="20" height="16" x="2" y="4" rx="2"/><path d="M6 8h.01"/><path d="M10 8h.01"/>'
+                   '<path d="M14 8h.01"/><path d="M18 8h.01"/><path d="M8 12h.01"/><path d="M12 12h.01"/>'
+                   '<path d="M16 12h.01"/><path d="M7 16h10"/>',
+    "pause":       '<rect x="14" y="4" width="4" height="16" rx="1"/><rect x="6" y="4" width="4" height="16" rx="1"/>',
     "user":        '<path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>',
     "fan":         '<path d="M10.827 16.379a6.082 6.082 0 0 1-8.618-7.002l5.412 1.45a6.082 6.082 0 0 1 7.002-8.618l-1.45 5.412a6.082 6.082 0 0 1 8.618 7.002l-5.412-1.45a6.082 6.082 0 0 1-7.002 8.618l1.45-5.412Z"/><path d="M12 12v.01"/>',
     "plug":        '<path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/>',
@@ -3158,6 +3171,7 @@ class SettingsOverlay(QWidget):
     Gemini, xKiro, appearance, performance, profile, rules, audio, remote."""
     closed = pyqtSignal()
     remoteRequested = pyqtSignal()
+    _socialStatus = pyqtSignal(str, bool)   # (text, ok) from the YouTube sign-in thread
     _testDone = pyqtSignal(str, bool, str)       # (which, ok, message) from worker threads
     _modelsDone = pyqtSignal(str, list, str)     # (which, models, error)
     autostart_check = None      # callable: () -> bool (set by MainWindow)
@@ -3331,7 +3345,8 @@ class SettingsOverlay(QWidget):
                             ("user", "Profile"),
                             ("shield", "Rules"),
                             ("volume-2", "Audio"),
-                            ("smartphone", "Remote")]:
+                            ("smartphone", "Remote"),
+                            ("users", "Social")]:
             btn = _NavButton(icon, label)
             btn.setFixedWidth(150)
             btn.clicked.connect(lambda _, b=btn: self._switch(b))
@@ -3355,6 +3370,7 @@ class SettingsOverlay(QWidget):
         self._build_rules_page()
         self._build_audio_page()
         self._build_remote_page()
+        self._build_social_page()
         body.addWidget(self._stack, stretch=1)
 
         self._nav_buttons[0].set_active(True)
@@ -4031,6 +4047,25 @@ class SettingsOverlay(QWidget):
         bl.addWidget(QLabel("Automatic"))
         lay.addWidget(box)
 
+        from core.settings_store import SPEECH_SPEEDS
+        box, bl = self._make_field(
+            "volume-2", "SPEECH SPEED",
+            "How fast IRA talks. Applies to every voice from the next reply.",
+        )
+        self._speech_speed = self._combo(
+            "Fast (1.2x)", [label for label, _ in SPEECH_SPEEDS], editable=False
+        )
+        bl.addWidget(self._speech_speed)
+        lay.addWidget(box)
+
+        from core import push_to_talk
+        box, bl = self._make_field("keyboard", "PUSH-TO-TALK",
+                                   "Hold this key to talk; the microphone stays closed otherwise. Works in any app.")
+        self._ptt_key = self._choice([(k, name) for k, (name, _codes) in push_to_talk.KEYS.items()],
+                                     push_to_talk.saved_key())
+        bl.addWidget(self._ptt_key)
+        lay.addWidget(box)
+
         # Test buttons
         test_box = QWidget()
         test_box.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
@@ -4079,7 +4114,35 @@ class SettingsOverlay(QWidget):
         test_lay.addStretch(1)
         lay.addWidget(test_box)
 
+        # English-only listening: voice in other languages is ignored.
+        self._english_only = True
+        self._english_only_btn = QPushButton("ENGLISH-ONLY LISTENING: ON")
+        self._english_only_btn.setFixedHeight(30)
+        self._english_only_btn.setFont(_font(8, QFont.Weight.Bold))
+        self._english_only_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._english_only_btn.setStyleSheet(
+            f"QPushButton {{ background: {C.PANEL2}; color: {C.TEXT_MED}; "
+            f"border: 1px solid {C.BORDER}; border-radius: 10px; }}"
+            f"QPushButton:hover {{ color: {C.PRI}; border-color: {C.BORDER_B}; }}"
+        )
+        self._english_only_btn.clicked.connect(self._on_english_only_click)
+        box, bl = self._make_field(
+            "mic", "ENGLISH-ONLY LISTENING",
+            "Only respond to spoken English. Speech in Telugu, Hindi or other "
+            "languages is ignored and noted in the log. Typed chat is not affected.")
+        bl.addWidget(self._english_only_btn)
+        lay.addWidget(box)
+
         lay.addStretch(1)
+
+    def _on_english_only_click(self):
+        self._set_english_only(not self._english_only)
+
+    def _set_english_only(self, on: bool):
+        self._english_only = bool(on)
+        self._english_only_btn.setText(
+            "ENGLISH-ONLY LISTENING: ON" if self._english_only
+            else "ENGLISH-ONLY LISTENING: OFF")
 
     def _build_remote_page(self):
         scroll, lay = self._page()
@@ -4124,6 +4187,105 @@ class SettingsOverlay(QWidget):
         rl.addWidget(btn)
         lay.addWidget(rbox)
         lay.addStretch(1)
+
+    def _build_social_page(self):
+        scroll, lay = self._page()
+        self._stack.addWidget(scroll)
+        lay.addLayout(self._page_title(
+            "SOCIAL", "Let IRA read and post on your own YouTube and Instagram. "
+                      "Keys stay on this PC. Posting, uploading and replying always ask you on screen first."))
+
+        # YouTube
+        box, bl = self._make_field(
+            "youtube", "YOUTUBE · OAUTH CLIENT",
+            "Desktop-app OAuth client from Google Cloud. Paste the JSON file's path or its text.")
+        self._yt_client = self._line()
+        self._yt_client.setPlaceholderText(r"C:\Users\you\Downloads\client_secret_….json")
+        bl.addWidget(self._yt_client)
+
+        row = QHBoxLayout(); row.setSpacing(10)
+        self._yt_status = QLabel("")
+        self._yt_status.setFont(_font(8, QFont.Weight.DemiBold))
+        self._yt_status.setWordWrap(True)
+        self._yt_status.setStyleSheet(f"color: {C.MUTED}; background: transparent;")
+        row.addWidget(self._yt_status, 1)
+        self._yt_connect = QPushButton("CONNECT YOUTUBE")
+        self._yt_connect.setFixedHeight(32)
+        self._yt_connect.setFont(_font(7, QFont.Weight.DemiBold))
+        self._yt_connect.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._yt_connect.setStyleSheet(f"""
+            QPushButton {{
+                background: rgba(0, 175, 255, 0.10); color: {C.PRI};
+                border: 1px solid rgba(0, 175, 255, 0.22); border-radius: 9px;
+                letter-spacing: 0.6px; padding: 0 16px;
+            }}
+            QPushButton:hover {{ background: rgba(0, 175, 255, 0.16); border: 1px solid rgba(0, 175, 255, 0.40); }}
+            QPushButton:disabled {{ color: {C.MUTED}; border: 1px solid rgba(255, 255, 255, 0.06); }}
+        """)
+        self._yt_connect.clicked.connect(self._connect_youtube)
+        row.addWidget(self._yt_connect)
+        bl.addLayout(row)
+        lay.addWidget(box)
+        self._socialStatus.connect(self._on_social_status)
+
+        # Instagram
+        note = QLabel("Instagram only works with a Business or Creator account. Personal accounts "
+                      "can't use Meta's API. Switch for free in the Instagram app: Settings → "
+                      "Account type and tools → Switch to professional account.")
+        note.setFont(_font(8))
+        note.setWordWrap(True)
+        note.setStyleSheet(
+            "color: #FFC861; background: rgba(255, 180, 0, 0.06);"
+            " border: 1px solid rgba(255, 180, 0, 0.20); border-radius: 10px; padding: 9px 12px;")
+
+        box, bl = self._make_field(
+            "message", "INSTAGRAM · ACCESS TOKEN",
+            "From Meta for Developers. Starts with IGAA (or EAA via a Facebook Page).")
+        bl.addWidget(note)
+        self._ig_token = self._secret()
+        self._ig_token.setPlaceholderText("IGAA…")
+        bl.addWidget(self._ig_token)
+        self._ig_user = self._line()
+        self._ig_user.setPlaceholderText("Instagram user id (optional, found automatically)")
+        bl.addWidget(self._ig_user)
+        self._ig_page = self._line()
+        self._ig_page.setPlaceholderText("Facebook Page id (optional, EAA tokens only)")
+        bl.addWidget(self._ig_page)
+        lay.addWidget(box)
+
+        lay.addStretch(1)
+
+    def _set_social_status(self, text: str, ok: bool | None):
+        color = C.GREEN if ok else (C.ERROR if ok is False else C.MUTED)
+        self._yt_status.setText(text)
+        self._yt_status.setStyleSheet(f"color: {color}; background: transparent;")
+
+    def _on_social_status(self, text: str, ok: bool):
+        self._set_social_status(text, ok)
+        self._yt_connect.setEnabled(True)
+
+    def _connect_youtube(self):
+        """Save a freshly pasted client first, then run Google's sign-in in the
+        browser on a worker thread (it waits for the redirect)."""
+        from core.settings_store import save_social
+        pasted = self._yt_client.text().strip()
+        if pasted:
+            r = save_social({"youtube_client_secret": pasted})
+            if r["errors"]:
+                self._set_social_status("  ".join(r["errors"]), False)
+                return
+            self._yt_client.clear()
+        self._yt_connect.setEnabled(False)
+        self._set_social_status("Finish signing in in your browser…", None)
+
+        def _work():
+            try:
+                from actions import social_youtube
+                self._socialStatus.emit(social_youtube.connect(), True)
+            except Exception as e:
+                self._socialStatus.emit(f"Not connected: {e}", False)
+
+        threading.Thread(target=_work, daemon=True, name="youtube-connect").start()
 
     # ── behaviour ─────────────────────────────────────────────────────────
 
@@ -4187,6 +4349,14 @@ class SettingsOverlay(QWidget):
             "news_city":  self._news.text().strip(),
         }
 
+    def _gather_social(self) -> dict:
+        return {
+            "youtube_client_secret":  self._yt_client.text().strip(),
+            "instagram_access_token": self._ig_token.text().strip(),
+            "instagram_user_id":      self._ig_user.text().strip(),
+            "instagram_page_id":      self._ig_page.text().strip(),
+        }
+
     def _gather_audio(self) -> dict:
         out = {}
         if hasattr(self, '_audio_output'):
@@ -4197,6 +4367,10 @@ class SettingsOverlay(QWidget):
             v = self._audio_input.currentText().strip()
             if v:
                 out["audio_input_device"] = v
+        if hasattr(self, '_english_only'):
+            out["english_only_listening"] = self._english_only
+        if hasattr(self, '_ptt_key'):
+            out["push_to_talk"] = self._ptt_key.currentData() or "off"
         return out
 
     def _save(self):
@@ -4214,6 +4388,13 @@ class SettingsOverlay(QWidget):
         ui_prefs = self._gather_ui_prefs()
         r1 = save_providers(prov)
         r2 = save_profile(prof)
+        if hasattr(self, "_speech_speed"):
+            from core.settings_store import SPEECH_SPEEDS, save_speech_speed
+            chosen = dict(SPEECH_SPEEDS).get(self._speech_speed.currentText())
+            if chosen is not None:
+                r1["errors"] += save_speech_speed(chosen)["errors"]
+        from core.settings_store import save_social
+        r4 = save_social(self._gather_social())
         r3 = save_ui_prefs(ui_prefs)
         if self.performance_changed and not r3["errors"]:
             try:
@@ -4235,8 +4416,11 @@ class SettingsOverlay(QWidget):
                 cfg_path.write_text(_json.dumps(cfg, indent=2) + "\n", encoding="utf-8")
             except Exception as e:
                 print(f"[Audio] Failed to save device config: {e}")
+            if "push_to_talk" in audio:
+                from core import push_to_talk
+                push_to_talk.configure(audio["push_to_talk"])
 
-        errs = r1["errors"] + r2["errors"] + r3["errors"]
+        errs = r1["errors"] + r2["errors"] + r3["errors"] + r4["errors"]
         if errs:
             self._status.setText("  ".join(errs)[:56])
             self._status.setStyleSheet(f"color: {C.ERROR}; background: transparent;")
@@ -4293,6 +4477,23 @@ class SettingsOverlay(QWidget):
         self._fav.setPlainText(prof.get("favorites", ""))
         self._rules.setPlainText(prof.get("rules", ""))
         self._news.setText(prof.get("news_city", ""))
+        if hasattr(self, "_speech_speed"):
+            from core.settings_store import SPEECH_SPEEDS, load_speech_speed
+            current = load_speech_speed()
+            label = min(SPEECH_SPEEDS, key=lambda item: abs(item[1] - current))[0]
+            self._speech_speed.setCurrentIndex(self._speech_speed.findText(label))
+
+        try:
+            from core.settings_store import load_social
+            soc = load_social()
+            self._yt_client.clear()
+            self._ig_token.setText(soc.get("instagram_access_token", ""))
+            self._ig_user.setText(soc.get("instagram_user_id", ""))
+            self._ig_page.setText(soc.get("instagram_page_id", ""))
+            st = soc.get("youtube_status", "")
+            self._set_social_status(st, True if st == "Connected." else None)
+        except Exception as e:
+            print(f"[Social] Could not load settings: {e}")
 
         # Load audio devices from persona_config.json
         try:
@@ -4300,8 +4501,12 @@ class SettingsOverlay(QWidget):
             cfg_path = BASE_DIR / "core" / "persona" / "persona_config.json"
             if cfg_path.exists():
                 cfg = _json.loads(cfg_path.read_text(encoding="utf-8"))
+                if hasattr(self, '_english_only_btn'):
+                    self._set_english_only(cfg.get("english_only_listening", True))
                 out_dev = cfg.get("audio_output_device", "")
                 in_dev = cfg.get("audio_input_device", "")
+                if hasattr(self, '_ptt_key'):
+                    self._select_data(self._ptt_key, cfg.get("push_to_talk", "off"))
                 if out_dev and hasattr(self, '_audio_output'):
                     idx = self._audio_output.findText(out_dev, Qt.MatchFlag.MatchFixedString)
                     if idx >= 0:
@@ -4542,6 +4747,9 @@ class MainWindow(QMainWindow):
     def resizeEvent(self, event):
         super().resizeEvent(event)
         cw = self.centralWidget()
+        toast = getattr(self, '_update_toast', None)
+        if toast is not None and toast.isVisible():
+            toast.reposition()
         if hasattr(self, '_ambient'):
             self._ambient.setGeometry(cw.rect())
         if getattr(self, '_face_lock', None) is not None and self._face_lock.isVisible():
@@ -4769,10 +4977,17 @@ class MainWindow(QMainWindow):
             if currently_on:
                 winreg.DeleteValue(reg, "IRA")
             else:
-                script = str(Path(__file__).resolve().parent / "main.py")
-                pythonw = Path(sys.executable).parent / "pythonw.exe"
-                exe = str(pythonw if pythonw.exists() else sys.executable)
-                winreg.SetValueEx(reg, "IRA", 0, winreg.REG_SZ, f'"{exe}" "{script}"')
+                if getattr(sys, "frozen", False):   # installed IRA.exe
+                    cmd = f'"{sys.executable}"'
+                else:
+                    # launch_ira.pyw sets the working folder and the log, like the Desktop icon.
+                    launcher = Path(__file__).resolve().parent.parent / "launch_ira.pyw"
+                    script = str(launcher if launcher.exists()
+                                 else Path(__file__).resolve().parent / "main.py")
+                    pythonw = Path(sys.executable).parent / "pythonw.exe"
+                    exe = str(pythonw if pythonw.exists() else sys.executable)
+                    cmd = f'"{exe}" "{script}"'
+                winreg.SetValueEx(reg, "IRA", 0, winreg.REG_SZ, cmd)
             winreg.CloseKey(reg)
             return not currently_on
         except Exception as e:
@@ -5687,6 +5902,15 @@ class JarvisUI:
         self._win.setWindowIcon(self._app.windowIcon())
         self._win.show()
         self.root = _RootShim(self._app)
+        # Self-updater: checks GitHub, downloads quietly, offers a restart.
+        from core.update_toast import attach as _attach_updater
+        self._updates = _attach_updater(self._win)
+        self._win._update_toast = self._updates.toast if self._updates else None
+
+    def check_for_updates(self) -> None:
+        """Manual check (e.g. from a voice command); shows the result as a toast."""
+        if self._updates:
+            self._win._invoke_sig.emit(self._updates.check_now)
 
     @property
     def muted(self) -> bool:

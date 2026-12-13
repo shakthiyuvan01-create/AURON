@@ -285,6 +285,7 @@ UI_DEFAULTS = {
     "ambient_glow":  True,        # coloured background light behind the HUD
     "hud_quality":   "balanced",  # low | balanced | high  -> particle count
     "hud_fps":       "balanced",  # saver | balanced | smooth -> frame interval
+    "auto_update":   True,        # core/updater.py: download and install new builds
 }
 
 HUD_PARTICLES = {"low": 450, "balanced": 900, "high": 1400}
@@ -309,7 +310,7 @@ def load_ui_prefs() -> dict:
             v = default
         elif k == "hud_fps" and v not in HUD_INTERVALS:
             v = default
-        elif k == "ambient_glow":
+        elif k in ("ambient_glow", "auto_update"):
             v = bool(v)
         prefs[k] = v
     return prefs
@@ -346,6 +347,36 @@ def _set_env_file(key: str, value: str) -> None:
     except Exception:
         # Best-effort — os.environ already carries the live value.
         pass
+
+
+# ── Voice ───────────────────────────────────────────────────────────────────
+
+# (label, multiplier) choices shown in Settings -> Audio -> Speech speed.
+SPEECH_SPEEDS = (
+    ("Relaxed (0.9x)", 0.9),
+    ("Normal (1.0x)", 1.0),
+    ("Fast (1.2x)", 1.2),
+    ("Faster (1.4x)", 1.4),
+    ("Very fast (1.6x)", 1.6),
+)
+
+
+def load_speech_speed() -> float:
+    """IRA's speaking-rate multiplier (api_keys.json "speech_speed", default 1.2)."""
+    from core.tts import speech_speed
+    return speech_speed(_read_json(API_FILE))
+
+
+def save_speech_speed(value: float) -> dict:
+    """Store the speaking rate; the voice picks it up on the next reply."""
+    from core.tts import speech_speed
+    cfg = _read_json(API_FILE)
+    cfg["speech_speed"] = speech_speed({"speech_speed": value})
+    try:
+        _write_json(API_FILE, cfg)
+        return {"saved": ["Speech speed"], "errors": []}
+    except OSError as e:
+        return {"saved": [], "errors": [f"Could not save speech speed: {e}"]}
 
 
 # ── User profile (memory/USER.md) ───────────────────────────────────────────
@@ -430,3 +461,51 @@ def get_spoken_language() -> str:
         return load_profile().get("language", "").strip()
     except Exception:
         return ""
+
+
+# ── Social accounts (Settings → Social) ─────────────────────────────────────
+
+def load_social() -> dict:
+    """Current Instagram / YouTube setup for the Social page."""
+    cfg = _read_json(API_FILE)
+    try:
+        from actions import social_youtube
+        yt_status = social_youtube.status()
+    except Exception as e:
+        yt_status = f"Unavailable: {e}"
+    return {
+        "instagram_access_token": cfg.get("instagram_access_token", ""),
+        "instagram_user_id":      cfg.get("instagram_user_id", ""),
+        "instagram_page_id":      cfg.get("instagram_page_id", ""),
+        "youtube_status":         yt_status,
+    }
+
+
+def save_social(updates: dict) -> dict:
+    """Persist non-empty social fields. Blank fields are left unchanged.
+    Returns {"saved": [...], "errors": [...]}."""
+    saved: list[str] = []
+    errors: list[str] = []
+
+    client = (updates.get("youtube_client_secret") or "").strip()
+    if client:
+        try:
+            from actions import social_youtube
+            msg = social_youtube.save_client_secret(client)
+            saved.append("YouTube client")
+            if "Web client" in msg:
+                errors.append("Use a Desktop app OAuth client for YouTube.")
+        except Exception as e:
+            errors.append(f"YouTube: {e}")
+
+    try:
+        from actions import social_instagram
+        saved += social_instagram.save_credentials(
+            updates.get("instagram_access_token", ""),
+            updates.get("instagram_user_id", ""),
+            updates.get("instagram_page_id", ""),
+        )
+    except Exception as e:
+        errors.append(f"Instagram: {e}")
+
+    return {"saved": saved, "errors": errors}
