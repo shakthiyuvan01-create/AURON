@@ -3347,11 +3347,7 @@ class JarvisLive:
         time.sleep(45)
         try:
             from core.providers.manager import get_provider, provider_order
-            # Only when Ollama answers first (local mode). As a fallback behind a
-            # cloud model it would hold several GB of RAM and load the CPU for
-            # minutes while the voice is speaking, for replies that never use it.
-            order = provider_order()
-            if not order or order[0] != "ollama":
+            if "ollama" not in provider_order():
                 return
             provider = get_provider("ollama")
             if not provider.available():
@@ -3786,14 +3782,6 @@ class JarvisLive:
             self._gesture_service.stop()
             self._gesture_service = None
             self.ui.write_log("SYS: Media hand gestures paused for 3D Studio gesture mode")
-        # Hand tracking needs memory and CPU: unload any idle local AI model.
-        try:
-            from core.providers.manager import free_local_models
-            freed = free_local_models()
-            if freed:
-                self.ui.write_log(f"SYS: Freed memory for gesture mode ({freed})")
-        except Exception as e:
-            print(f"[Studio] could not free local models: {e}")
 
     def _on_toggle_gesture(self):
         """Toggle hand gesture recognition on/off."""
