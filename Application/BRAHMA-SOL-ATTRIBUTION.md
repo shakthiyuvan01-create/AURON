@@ -8,8 +8,6 @@ owner's request and renamed to fit IRA.
 |---|---|
 | `core/iris_globe_window.py`, `actions/iris_geospatial_globe.py`, `assets/globe/` | `core/globe_window.py`, `actions/geospatial_globe.py`, `assets/globe/` |
 | `core/iris_auto_heal.py`, `core/iris_skill_forge.py`, `core/iris_skill_crucible.py` | auto-heal engine, skill forge, skill crucible |
-| `actions/iris_spotify_controller.py`, `actions/iris_system_diagnostics_mcp.py` | `actions/spotify_controller.py`, `actions/system_diagnostics_mcp.py` |
-| `actions/iris_mobile_autopilot.py`, `actions/iris_connect.py`, `actions/iris_playwright_mcp.py`, `actions/iris_google_workspace_mcp.py` | the matching Brahma Sol actions |
 | `core/workspace_snapshots.py` | `core/flowstate.py` |
 
 The globe page bundles three.js, OrbitControls and Leaflet, which carry their

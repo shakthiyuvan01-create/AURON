@@ -1349,8 +1349,8 @@ from actions.live_info import TOOL as _LIVE_INFO_TOOL
 from actions.globe_view import TOOL as _GLOBE_TOOL
 from core.learned_rules import TOOL as _LEARNED_RULES_TOOL
 from core.workspace_snapshots import TOOL as _WORKSPACE_SNAPSHOT_TOOL
-from actions.iris_spotify_controller import PLUGIN as _MUSIC_PLUGIN, spotify_controller as _music_control
-from actions.iris_system_diagnostics_mcp import system_diagnostics as _system_diagnostics
+from actions.music_control import TOOL as _MUSIC_PLUGIN, music_control as _music_control
+from actions.pc_health import system_diagnostics as _system_diagnostics
 
 _SYSTEM_DIAGNOSTICS_TOOL = {
     "name": "system_diagnostics",
