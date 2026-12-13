@@ -5,10 +5,12 @@ With push-to-talk on, the microphone stays closed until the chosen key is held,
 and closes again the moment it is released. Handy in calls, noisy rooms, or
 whenever IRA should not hear what is said around the PC.
 
-On Windows the key is read with GetAsyncKeyState from one small daemon thread,
-so it works while any other window has focus and needs no extra package. Other
-platforms have no dependency-free global key state, so there the setting is
-accepted but the microphone simply stays open as before.
+The key is read from one small daemon thread (GetAsyncKeyState on Windows,
+CoreGraphics' CGEventSourceKeyState on macOS), so it works while any other
+window has focus and needs no extra package. On macOS a key other than Ctrl or
+Alt/Option also needs Input Monitoring permission. Other platforms have no
+dependency-free global key state, so there the setting is accepted but the
+microphone simply stays open as before.
 
 Usage from the voice loop:
 
@@ -64,7 +66,7 @@ class _HoldToTalk:
     def __init__(self) -> None:
         self.key = "off"
         self.held = False
-        self.supported = platform.system() == "Windows"
+        self.supported = platform.system() in ("Windows", "Darwin")
         self._thread: threading.Thread | None = None
         self._wake = threading.Event()
         self._lock = threading.Lock()
@@ -97,8 +99,15 @@ class _HoldToTalk:
 
     def _watch(self) -> None:
         try:
-            import ctypes
-            read_key = ctypes.windll.user32.GetAsyncKeyState
+            if platform.system() == "Darwin":
+                from core import mac_support
+                is_down = mac_support.key_state_reader()
+                if is_down is None:
+                    raise RuntimeError("CoreGraphics is not available")
+                read_key = lambda code: 0x8000 if is_down(code) else 0  # noqa: E731
+            else:
+                import ctypes
+                read_key = ctypes.windll.user32.GetAsyncKeyState
         except Exception as e:
             print(f"[PushToTalk] global key watch unavailable: {e}")
             self.supported = False

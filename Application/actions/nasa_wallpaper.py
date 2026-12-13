@@ -69,6 +69,12 @@ def _download(entry: dict) -> Path:
 
 
 def _set_wallpaper(path: Path) -> None:
+    if sys.platform == "darwin":
+        from core import mac_support
+        if not mac_support.set_wallpaper(path):
+            raise RuntimeError("macOS didn't let IRA change the wallpaper. "
+                               "Allow IRA to control System Events in Privacy & Security > Automation.")
+        return
     if sys.platform != "win32":
         raise RuntimeError("Setting the wallpaper is only supported on Windows.")
     ok = ctypes.windll.user32.SystemParametersInfoW(

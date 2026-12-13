@@ -1,4 +1,5 @@
 import subprocess
+import os
 import sys
 import json
 import re
@@ -8,7 +9,7 @@ from pathlib import Path
 
 def get_base_dir():
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
+        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 

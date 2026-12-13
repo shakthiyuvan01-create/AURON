@@ -96,12 +96,18 @@ def reminder(parameters: dict | None = None, response=None, player=None, session
         return "I couldn't read that date and time. Use a date like 2026-12-31 and a time like 18:30."
     if when <= datetime.now():
         return "That time has already passed."
-    if sys.platform != "win32":
-        return "Reminders use the Windows Task Scheduler, so they only work on Windows."
     message = _clean(str(args.get("message") or "Reminder"))
-    ok, detail = schedule(when, message)
-    if not ok:
-        return f"Windows wouldn't schedule the reminder: {detail}"
+    if sys.platform == "darwin":
+        from core import mac_support
+        ok, detail = mac_support.schedule_reminder(when, message)
+        if not ok:
+            return f"macOS wouldn't schedule the reminder: {detail}"
+    elif sys.platform != "win32":
+        return "Reminders work on Windows and macOS only."
+    else:
+        ok, detail = schedule(when, message)
+        if not ok:
+            return f"Windows wouldn't schedule the reminder: {detail}"
     if player is not None and hasattr(player, "write_log"):
         try:
             player.write_log(f"[Reminder] {when:%Y-%m-%d %H:%M} {message[:40]}")
@@ -112,7 +118,7 @@ def reminder(parameters: dict | None = None, response=None, player=None, session
 
 TOOL = {
     "name": "reminder",
-    "description": "Sets a timed reminder using Task Scheduler.",
+    "description": "Sets a timed reminder that pops up a notification at that time, even if IRA is closed.",
     "parameters": {
         "type": "OBJECT",
         "properties": {

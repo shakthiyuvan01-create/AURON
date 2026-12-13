@@ -81,7 +81,7 @@ class LearningGraph:
     def __init__(self, memory_dir: Optional[Path] = None):
         if memory_dir is None:
             import sys
-            base = Path(sys.executable).parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+            base = Path(__import__("os").environ.get("IRA_APP_DIR") or Path(sys.executable).parent) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
             memory_dir = base / "memory"
         self._memory_dir = memory_dir
         self._skill_nodes: Dict[str, SkillNode] = {}

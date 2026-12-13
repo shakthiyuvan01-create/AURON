@@ -13,6 +13,7 @@ Config (config/api_keys.json):
                                                 recommended to restrict access)
 """
 import json
+import os
 import sys
 import threading
 import time
@@ -23,7 +24,7 @@ import requests
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
+        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 

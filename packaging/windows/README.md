@@ -9,7 +9,7 @@ Download: https://github.com/shakthiyuvan01-create/Ira-V1.0/releases/latest/down
 | File | What it does |
 |---|---|
 | `ira_launcher.py` | Entry point of IRA.exe. Runs `core.main`, and acts like `python` for `-c`, `-m` and `script.py` command lines so IRA's helper processes don't open a second IRA. Extra switches: `--console`, `--selftest FILE`, `--setup-voice`, `--version`. |
-| `ira.spec` | PyInstaller one-folder build. `contents_directory="."` keeps `core/`, `actions/`, `assets/` next to IRA.exe, so IRA's `Path(__file__)` lookups work unchanged. IRA's own `.py` files are also copied as plain files for the loaders that glob `actions/*.py`. |
+| `ira.spec` | PyInstaller one-folder build. The lists of shipped files and packages are shared with the Mac build in `../shared/ira_bundle.py`. `contents_directory="."` keeps `core/`, `actions/`, `assets/` next to IRA.exe, so IRA's `Path(__file__)` lookups work unchanged. IRA's own `.py` files are also copied as plain files for the loaders that glob `actions/*.py`. |
 | `ira.iss` | Inno Setup installer. Per-user install to `%LOCALAPPDATA%\Programs\IRA` (no admin, and IRA can write its settings next to IRA.exe). Upgrades in place; `core\persona\*` is only written on first install. Optional tasks download the Kokoro voice and Playwright's Chromium. |
 | `fetch_models.py` | Hook for files to bake into the build (writes to `Application/models/`). Empty on purpose: the voice downloads at install or first launch. |
 | `build.ps1` | Same steps as CI, for building on your own PC. |

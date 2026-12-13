@@ -48,13 +48,21 @@ API    = f"https://api.github.com/repos/{REPO}"
 # (Application/ + Runtime/.venv).  The packaged app updates by running the new
 # IRA-Setup.exe; a source install swaps its files in place.
 FROZEN      = bool(getattr(sys, "frozen", False))
-SETUP_ASSET = "IRA-Setup.exe"
+IS_MAC      = sys.platform == "darwin"
+# The packaged Mac app updates from IRA.dmg (built by build-macos.yml and
+# attached to the same release); Windows runs IRA-Setup.exe.
+SETUP_ASSET = "IRA.dmg" if IS_MAC else "IRA-Setup.exe"
 
 APP_DIR     = Path(__file__).resolve().parent.parent       # .../IRA/Application
 ROOT_DIR    = APP_DIR.parent                               # .../IRA
 if FROZEN:
-    _EXE_DIR    = Path(sys.executable).resolve().parent
-    RUNTIME_DIR = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "IRA"
+    # The Mac app runs IRA's code from a writable copy (IRA_APP_DIR); see
+    # packaging/macos/ira_mac_launcher.py.
+    _EXE_DIR    = Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).resolve().parent)
+    if IS_MAC:
+        RUNTIME_DIR = Path.home() / "Library" / "Application Support" / "IRA"
+    else:
+        RUNTIME_DIR = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "IRA"
     APP_VERSION_FILE = _EXE_DIR / "version.json"
 else:
     RUNTIME_DIR = ROOT_DIR / "Runtime"
@@ -341,10 +349,59 @@ def _python_for_helper() -> str:
     return sys.executable
 
 
+def _mac_app_bundle() -> Path | None:
+    """The IRA.app this process runs from, or None."""
+    for parent in Path(sys.executable).resolve().parents:
+        if parent.suffix == ".app":
+            return parent
+    return None
+
+
+def _launch_mac_dmg_install(dmg: Path, wait_pid: int, relaunch: bool) -> None:
+    """Swap the running IRA.app for the one inside ``dmg`` once IRA has quit.
+
+    A detached shell script waits for IRA to exit, mounts the dmg, replaces the
+    app bundle with ``ditto`` (keeps permissions and the code signature), and
+    opens it again. If anything fails it opens the dmg in Finder instead, so
+    the user can drag IRA to Applications by hand.
+    """
+    app = _mac_app_bundle()
+    if app is None:
+        subprocess.Popen(["open", str(dmg)])
+        return
+    import shlex
+    q = shlex.quote
+    script = f"""
+while kill -0 {int(wait_pid)} 2>/dev/null; do sleep 0.5; done
+mnt=$(mktemp -d /tmp/ira-update.XXXXXX)
+if hdiutil attach -nobrowse -readonly -mountpoint "$mnt" {q(str(dmg))} >/dev/null \
+   && [ -d "$mnt/IRA.app" ] \
+   && rm -rf {q(str(app))}.old && mv {q(str(app))} {q(str(app))}.old \
+   && ditto "$mnt/IRA.app" {q(str(app))}; then
+  rm -rf {q(str(app))}.old
+  xattr -dr com.apple.quarantine {q(str(app))} 2>/dev/null
+  hdiutil detach "$mnt" -quiet
+  {"open " + q(str(app)) if relaunch else ":"}
+else
+  [ -d {q(str(app))}.old ] && [ ! -d {q(str(app))} ] && mv {q(str(app))}.old {q(str(app))}
+  hdiutil detach "$mnt" -quiet 2>/dev/null
+  open {q(str(dmg))}
+fi
+rmdir "$mnt" 2>/dev/null
+"""
+    subprocess.Popen(["/bin/sh", "-c", script], stdin=subprocess.DEVNULL,
+                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                     start_new_session=True, close_fds=True)
+
+
 def launch_apply(info: UpdateInfo, relaunch: bool = True, wait_pid: int | None = None) -> None:
     """Start the helper that installs ``info`` once IRA (``wait_pid``) has exited."""
     if not info.staged_dir:
         raise RuntimeError("Update has not been downloaded yet.")
+    if FROZEN and IS_MAC:
+        _launch_mac_dmg_install(info.staged_dir / SETUP_ASSET,
+                                wait_pid if wait_pid is not None else os.getpid(), relaunch)
+        return
     if FROZEN:
         # Inno Setup waits for / closes IRA itself and restarts it afterwards.
         subprocess.Popen([str(info.staged_dir / SETUP_ASSET), "/SILENT",

@@ -13,16 +13,22 @@ from pathlib import Path
 
 
 def get_user_data_dir() -> Path:
-    """Returns IRA's per-user data directory (LOCALAPPDATA/IRA)."""
-    app_data = os.getenv('LOCALAPPDATA', os.path.expanduser('~'))
-    d = Path(app_data) / 'IRA'
+    """Returns IRA's per-user data directory.
+
+    %LOCALAPPDATA%\\IRA on Windows, ~/Library/Application Support/IRA on macOS.
+    """
+    if sys.platform == "darwin":
+        d = Path.home() / "Library" / "Application Support" / "IRA"
+    else:
+        app_data = os.getenv('LOCALAPPDATA', os.path.expanduser('~'))
+        d = Path(app_data) / 'IRA'
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
+        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 

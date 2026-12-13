@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Install IRA · Your personal AI assistant</title>
-<meta name="description" content="A friendly, step-by-step guide to installing IRA, the personal voice AI assistant, on a Windows PC. No experience needed.">
+<meta name="description" content="A friendly, step-by-step guide to installing IRA, the personal voice AI assistant, on a Windows PC or a Mac. No experience needed.">
 <meta name="theme-color" content="#0b0d1f">
 <meta property="og:title" content="Install IRA in minutes">
 <meta property="og:description" content="Your personal AI assistant. Follow 8 simple steps, with pictures.">
@@ -36,12 +36,14 @@
   <p class="sub">Talk to it, ask it anything, and let it help on your PC. This page walks you through every click. No computer skills needed.</p>
   <div class="hero-cta">
     <a class="btn primary" href="#step-1">Start installing ↓</a>
+    <a class="btn ghost" href="#mac">On a Mac?</a>
     <a class="btn ghost" href="https://github.com/shakthiyuvan01-create/Ira-V1.0" target="_blank" rel="noopener">View on GitHub</a>
   </div>
   <ul class="hero-facts">
     <li><strong>⏱ 30–45 min</strong><span>mostly waiting for downloads</span></li>
     <li><strong>💸 Free</strong><span>all keys have free tiers</span></li>
     <li><strong>🪟 Windows 10/11</strong><span>64-bit PC or laptop</span></li>
+    <li><strong>💻 macOS 12+</strong><span>Apple Silicon, or Intel via Terminal</span></li>
   </ul>
 </section>
 
@@ -118,6 +120,17 @@
   <p>Recommended on Windows 11, because it also gets past <strong>Smart App Control</strong>. Open the Start menu, type <code>PowerShell</code>, press <kbd>Enter</kbd>, then paste this line and press <kbd>Enter</kbd>:</p>
   <pre><code>irm https://raw.githubusercontent.com/shakthiyuvan01-create/Ira-V1.0/main/Install-IRA.ps1 | iex</code></pre>
   <p>It installs Python 3.11 if needed, downloads IRA into <code>C:\Users\YourName\IRA</code>, runs the setup and puts an <strong>IRA icon on your desktop</strong>. When it says <em>Setup finished!</em>, tick steps 1 to 3 and carry on at <a href="#step-4">step 4</a>.</p>
+</section>
+
+<section class="step intro" id="mac">
+  <h2>On a Mac</h2>
+  <p>IRA runs on macOS 12 (Monterey) or newer. Download the app, open it, and drag <strong>IRA</strong> onto <strong>Applications</strong>. No Python needed.</p>
+  <p><a class="btn primary" href="https://github.com/shakthiyuvan01-create/Ira-V1.0/releases/latest/download/IRA.dmg">⬇ Download IRA.dmg</a> <a class="btn ghost" href="https://github.com/shakthiyuvan01-create/Ira-V1.0/releases/latest" target="_blank" rel="noopener">Release notes</a></p>
+  <div class="callout warn"><strong>"IRA can't be opened because it is from an unidentified developer"?</strong> Open <strong>System Settings → Privacy &amp; Security</strong>, scroll down and click <strong>Open Anyway</strong> next to IRA (on macOS 14 or older you can also right-click IRA in Applications and choose <strong>Open</strong>). macOS only asks once, because the app isn't signed with an Apple Developer ID yet.</div>
+  <p>Intel Mac, or prefer Terminal? Open <strong>Terminal</strong> (Spotlight, type <code>Terminal</code>), paste this line and press <kbd>Return</kbd>:</p>
+  <pre><code>curl -fsSL https://raw.githubusercontent.com/shakthiyuvan01-create/Ira-V1.0/main/install-mac.sh | bash</code></pre>
+  <p>It finds or installs Python 3.11, downloads IRA into <code>~/IRA</code>, and adds IRA to Launchpad. Either way, carry on at <a href="#step-4">step 4</a> for your keys.</p>
+  <div class="callout tip"><strong>Permissions.</strong> macOS asks the first time IRA uses the microphone, camera or another app. For typing and clicking for you, turn IRA on in <strong>System Settings → Privacy &amp; Security → Accessibility</strong>, and in <strong>Screen Recording</strong> for "look at my screen".</div>
 </section>
 
 <section class="step" id="step-1" data-step="1">

@@ -1,0 +1,140 @@
+# Builds IRA.app and IRA.dmg (PyInstaller) on macOS (Apple Silicon).
+#
+# - After "Build Windows app" publishes a release from main: build, self-test,
+#   and attach IRA.dmg to that same release, so
+#   releases/latest/download/IRA.dmg always matches the Windows build and the
+#   Mac auto-updater reads the same version.json.
+# - Pull requests that touch Mac packaging or the shared bundle list: build +
+#   self-test + workflow artifact, no release.
+# - Manual runs (Actions tab -> Build macOS app -> Run workflow): same as a PR.
+name: Build macOS app
+
+on:
+  workflow_run:
+    workflows: ["Build Windows app"]
+    types: [completed]
+    branches: [main]
+  pull_request:
+    paths:
+      - "packaging/macos/**"
+      - "packaging/shared/**"
+      - ".github/workflows/build-macos.yml"
+      - "Application/requirements.txt"
+      - "Application/core/mac_support.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-macos-${{ github.event.workflow_run.head_sha || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    # On workflow_run, only build when the Windows run succeeded on a push
+    # (that is the run that published a release).
+    if: >
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+    runs-on: macos-14
+    timeout-minutes: 150
+    env:
+      IRA_COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+      PYTHONUTF8: "1"
+      # Optional signing + notarization: add these repository secrets to turn it on.
+      MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+      MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+      MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+      MACOS_NOTARY_APPLE_ID: ${{ secrets.MACOS_NOTARY_APPLE_ID }}
+      MACOS_NOTARY_PASSWORD: ${{ secrets.MACOS_NOTARY_PASSWORD }}
+      MACOS_NOTARY_TEAM_ID: ${{ secrets.MACOS_NOTARY_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.IRA_COMMIT }}
+
+      - name: Find the release to attach to
+        id: rel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=""
+          if [ "${{ github.event_name }}" = "workflow_run" ]; then
+            # The Windows workflow tags its release build-<run_number> at this commit.
+            tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName \
+                    --jq '.[].tagName' | while read -r t; do
+                      sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$t" --jq .sha 2>/dev/null || true)
+                      [ "$sha" = "$IRA_COMMIT" ] && { echo "$t"; break; }
+                    done)
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          if [ -n "$tag" ]; then
+            echo "IRA_VERSION=1.0.${tag#build-}" >> "$GITHUB_ENV"
+          else
+            echo "IRA_VERSION=1.0.0-mac.${{ github.run_number }}" >> "$GITHUB_ENV"
+          fi
+          echo "Release: ${tag:-none (build only)}"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: |
+            Application/requirements.txt
+            packaging/windows/requirements-build.txt
+
+      - name: Install IRA's packages
+        run: |
+          python -m pip install --upgrade pip wheel
+          python -m pip install -r Application/requirements.txt
+          python -m pip install -r packaging/windows/requirements-build.txt
+
+      - name: Mac unit tests
+        working-directory: Application
+        run: |
+          python -m pip install pytest
+          python -m pytest -q -p no:cacheprovider core/tests/test_mac_support.py core/tests/test_updater.py
+
+      - name: Build IRA.app
+        run: pyinstaller --noconfirm --clean --distpath dist --workpath build/pyinstaller packaging/macos/ira.spec
+
+      - name: Self-test the packaged app
+        run: |
+          report="$PWD/build/selftest.txt"
+          set +e
+          HOME="$RUNNER_TEMP/selftest-home" dist/IRA.app/Contents/MacOS/IRA --selftest "$report"
+          code=$?
+          set -e
+          cat "$report" 2>/dev/null || echo "No report written"
+          du -sh dist/IRA.app
+          exit $code
+
+      - name: Import signing certificate
+        if: env.MACOS_CERT_P12 != ''
+        run: |
+          kc="$RUNNER_TEMP/sign.keychain-db"
+          echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
+          security create-keychain -p ira "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p ira "$kc"
+          security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple: -s -k ira "$kc"
+          security list-keychains -d user -s "$kc"
+
+      - name: Build IRA.dmg
+        run: packaging/macos/build_dmg.sh
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: IRA-macos-${{ env.IRA_VERSION }}
+          path: dist/IRA.dmg
+          retention-days: 14
+          compression-level: 0
+
+      - name: Attach IRA.dmg to the release
+        if: steps.rel.outputs.tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ steps.rel.outputs.tag }}" dist/IRA.dmg --clobber --repo "$GITHUB_REPOSITORY"

@@ -350,11 +350,18 @@ class _EscWatcher(threading.Thread):
         self.finished = threading.Event()
 
     def run(self) -> None:
-        if not sys.platform.startswith("win"):
-            return
         try:
-            import ctypes
-            state = ctypes.windll.user32.GetAsyncKeyState
+            if sys.platform == "darwin":
+                from core import mac_support
+                is_down = mac_support.key_state_reader()
+                if is_down is None:
+                    return
+                state = lambda code: 0x8000 if is_down(code) else 0  # noqa: E731
+            elif sys.platform.startswith("win"):
+                import ctypes
+                state = ctypes.windll.user32.GetAsyncKeyState
+            else:
+                return
         except Exception:
             return
         held = 0

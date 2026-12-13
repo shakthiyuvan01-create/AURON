@@ -5,6 +5,7 @@ Uses IRA's multi-provider LLM chain (core.llm_client.chat()) instead of an exter
 Adapted from Jarvis AI Assistant's Backend/Automation.py Content() function.
 """
 
+import os
 import sys
 import subprocess
 import platform
@@ -14,7 +15,7 @@ from datetime import datetime
 
 def _get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
+        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 

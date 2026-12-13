@@ -2,7 +2,8 @@
 
 IRA uses this to resolve "this", "here" and "what I'm reading": the system
 prompt gets one line naming the front window, and the focus timer glances at
-it. Windows only; on other systems every function returns an empty result.
+it. Windows, and macOS through System Events (the title needs Accessibility
+permission there); on other systems every function returns an empty result.
 """
 from __future__ import annotations
 
@@ -44,6 +45,8 @@ def _program(pid: int) -> str:
 
 def foreground_window() -> dict[str, Any]:
     """{"title", "process", "pid", "bbox"} for the front window, or {}."""
+    if sys.platform == "darwin":
+        return _mac_foreground()
     if _u32 is None:
         return {}
     try:
@@ -62,6 +65,23 @@ def foreground_window() -> dict[str, Any]:
         "pid": pid.value,
         "bbox": (r.left, r.top, r.right, r.bottom),
     }
+
+
+_mac_cache: tuple[float, dict[str, Any]] = (0.0, {})
+
+
+def _mac_foreground() -> dict[str, Any]:
+    """App name and window title on macOS (cached for a moment: osascript is slow)."""
+    import time
+    global _mac_cache
+    now = time.monotonic()
+    if now - _mac_cache[0] < 2.0:
+        return _mac_cache[1]
+    from core import mac_support
+    app, title = mac_support.frontmost_window()
+    info: dict[str, Any] = {"title": title, "process": app} if (app or title) else {}
+    _mac_cache = (now, info)
+    return info
 
 
 def describe_foreground() -> str:

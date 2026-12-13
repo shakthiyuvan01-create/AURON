@@ -38,7 +38,7 @@ from PyQt6.QtWebEngineWidgets import QWebEngineView
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
+        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 BASE_DIR   = _base_dir()
@@ -4947,7 +4947,10 @@ class MainWindow(QMainWindow):
     # ── Auto-start on boot (Mark-L) ───────────────────────────────────────────
 
     def _check_autostart(self) -> bool:
-        """True if auto-start is registered in HKCU Run."""
+        """True if auto-start is registered (HKCU Run, or a LaunchAgent on macOS)."""
+        if sys.platform == "darwin":
+            from core import mac_support
+            return mac_support.autostart_enabled()
         try:
             import winreg
             key = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
@@ -4965,6 +4968,13 @@ class MainWindow(QMainWindow):
     def _toggle_autostart(self) -> bool:
         """Toggle auto-start-on-boot; returns the new state."""
         currently_on = self._check_autostart()
+        if sys.platform == "darwin":
+            from core import mac_support
+            try:
+                return mac_support.set_autostart(not currently_on)
+            except OSError as e:
+                print(f"[Autostart] toggle failed: {e}")
+                return currently_on
         try:
             import winreg
             reg = winreg.OpenKey(winreg.HKEY_CURRENT_USER,

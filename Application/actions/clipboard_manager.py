@@ -5,6 +5,7 @@ A background watcher records everything Yuvan copies (deduped, capped), stored
 locally. IRA can list the history and copy any past item back to the clipboard.
 """
 import json
+import os
 import sys
 import threading
 import time
@@ -14,7 +15,7 @@ from pathlib import Path
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
+        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 
