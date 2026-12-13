@@ -13,6 +13,7 @@
 7. [Connect Instagram and YouTube](#7-connect-instagram-and-youtube)
 8. [Troubleshooting](#8-troubleshooting)
 9. [Credits](#9-credits)
+10. [Copyright and Licence](#copyright-and-licence)
 
 ---
 
@@ -474,9 +475,50 @@ IRA updates itself; see [Staying up to date](#staying-up-to-date). If you cloned
 
 ## 9. Credits
 
-- **IRA** was created by **Yuvan** (software and AI developer, Kothagudem, Telangana), who built it as a personal assistant and keeps improving it.
+- **IRA** is the idea and project of **K Shakthiyuvan** (Kothagudem, Telangana), who owns its copyright. See [Copyright and Licence](#copyright-and-licence).
 - Voice and AI: Google Gemini, Xkiro, Ollama with Qwen3, and Kokoro text-to-speech.
 - Parts of IRA's toolset were first adapted from other open projects. They are being rewritten one by one as IRA's own code, and each copied file is removed once its replacement works. Rewritten so far: reminders, weather, web search, opening apps, files, reading files, browser control, computer control, undo, location, messaging, YouTube, the PC health monitor and the daily briefing. The files still borrowed (63, down from 77) are credited in `Application/THIRD-PARTY-CODE.md` until they are replaced.
 - A step-by-step install website for non-technical friends lives in `install-site/` (deployable to Render with `render.yaml`).
 
 More technical documentation for developers is in `Application/README.md`.
+
+---
+
+## Copyright and Licence
+
+Copyright (c) 2026 K Shakthiyuvan. All rights reserved.
+
+This repository is publicly visible for viewing and personal evaluation.
+It is **not open-source software** and is governed by the **Proprietary
+Personal-Use Software Licence, Version 1.0**, available in the `LICENSE`
+file.
+
+### What you may do
+
+-   Download, install, run, and use an unmodified copy for your own
+    personal, non-commercial purposes.
+-   Use the project for private learning and educational evaluation.
+-   Refer to and share the original repository link.
+
+### What you may not do without prior written permission
+
+-   Modify, adapt, or create derivative versions of the code.
+-   Republish, mirror, upload, or redistribute the code, whether
+    modified or unmodified.
+-   Sell, commercially exploit, or provide the software as a commercial
+    service.
+-   Remove copyright notices or claim the project as your own work.
+
+Third-party libraries, models, datasets, and assets may have separate
+licences. Their respective terms continue to apply. This includes the
+code still listed in `Application/THIRD-PARTY-CODE.md`.
+
+**For permissions or commercial licensing:** shakthiyuvan01@gmail.com
+
+> Public visibility on GitHub does not mean that the code is released
+> into the public domain or that unrestricted reuse is permitted.
+> GitHub's own Terms of Service may allow viewing and forking on GitHub;
+> this custom licence does not override those platform terms. Do not
+> describe the repository as preventing GitHub forks. If preventing
+> platform-level forks is essential, review GitHub's current repository
+> and Terms of Service options before publishing.
