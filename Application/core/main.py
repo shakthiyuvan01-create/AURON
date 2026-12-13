@@ -311,11 +311,12 @@ TOOL_DECLARATIONS = [
     },
     {
         "name": "weather_report",
-        "description": "Gives the weather report to user",
+        "description": "Current weather and forecast (up to 7 days) for a city, with temperatures and rain chance.",
         "parameters": {
             "type": "OBJECT",
             "properties": {
-                "city": {"type": "STRING", "description": "City name"}
+                "city": {"type": "STRING", "description": "City name"},
+                "time": {"type": "STRING", "description": "today, tomorrow, a weekday, or YYYY-MM-DD (optional)"}
             },
             "required": ["city"]
         }
@@ -4724,10 +4725,10 @@ class JarvisLive:
 
         weather_temp = None
         try:
-            from actions.weather_report import weather_action
+            from actions.weather_report import current_summary
             from core.device_location import get_device_city
             weather_result = await asyncio.to_thread(
-                lambda: weather_action(parameters={"city": get_device_city(default="Kothagudem")}, player=None)
+                lambda: current_summary(get_device_city(default="Kothagudem"))
             )
             if weather_result:
                 weather_temp = weather_result

@@ -1,343 +1,218 @@
-#web_search.py
-import json
-import sys
-from pathlib import Path
+"""Web search for IRA.
 
-def _get_base_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
-    return Path(__file__).resolve().parent.parent
+Two engines:
+  * Gemini with Google Search grounding, which reads the results and answers
+    in prose. Used first when a Gemini key is set.
+  * DuckDuckGo (the ``ddgs`` package), which returns raw results. Used when
+    Gemini is unavailable, and by other parts of IRA that want links rather
+    than an answer (``results`` and ``news``).
 
+Every result row is ``{"title", "snippet", "url", "source"}``.
+"""
+from __future__ import annotations
 
-BASE_DIR        = _get_base_dir()
-API_CONFIG_PATH = BASE_DIR / "core" / "config" / "api_keys.json"
+import os
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
-
-def _get_api_key() -> str:
-    with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
-
-
-def _gemini_search(query: str) -> str:
-    from google import genai
-
-    client   = genai.Client(api_key=_get_api_key())
-    response = client.models.generate_content(
-        model="gemini-flash-latest",
-        contents=query,
-        config={"tools": [{"google_search": {}}]},
-    )
-
-    text = ""
-    for part in response.candidates[0].content.parts:
-        if hasattr(part, "text") and part.text:
-            text += part.text
-
-    text = text.strip()
-    if not text:
-        raise ValueError("Gemini returned an empty response.")
-    return text
+_GEMINI_MODEL = "gemini-flash-latest"
+_NEWS_DEADLINE = 10.0   # seconds to wait for the faster of the two news engines
 
 
-def _ddg_search(query: str, max_results: int = 6) -> list[dict]:
+# ── DuckDuckGo ────────────────────────────────────────────────────────────────
+
+def _ddgs():
     try:
         from ddgs import DDGS
-    except ImportError:
+    except ImportError:            # older installs ship the previous package name
         from duckduckgo_search import DDGS
-
-    results = []
-    with DDGS() as ddgs:
-        for r in ddgs.text(query, max_results=max_results):
-            results.append({
-                "title":   r.get("title",  ""),
-                "snippet": r.get("body",   ""),
-                "url":     r.get("href",   ""),
-            })
-    return results
+    return DDGS()
 
 
-def _ddg_news(query: str, max_results: int = 8) -> list[dict]:
-    """DDG news search — returns actual articles, not website homepages."""
+def _row(item: dict, url_key: str) -> dict:
+    return {
+        "title": (item.get("title") or "").strip(),
+        "snippet": (item.get("body") or "").strip(),
+        "url": item.get(url_key) or "",
+        "source": item.get("source") or "",
+    }
+
+
+def results(query: str, max_results: int = 6) -> list[dict]:
+    """Plain web results for a query."""
+    with _ddgs() as engine:
+        return [_row(r, "href") for r in engine.text(query, max_results=max_results)]
+
+
+def news(query: str, max_results: int = 8) -> list[dict]:
+    """News articles for a query; falls back to web results if news search fails."""
     try:
-        from ddgs import DDGS
-    except ImportError:
-        from duckduckgo_search import DDGS
-
-    results = []
-    try:
-        with DDGS() as ddgs:
-            for r in ddgs.news(query, max_results=max_results):
-                results.append({
-                    "title":   r.get("title",  ""),
-                    "snippet": r.get("body",   ""),
-                    "url":     r.get("url",    ""),
-                    "source":  r.get("source", ""),
-                })
-    except Exception as e:
-        print(f"[WebSearch] ⚠️ DDG news() failed ({e}) — falling back to text search")
-        results = _ddg_search(query, max_results=max_results)
-    return results
+        with _ddgs() as engine:
+            return [_row(r, "url") for r in engine.news(query, max_results=max_results)]
+    except Exception:
+        return results(query, max_results)
 
 
-def _format_ddg(query: str, results: list[dict]) -> str:
-    if not results:
-        return f"No results found for: {query}"
-
-    lines = [f"Search results for: {query}\n"]
-    for i, r in enumerate(results, 1):
-        if r.get("title"):   lines.append(f"{i}. {r['title']}")
-        if r.get("snippet"): lines.append(f"   {r['snippet']}")
-        if r.get("url"):     lines.append(f"   Source: {r['url']}")
-        lines.append("")
-    return "\n".join(lines).strip()
-
-
-def _format_news(query: str, results: list[dict]) -> str:
-    if not results:
-        return f"No news found for: {query}"
-
-    lines = [f"Latest news: {query}\n"]
-    for i, r in enumerate(results, 1):
-        title = r.get("title", "")
-        if not title:
-            continue
-        src = f"  [{r['source']}]" if r.get("source") else ""
-        lines.append(f"{i}. {title}{src}")
+def _as_text(heading: str, rows: list[dict], snippet_len: int = 300) -> str:
+    rows = [r for r in rows if r.get("title")]
+    if not rows:
+        return f"Nothing found for: {heading}"
+    out = [heading, ""]
+    for i, r in enumerate(rows, 1):
+        source = f" ({r['source']})" if r.get("source") else ""
+        out.append(f"{i}. {r['title']}{source}")
         if r.get("snippet"):
-            lines.append(f"   {r['snippet'][:140]}")
+            out.append(f"   {r['snippet'][:snippet_len]}")
         if r.get("url"):
-            lines.append(f"   {r['url']}")
-        lines.append("")
-    return "\n".join(lines).strip()
+            out.append(f"   {r['url']}")
+    return "\n".join(out)
 
 
-# ── Briefing helper ────────────────────────────────────────────────────────────
+# ── Gemini grounded answers ───────────────────────────────────────────────────
 
-def _gemini_headlines(n: int = 5) -> tuple[list[str], str]:
+def _gemini_keys() -> list[str]:
+    """The live key first, then the backups saved in Settings."""
+    try:
+        from core.settings_store import gemini_keys
+        keys = list(gemini_keys())
+    except Exception:
+        keys = []
+    live = os.getenv("GEMINI_API_KEY", "").strip()
+    if live and live not in keys:
+        keys.insert(0, live)
+    return keys
+
+
+def answer(prompt: str) -> str:
+    """Ask Gemini with Google Search turned on. Raises if no answer comes back.
+
+    A key that is out of quota is skipped for the next saved key.
     """
-    Fetches current headlines via Gemini grounded search.
-    Optimised for speed: minimal prompt + strict token cap.
-    Returns (headline_list, raw_text_for_display).
-    """
-    import re
+    keys = _gemini_keys()
+    if not keys:
+        raise RuntimeError("no Gemini key")
     from google import genai
 
-    client = genai.Client(api_key=_get_api_key())
-    response = client.models.generate_content(
-        model="gemini-flash-latest",
-        contents=f"Current world news: {n} headlines. Numbered list, titles only.",
-        config={"tools": [{"google_search": {}}]},
-    )
-
-    raw = ""
-    for part in response.candidates[0].content.parts:
-        if hasattr(part, "text") and part.text:
-            raw += part.text
-
-    headlines = []
-    for line in raw.strip().split("\n"):
-        line = line.strip()
-        if not line:
-            continue
-        # Only accept lines that begin with a number — skips preamble/closing sentences
-        if not re.match(r'^[\d]+[.\)\-]', line):
-            continue
-        clean = re.sub(r'^[\d]+[.\)\-]\s*', '', line)
-        clean = re.sub(r'^\*+\s*',          '', clean).strip()
-        if clean and len(clean) > 10:
-            headlines.append(clean)
-
-    return headlines[:n], raw.strip()
-
-
-# ── Modes ──────────────────────────────────────────────────────────────────────
-
-def _search(query: str) -> str:
-    """Default search — Gemini grounded, DDG fallback."""
-    try:
-        return _gemini_search(query)
-    except Exception as e:
-        print(f"[WebSearch] ⚠️ Gemini failed ({e}) — trying DDG...")
-        results = _ddg_search(query)
-        return _format_ddg(query, results)
-
-
-def _news(query: str) -> str:
-    """
-    Runs Gemini grounded search AND DDG news in parallel.
-    Returns whichever delivers a valid result first; cancels the other.
-    """
-    import threading
-
-    gemini_query = f"latest news today: {query}" if query else "top world news today"
-    ddg_query    = query if query else "world news today"
-
-    result_box  = [None]   # first valid result lands here
-    lock        = threading.Lock()
-    done_evt    = threading.Event()
-    failures    = [0]
-
-    def _store(r: str) -> None:
-        if r and len(r) > 60:
-            with lock:
-                if result_box[0] is None:
-                    result_box[0] = r
-            done_evt.set()
-        else:
-            with lock:
-                failures[0] += 1
-                if failures[0] >= 2:   # both failed — unblock caller
-                    done_evt.set()
-
-    def _try_gemini():
+    last_error: Exception = RuntimeError("no answer")
+    for key in keys:
+        client = genai.Client(api_key=key)   # keep a reference: the SDK closes unreferenced clients
         try:
-            _store(_gemini_search(gemini_query))
+            reply = client.models.generate_content(
+                model=_GEMINI_MODEL, contents=prompt,
+                config={"tools": [{"google_search": {}}]},
+            )
         except Exception as e:
-            print(f"[WebSearch] ⚠️ Gemini news failed ({e})")
-            _store("")
-
-    def _try_ddg():
-        try:
-            results = _ddg_news(ddg_query, max_results=8)
-            _store(_format_news(ddg_query, results))
-        except Exception as e:
-            print(f"[WebSearch] ⚠️ DDG news failed ({e})")
-            _store("")
-
-    threading.Thread(target=_try_gemini, daemon=True).start()
-    threading.Thread(target=_try_ddg,    daemon=True).start()
-
-    done_evt.wait(timeout=10.0)
-    return result_box[0] or f"No news found for: {query}"
+            last_error = e
+            if "429" in str(e) or "RESOURCE_EXHAUSTED" in str(e):
+                continue
+            raise
+        parts = reply.candidates[0].content.parts if reply.candidates else []
+        text = "".join(p.text for p in parts if getattr(p, "text", None)).strip()
+        if text:
+            return text
+        last_error = RuntimeError("empty answer")
+    raise RuntimeError(str(last_error).split(".")[0])
 
 
-def _research(query: str) -> str:
-    """
-    Deep dive — asks Gemini for a comprehensive answer with context.
-    Falls back to a wider DDG fetch.
-    """
-    research_query = (
-        f"Comprehensive, detailed explanation of: {query}. "
-        "Include background context, key facts, current state, and important nuances."
-    )
+def _answer_or_results(prompt: str, fallback_query: str, n: int = 6) -> str:
     try:
-        return _gemini_search(research_query)
+        return answer(prompt)
     except Exception as e:
-        print(f"[WebSearch] ⚠️ Research Gemini failed ({e}) — DDG fallback...")
-        results = _ddg_search(query, max_results=10)
-        return _format_ddg(query, results)
+        print(f"[WebSearch] Gemini unavailable ({e}); using DuckDuckGo")
+        return _as_text(f"Search results for: {fallback_query}", results(fallback_query, n))
 
 
-def _price(query: str) -> str:
-    """Product price lookup — searches for current market prices."""
-    price_query = f"current price of {query} — how much does it cost today"
+# ── Modes ─────────────────────────────────────────────────────────────────────
+
+def _latest_news(topic: str) -> str:
+    """Ask both engines at once and use whichever answers first."""
+    prompt = f"Latest news today about {topic}." if topic else "Top world news today."
+    query = topic or "world news today"
+    jobs = {
+        "gemini": lambda: answer(prompt),
+        "ddg": lambda: _as_text(f"Latest news: {query}", news(query), 160),
+    }
+    pool = ThreadPoolExecutor(max_workers=2)
+    pending = {pool.submit(fn) for fn in jobs.values()}
     try:
-        return _gemini_search(price_query)
-    except Exception as e:
-        print(f"[WebSearch] ⚠️ Price Gemini failed ({e}) — DDG fallback...")
-        results = _ddg_search(f"{query} price buy", max_results=6)
-        return _format_ddg(query, results)
+        while pending:
+            done, pending = wait(pending, timeout=_NEWS_DEADLINE, return_when=FIRST_COMPLETED)
+            if not done:
+                break
+            for fut in done:
+                try:
+                    text = fut.result()
+                except Exception:
+                    continue
+                if text and not text.startswith("Nothing found"):
+                    return text
+    finally:
+        pool.shutdown(wait=False, cancel_futures=True)
+    return f"I couldn't find news about {topic or 'today'} right now."
 
 
 def _compare(items: list[str], aspect: str) -> str:
-    query = (
-        f"Compare {', '.join(items)} in terms of {aspect}. "
-        "Give specific facts and data."
-    )
+    prompt = f"Compare {', '.join(items)} on {aspect}. Give concrete facts and figures for each."
     try:
-        return _gemini_search(query)
-    except Exception as e:
-        print(f"[WebSearch] ⚠️ Gemini compare failed: {e} — falling back to DDG")
-
-    all_results: dict[str, list] = {}
+        return answer(prompt)
+    except Exception:
+        pass
+    sections = [f"Comparison of {', '.join(items)} ({aspect})"]
     for item in items:
         try:
-            all_results[item] = _ddg_search(f"{item} {aspect}", max_results=3)
+            rows = results(f"{item} {aspect}", 3)
         except Exception:
-            all_results[item] = []
-
-    lines = [f"Comparison — {aspect.upper()}", "─" * 40]
-    for item in items:
-        lines.append(f"\n▸ {item}")
-        for r in all_results.get(item, [])[:2]:
-            if r.get("snippet"):
-                lines.append(f"  • {r['snippet']}")
-            if r.get("url"):
-                lines.append(f"    {r['url']}")
-    return "\n".join(lines)
+            rows = []
+        sections.append(f"\n{item}:")
+        sections += [f"  - {r['snippet'][:200]} ({r['url']})" for r in rows[:2] if r.get("snippet")]
+    return "\n".join(sections)
 
 
-# ── Public entry point ─────────────────────────────────────────────────────────
+def web_search(parameters: dict | None = None, response=None, player=None, session_memory=None) -> str:
+    args = parameters or {}
+    query = " ".join(str(args.get("query") or "").split())
+    mode = str(args.get("mode") or "search").strip().lower()
+    items = [str(i).strip() for i in (args.get("items") or []) if str(i).strip()]
+    aspect = str(args.get("aspect") or "").strip() or "overall"
 
-def web_search(
-    parameters:     dict,
-    response=None,
-    player=None,
-    session_memory=None,
-) -> str:
-    params = parameters or {}
-    query  = params.get("query", "").strip()
-    mode   = params.get("mode",  "search").lower().strip()
-    items  = params.get("items", [])
-    aspect = params.get("aspect", "general").strip() or "general"
-
-    if not query and not items:
-        return "Please provide a search query."
-
-    if items and mode not in ("compare",):
+    if items:
         mode = "compare"
-
-    if player:
-        player.write_log(f"[Search:{mode}] {query or ', '.join(items)}")
-
-    print(f"[WebSearch] 🔍 mode={mode!r}  query={query!r}")
+    if not query and not items:
+        return "What should I search for?"
+    if player is not None and hasattr(player, "write_log"):
+        try:
+            player.write_log(f"[Search:{mode}] {query or ', '.join(items)}")
+        except Exception:
+            pass
 
     try:
-        if mode == "compare" and items:
-            return _compare(items, aspect)
+        if mode == "compare":
+            return _compare(items or [query], aspect)
         if mode == "news":
-            return _news(query)
+            return _latest_news(query)
         if mode == "research":
-            return _research(query)
+            return _answer_or_results(
+                f"Explain {query} thoroughly: background, key facts, the current situation "
+                "and anything commonly misunderstood.", query, 10)
         if mode == "price":
-            return _price(query)
-        return _search(query)
-
+            return _answer_or_results(f"What does {query} cost today? Give current prices and where.",
+                                      f"{query} price", 6)
+        return _answer_or_results(query, query)
     except Exception as e:
-        print(f"[WebSearch] ❌ All backends failed: {e}")
-        return f"Search failed: {e}"
+        return f"The search didn't work: {e}"
 
 
-# ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "web_search",
     "description": "Searches the web. Use for ANY question about current facts, events, prices, or topics — always prefer this over guessing. Modes: 'search' (default), 'news' (latest headlines on a topic), 'research' (deep comprehensive answer), 'price' (product cost lookup), 'compare' (side-by-side comparison of items).",
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "query": {
-                "type": "STRING",
-                "description": "Search query or topic"
-            },
-            "mode": {
-                "type": "STRING",
-                "description": "search | news | research | price | compare"
-            },
-            "items": {
-                "type": "ARRAY",
-                "items": {
-                    "type": "STRING"
-                },
-                "description": "Items to compare (compare mode)"
-            },
-            "aspect": {
-                "type": "STRING",
-                "description": "Comparison aspect: price | specs | reviews | features"
-            }
+            "query": {"type": "STRING", "description": "Search query or topic"},
+            "mode": {"type": "STRING", "description": "search | news | research | price | compare"},
+            "items": {"type": "ARRAY", "items": {"type": "STRING"}, "description": "Items to compare (compare mode)"},
+            "aspect": {"type": "STRING", "description": "Comparison aspect: price | specs | reviews | features"},
         },
-        "required": [
-            "query"
-        ]
+        "required": ["query"],
     },
     "handler": web_search,
 }

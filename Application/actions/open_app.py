@@ -1,376 +1,234 @@
-import time
-import subprocess
-import platform
-import shutil
+"""Open an app, a website, or a Windows settings page by name.
+
+On Windows, IRA looks the name up in the same list the Start menu uses
+(``Get-StartApps``), so anything the user can find by pressing the Windows
+key works: desktop programs, Store apps and PWAs. It is launched through
+``shell:AppsFolder``, the way the Start menu itself does it, which needs no
+paths. If an app is already running it is brought to the front instead of
+starting a second copy.
+"""
+from __future__ import annotations
+
+import difflib
+import json
 import os
+import shutil
+import subprocess
+import sys
+import threading
+import time
 import webbrowser
-from pathlib import Path
 
-try:
-    import psutil
-    _PSUTIL = True
-except ImportError:
-    _PSUTIL = False
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_INDEX_TTL = 600          # seconds before the Start menu list is read again
 
-_SYSTEM = platform.system()
-
-_WEBSITE_URLS = {
+WEBSITES = {
     "youtube": "https://www.youtube.com",
-    "youtube.com": "https://www.youtube.com",
-    "www.youtube.com": "https://www.youtube.com",
+    "gmail": "https://mail.google.com",
+    "google": "https://www.google.com",
+    "google drive": "https://drive.google.com",
+    "chatgpt": "https://chatgpt.com",
+    "github": "https://github.com",
+    "instagram": "https://www.instagram.com",
+    "facebook": "https://www.facebook.com",
+    "linkedin": "https://www.linkedin.com",
+    "netflix": "https://www.netflix.com",
+    "amazon": "https://www.amazon.in",
 }
 
-
-def _find_chrome_windows() -> str | None:
-    """Find Chrome without relying on chrome.exe being on PATH."""
-    candidates = [
-        Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe",
-        Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / "Google/Chrome/Application/chrome.exe",
-        Path(os.environ.get("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe",
-    ]
-    for candidate in candidates:
-        if candidate.is_file():
-            return str(candidate)
-    try:
-        import winreg
-        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
-            try:
-                with winreg.OpenKey(hive, r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\chrome.exe") as key:
-                    path, _ = winreg.QueryValueEx(key, None)
-                if Path(path).is_file():
-                    return path
-            except OSError:
-                continue
-    except ImportError:
-        pass
-    return shutil.which("chrome.exe") or shutil.which("chrome")
-
-
-def _open_website(url: str) -> bool:
-    """Open a known website in Chrome when present, otherwise the default browser."""
-    if _SYSTEM == "Windows":
-        chrome = _find_chrome_windows()
-        if chrome:
-            try:
-                subprocess.Popen([chrome, url], stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL)
-                return True
-            except OSError as e:
-                print(f"[open_app] Chrome could not open website: {e}")
-    try:
-        return bool(webbrowser.open(url, new=2))
-    except Exception as e:
-        print(f"[open_app] Default browser could not open website: {e}")
-        return False
-
-_APP_ALIASES: dict[str, dict[str, str]] = {
-
-    "chrome":             {"Windows": "chrome",                  "Darwin": "Google Chrome",        "Linux": "google-chrome"},
-    "google chrome":      {"Windows": "chrome",                  "Darwin": "Google Chrome",        "Linux": "google-chrome"},
-    "firefox":            {"Windows": "firefox",                 "Darwin": "Firefox",              "Linux": "firefox"},
-    "edge":               {"Windows": "msedge",                  "Darwin": "Microsoft Edge",       "Linux": "microsoft-edge"},
-    "brave":              {"Windows": "brave",                   "Darwin": "Brave Browser",        "Linux": "brave-browser"},
-    "safari":             {"Windows": "msedge",                  "Darwin": "Safari",               "Linux": "firefox"},
-    "opera":              {"Windows": "opera",                   "Darwin": "Opera",                "Linux": "opera"},
-    "whatsapp":           {"Windows": "WhatsApp",                "Darwin": "WhatsApp",             "Linux": "whatsapp"},
-    "telegram":           {"Windows": "Telegram",                "Darwin": "Telegram",             "Linux": "telegram"},
-    "discord":            {"Windows": "Discord",                 "Darwin": "Discord",              "Linux": "discord"},
-    "slack":              {"Windows": "Slack",                   "Darwin": "Slack",                "Linux": "slack"},
-    "zoom":               {"Windows": "Zoom",                    "Darwin": "zoom.us",              "Linux": "zoom"},
-    "teams":              {"Windows": "msteams",                 "Darwin": "Microsoft Teams",      "Linux": "teams"},
-    "skype":              {"Windows": "skype",                   "Darwin": "Skype",                "Linux": "skype"},
-    "signal":             {"Windows": "signal",                  "Darwin": "Signal",               "Linux": "signal"},
-    "spotify":            {"Windows": "Spotify",                 "Darwin": "Spotify",              "Linux": "spotify"},
-    "vlc":                {"Windows": "vlc",                     "Darwin": "VLC",                  "Linux": "vlc"},
-    "netflix":            {"Windows": "Netflix",                 "Darwin": "Netflix",              "Linux": "firefox"},
-    "vscode":             {"Windows": "code",                    "Darwin": "Visual Studio Code",   "Linux": "code"},
-    "visual studio code": {"Windows": "code",                    "Darwin": "Visual Studio Code",   "Linux": "code"},
-    "code":               {"Windows": "code",                    "Darwin": "Visual Studio Code",   "Linux": "code"},
-    "terminal":           {"Windows": "wt",                      "Darwin": "Terminal",             "Linux": "x-terminal-emulator"},
-    "cmd":                {"Windows": "cmd.exe",                 "Darwin": "Terminal",             "Linux": "bash"},
-    "powershell":         {"Windows": "powershell.exe",          "Darwin": "Terminal",             "Linux": "bash"},
-    "postman":            {"Windows": "Postman",                 "Darwin": "Postman",              "Linux": "postman"},
-    "git":                {"Windows": "git-bash",                "Darwin": "Terminal",             "Linux": "bash"},
-    "figma":              {"Windows": "Figma",                   "Darwin": "Figma",                "Linux": "figma"},
-    "blender":            {"Windows": "blender",                 "Darwin": "Blender",              "Linux": "blender"},
-    "word":               {"Windows": "winword",                 "Darwin": "Microsoft Word",       "Linux": "libreoffice --writer"},
-    "excel":              {"Windows": "excel",                   "Darwin": "Microsoft Excel",      "Linux": "libreoffice --calc"},
-    "powerpoint":         {"Windows": "powerpnt",                "Darwin": "Microsoft PowerPoint", "Linux": "libreoffice --impress"},
-    "libreoffice":        {"Windows": "soffice",                 "Darwin": "LibreOffice",          "Linux": "libreoffice"},
-    "notepad":            {"Windows": "notepad.exe",             "Darwin": "TextEdit",             "Linux": "gedit"},
-    "textedit":           {"Windows": "notepad.exe",             "Darwin": "TextEdit",             "Linux": "gedit"},
-    "explorer":           {"Windows": "explorer.exe",            "Darwin": "Finder",               "Linux": "nautilus"},
-    "file explorer":      {"Windows": "explorer.exe",            "Darwin": "Finder",               "Linux": "nautilus"},
-    "finder":             {"Windows": "explorer.exe",            "Darwin": "Finder",               "Linux": "nautilus"},
-    "task manager":       {"Windows": "taskmgr.exe",             "Darwin": "Activity Monitor",     "Linux": "gnome-system-monitor"},
-    "settings":           {"Windows": "ms-settings:",            "Darwin": "System Preferences",   "Linux": "gnome-control-center"},
-    "calculator":         {"Windows": "calc.exe",                "Darwin": "Calculator",           "Linux": "gnome-calculator"},
-    "paint":              {"Windows": "mspaint.exe",             "Darwin": "Preview",              "Linux": "gimp"},
-    "instagram":          {"Windows": "Instagram",               "Darwin": "Instagram",            "Linux": "firefox"},
-    "tiktok":             {"Windows": "TikTok",                  "Darwin": "TikTok",               "Linux": "firefox"},
-    "notion":             {"Windows": "Notion",                  "Darwin": "Notion",               "Linux": "notion"},
-    "obsidian":           {"Windows": "Obsidian",                "Darwin": "Obsidian",             "Linux": "obsidian"},
-    "capcut":             {"Windows": "CapCut",                  "Darwin": "CapCut",               "Linux": "capcut"},
-    "steam":              {"Windows": "steam",                   "Darwin": "Steam",                "Linux": "steam"},
-    "epic":               {"Windows": "EpicGamesLauncher",       "Darwin": "Epic Games Launcher",  "Linux": "legendary"},
-    "epic games":         {"Windows": "EpicGamesLauncher",       "Darwin": "Epic Games Launcher",  "Linux": "legendary"},
+# Used only when the desktop app isn't installed.
+WEB_VERSIONS = {
+    "whatsapp": "https://web.whatsapp.com",
+    "telegram": "https://web.telegram.org",
+    "spotify": "https://open.spotify.com",
+    "discord": "https://discord.com/app",
+    "slack": "https://app.slack.com",
+    "teams": "https://teams.microsoft.com",
+    "microsoft teams": "https://teams.microsoft.com",
+    "word": "https://www.office.com/launch/word",
+    "excel": "https://www.office.com/launch/excel",
+    "powerpoint": "https://www.office.com/launch/powerpoint",
+    "notion": "https://www.notion.so",
+    "figma": "https://www.figma.com/files",
 }
 
+# Names people say that aren't the Start menu name, or that Windows runs directly.
+BUILT_IN = {
+    "notepad": "notepad.exe",
+    "calculator": "calc.exe",
+    "paint": "mspaint.exe",
+    "file explorer": "explorer.exe",
+    "explorer": "explorer.exe",
+    "my files": "explorer.exe",
+    "task manager": "taskmgr.exe",
+    "command prompt": "cmd.exe",
+    "cmd": "cmd.exe",
+    "powershell": "powershell.exe",
+    "terminal": "wt.exe",
+    "control panel": "control.exe",
+    "settings": "ms-settings:",
+    "wifi settings": "ms-settings:network-wifi",
+    "bluetooth settings": "ms-settings:bluetooth",
+    "display settings": "ms-settings:display",
+    "sound settings": "ms-settings:sound",
+    "camera": "microsoft.windows.camera:",
+    "store": "ms-windows-store:",
+    "microsoft store": "ms-windows-store:",
+}
 
-def _normalize(raw: str) -> str:
-    key = raw.lower().strip()
+SPOKEN_NAMES = {
+    "vs code": "visual studio code",
+    "vscode": "visual studio code",
+    "chrome": "google chrome",
+    "edge": "microsoft edge",
+    "word": "word",
+    "excel": "excel",
+    "powerpoint": "powerpoint",
+    "teams": "microsoft teams",
+}
 
-    if key in _APP_ALIASES:
-        return _APP_ALIASES[key].get(_SYSTEM, raw)
+# Opening these again usually means "a new window", so they are never just focused.
+_BROWSERS = {"google chrome", "chrome", "microsoft edge", "edge", "firefox", "brave", "opera"}
 
-    for alias_key, os_map in _APP_ALIASES.items():
-        if alias_key in key or key in alias_key:
-            return os_map.get(_SYSTEM, raw)
+_index: list[tuple[str, str]] = []
+_index_time = 0.0
+_index_lock = threading.Lock()
 
-    return raw  
 
-def _launch_windows(app_name: str) -> bool:
-
-    if app_name.lower().strip() in ("chrome", "chrome.exe", "google chrome"):
-        chrome = _find_chrome_windows()
-        if chrome:
-            try:
-                subprocess.Popen([chrome], stdout=subprocess.DEVNULL,
-                                 stderr=subprocess.DEVNULL)
-                time.sleep(0.8)
-                return True
-            except OSError as e:
-                print(f"[open_app] Chrome launch failed: {e}")
-
-    if shutil.which(app_name) or shutil.which(app_name.split(".")[0]):
+def _start_menu_apps(refresh: bool = False) -> list[tuple[str, str]]:
+    """[(name, app id)] from the Start menu, cached for a few minutes."""
+    global _index, _index_time
+    with _index_lock:
+        if _index and not refresh and time.monotonic() - _index_time < _INDEX_TTL:
+            return _index
         try:
-            subprocess.Popen(
-                app_name,
-                shell=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-            )
-            time.sleep(1.5)
-            return True
+            out = subprocess.run(
+                ["powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+                 "[Console]::OutputEncoding=[Text.Encoding]::UTF8; "
+                 "Get-StartApps | Select-Object Name, AppID | ConvertTo-Json -Compress"],
+                capture_output=True, text=True, encoding="utf-8", timeout=20, creationflags=_NO_WINDOW,
+            ).stdout
+            rows = json.loads(out or "[]")
+            rows = [rows] if isinstance(rows, dict) else rows
+            _index = [(r["Name"], r["AppID"]) for r in rows if r.get("Name") and r.get("AppID")]
+            _index_time = time.monotonic()
         except Exception as e:
-            print(f"[open_app] subprocess failed: {e}")
+            print(f"[open_app] couldn't read the Start menu: {e}")
+        return _index
 
-    if ":" in app_name:
-        try:
-            subprocess.Popen(f"start {app_name}", shell=True)
-            time.sleep(1.0)
-            return True
-        except Exception:
-            pass
 
+def warm_up() -> None:
+    """Read the Start menu list in the background so the first request is fast."""
+    if sys.platform == "win32":
+        threading.Thread(target=_start_menu_apps, daemon=True).start()
+
+
+def _score(wanted: str, name: str) -> float:
+    name = name.lower()
+    if name == wanted:
+        return 1.0
+    words = name.split()
+    if wanted in words or name.startswith(wanted + " "):
+        return 0.92
+    if wanted in name:
+        return 0.85 - 0.002 * len(name)        # prefer the shorter, more specific name
+    return difflib.SequenceMatcher(None, wanted, name).ratio() * 0.8
+
+
+def find_app(wanted: str) -> tuple[str, str] | None:
+    """Best Start menu match for a spoken name, or None."""
+    wanted = SPOKEN_NAMES.get(wanted, wanted)
+    for attempt in (False, True):
+        apps = _start_menu_apps(refresh=attempt)
+        # Uninstallers and help links are almost never what the user meant.
+        candidates = [(n, a) for n, a in apps if not any(w in n.lower() for w in ("uninstall", "readme", "help"))]
+        if candidates:
+            best = max(candidates, key=lambda item: _score(wanted, item[0]))
+            if _score(wanted, best[0]) >= 0.62:
+                return best
+        if attempt is False and time.monotonic() - _index_time < 5:
+            break        # the list was just read; reading it again won't help
+    return None
+
+
+def _start(target: str) -> bool:
     try:
-        import pyautogui
-        pyautogui.PAUSE = 0.1
-        pyautogui.press("win")
-        time.sleep(0.7)
-        pyautogui.write(app_name, interval=0.05)
-        time.sleep(0.9)
-        pyautogui.press("enter")
-        time.sleep(2.5)
+        os.startfile(target)          # handles .exe names on PATH, URIs and shell: links
         return True
-    except Exception as e:
-        print(f"[open_app] Start Menu search failed: {e}")
-
+    except OSError:
+        path = shutil.which(target)
+        if path:
+            subprocess.Popen([path], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return True
     return False
 
 
-def _launch_macos(app_name: str) -> bool:
-
+def _focus_running(name: str) -> str | None:
     try:
-        result = subprocess.run(
-            ["open", "-a", app_name],
-            capture_output=True, timeout=8
-        )
-        if result.returncode == 0:
-            time.sleep(1.0)
-            return True
-    except Exception:
-        pass
-
-    try:
-        result = subprocess.run(
-            ["open", "-a", f"{app_name}.app"],
-            capture_output=True, timeout=8
-        )
-        if result.returncode == 0:
-            time.sleep(1.0)
-            return True
-    except Exception:
-        pass
-
-    binary = shutil.which(app_name) or shutil.which(app_name.lower())
-    if binary:
-        try:
-            subprocess.Popen(
-                [binary],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
-            time.sleep(1.0)
-            return True
-        except Exception:
-            pass
-
-    try:
-        import pyautogui
-        pyautogui.hotkey("command", "space")
-        time.sleep(0.6)
-        pyautogui.write(app_name, interval=0.05)
-        time.sleep(0.8)
-        pyautogui.press("enter")
-        time.sleep(1.5)
-        return True
+        from core import appidentity
+        for match in appidentity.running(name)[:3]:
+            if appidentity.focus(match):
+                return match.label
     except Exception as e:
-        print(f"[open_app] Spotlight failed: {e}")
+        print(f"[open_app] focus check skipped: {e}")
+    return None
 
-    return False
+
+def launch(name: str) -> str:
+    wanted = " ".join(name.lower().split())
+    if wanted.startswith(("http://", "https://", "www.")):
+        webbrowser.open(wanted if "://" in wanted else f"https://{wanted}", new=2)
+        return f"Opened {name}."
+    if wanted in WEBSITES:
+        webbrowser.open(WEBSITES[wanted], new=2)
+        return f"Opened {name} in the browser."
+    if wanted not in _BROWSERS and SPOKEN_NAMES.get(wanted, wanted) not in _BROWSERS:
+        label = _focus_running(name)
+        if label:
+            return f"{label} was already open, so I brought it to the front."
+    if wanted in BUILT_IN and _start(BUILT_IN[wanted]):
+        return f"Opened {name}."
+    if sys.platform == "win32":
+        hit = find_app(wanted)
+        if hit and _start(f"shell:AppsFolder\\{hit[1]}"):
+            return f"Opened {hit[0]}."
+    elif sys.platform == "darwin":
+        if subprocess.run(["open", "-a", name], capture_output=True).returncode == 0:
+            return f"Opened {name}."
+    if _start(wanted) or _start(wanted.replace(" ", "")):
+        return f"Opened {name}."
+    if wanted in WEB_VERSIONS:
+        webbrowser.open(WEB_VERSIONS[wanted], new=2)
+        return f"{name} isn't installed, so I opened its web version."
+    return f"I couldn't find an app called {name} on this computer."
 
 
-_LINUX_TERMINAL_FALLBACKS = [
-    "x-terminal-emulator", "gnome-terminal", "konsole", "xfce4-terminal",
-    "xterm", "lxterminal", "mate-terminal", "tilix", "alacritty", "kitty",
-]
-
-def _launch_linux(app_name: str) -> bool:
-
-    # terminal emulators: try common ones in order
-    if app_name in ("x-terminal-emulator", "gnome-terminal", "terminal"):
-        for term in _LINUX_TERMINAL_FALLBACKS:
-            if shutil.which(term):
-                try:
-                    subprocess.Popen([term], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-                    time.sleep(1.0)
-                    return True
-                except Exception:
-                    continue
-
-    binary = (
-        shutil.which(app_name) or
-        shutil.which(app_name.lower()) or
-        shutil.which(app_name.lower().replace(" ", "-")) or
-        shutil.which(app_name.lower().replace(" ", "_"))
-    )
-    if binary:
+def open_app(parameters=None, response=None, player=None, session_memory=None) -> str:
+    name = str((parameters or {}).get("app_name") or "").strip()
+    if not name:
+        return "Which app should I open?"
+    if player is not None and hasattr(player, "write_log"):
         try:
-            subprocess.Popen(
-                [binary],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
-            time.sleep(1.0)
-            return True
+            player.write_log(f"[open_app] {name}")
         except Exception:
             pass
-
     try:
-        subprocess.run(
-            ["xdg-open", app_name],
-            capture_output=True, timeout=5
-        )
-        return True
-    except Exception:
-        pass
-
-    for desktop_name in [
-        app_name.lower(),
-        app_name.lower().replace(" ", "-"),
-        app_name.lower().replace(" ", ""),
-    ]:
-        try:
-            result = subprocess.run(
-                ["gtk-launch", desktop_name],
-                capture_output=True, timeout=5
-            )
-            if result.returncode == 0:
-                return True
-        except Exception:
-            pass
-
-    return False
-
-
-_OS_LAUNCHERS = {
-    "Windows": _launch_windows,
-    "Darwin":  _launch_macos,
-    "Linux":   _launch_linux,
-}
-
-def open_app(
-    parameters=None,
-    response=None,
-    player=None,
-    session_memory=None,
-) -> str:
-    app_name = (parameters or {}).get("app_name", "").strip()
-
-    if not app_name:
-        return "No application name provided."
-
-    website_url = _WEBSITE_URLS.get(app_name.lower().strip())
-    if website_url:
-        if _open_website(website_url):
-            if player:
-                player.write_log(f"[open_app] Opened website: {website_url}")
-            return f"Opened {app_name} in the browser."
-        return f"Could not open {app_name}; no usable browser was found."
-
-    launcher = _OS_LAUNCHERS.get(_SYSTEM)
-    if launcher is None:
-        return f"Unsupported operating system: {_SYSTEM}"
-
-    # Raise, don't duplicate: an app that is already running is brought to the
-    # front instead of starting a second copy (from Mark-LVII's app identity).
-    # Browsers are excluded because "open Chrome" usually means a new window.
-    if app_name.lower() not in ("chrome", "google chrome", "edge", "firefox", "brave", "opera"):
-        try:
-            from core import appidentity
-            for match in appidentity.running(app_name)[:3]:
-                if appidentity.focus(match):
-                    return f"{match.label} was already open, so I brought it to the front."
-        except Exception as exc:
-            print(f"[open_app] focus check skipped: {exc}")
-
-    normalized = _normalize(app_name)
-    print(f"[open_app] Launching: '{app_name}' → '{normalized}' ({_SYSTEM})")
-
-    if player:
-        player.write_log(f"[open_app] {app_name}")
-
-    try:
-        if launcher(normalized):
-            return f"Opened {app_name}."
-        if normalized.lower() != app_name.lower():
-            if launcher(app_name):
-                return f"Opened {app_name}."
-        return (
-            f"Could not confirm that {app_name} launched. "
-            f"It may still be loading, or it might not be installed."
-        )
+        return launch(name)
     except Exception as e:
-        print(f"[open_app] Error: {e}")
-        return f"Failed to open {app_name}: {e}"
+        return f"I couldn't open {name}: {e}"
 
 
-# ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
+warm_up()
+
 TOOL = {
     "name": "open_app",
     "description": "Opens any application on the computer. Use this whenever the user asks to open, launch, or start any app, website, or program. Always call this tool — never just say you opened it.",
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "app_name": {
-                "type": "STRING",
-                "description": "Exact name of the application (e.g. 'WhatsApp', 'Chrome', 'Spotify')"
-            }
+            "app_name": {"type": "STRING", "description": "Exact name of the application (e.g. 'WhatsApp', 'Chrome', 'Spotify')"},
         },
-        "required": [
-            "app_name"
-        ]
+        "required": ["app_name"],
     },
     "handler": open_app,
 }

@@ -104,7 +104,7 @@ def check_all() -> list[str]:
     Run all pending topic checks (once per day per topic).
     Returns a list of [MONITOR_ALERT] strings — empty if nothing new.
     """
-    from actions.web_search import _ddg_news
+    from actions.web_search import news as _news_results
 
     monitors = _load()
     if not monitors:
@@ -120,7 +120,7 @@ def check_all() -> list[str]:
 
         topic = data.get("topic", slug)
         try:
-            results = _ddg_news(topic, max_results=5)
+            results = _news_results(topic, max_results=5)
             if not results:
                 monitors[slug]["last_check"] = today
                 changed = True

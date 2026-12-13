@@ -17,7 +17,6 @@ Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`)
 - `actions/proactive.py`
 - `actions/screen_processor.py`
 - `actions/system_monitor.py`
-- `actions/weather_report.py`
 - `core/_smoke_harness.py`
 - `core/appidentity.py`
 - `core/code_checks.py`
@@ -59,10 +58,7 @@ Same author and series as Mark-LVII; check its terms before redistributing.
 - `actions/file_controller.py`
 - `actions/file_processor.py`
 - `actions/flight_finder.py`
-- `actions/open_app.py`
-- `actions/reminder.py`
 - `actions/send_message.py`
-- `actions/web_search.py`
 - `actions/youtube_video.py`
 - `core/action_loader.py`
 - `core/config_manager.py`

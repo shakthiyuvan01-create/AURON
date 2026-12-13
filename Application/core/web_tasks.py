@@ -152,8 +152,8 @@ def _native_open(url: str, browser: str | None) -> str:
 
 
 def _web_results(query: str) -> list[dict]:
-    from actions.web_search import _ddg_search
-    return _ddg_search(query, max_results=6)
+    from actions.web_search import results
+    return results(query, max_results=6)
 
 
 _SKIP_HOSTS = ("duckduckgo.com", "google.com/search", "bing.com/search", "bing.com/aclick")

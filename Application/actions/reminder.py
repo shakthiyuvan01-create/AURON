@@ -1,367 +1,126 @@
-import json
-import os
-import platform
-import shutil
+"""Timed reminders that fire even when IRA is closed.
+
+Each reminder is a one-shot Windows Task Scheduler task named
+"IRA Reminder <time>". When it runs, it shows a Windows notification and
+plays a short chime, then removes itself. Nothing extra needs installing:
+the notification is a few lines of PowerShell using Windows' own toast API.
+"""
+from __future__ import annotations
+
+import base64
 import subprocess
 import sys
 from datetime import datetime
-from pathlib import Path
 
-_CNW: dict = (
-    {"creationflags": subprocess.CREATE_NO_WINDOW}
-    if platform.system() == "Windows" else {}
-)
+_NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+_TASK_PREFIX = "IRA Reminder"
+_MAX_MESSAGE = 200
 
-def _base_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
-    return Path(__file__).resolve().parent.parent
-
-
-def _get_os() -> str:
-    _sys = platform.system()
-    if _sys == "Darwin":
-        return "mac"
-    if _sys == "Linux":
-        return "linux"
-    return "windows"
-
-
-def _scripts_dir() -> Path:
-    d = Path.home() / ".jarvis" / "reminders"
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def _sanitise(text: str, max_len: int = 200) -> str:
-    return (
-        text.replace("\\", "")
-            .replace('"', "")
-            .replace("'", "")
-            .replace("\n", " ")
-            .replace("\r", "")
-            .strip()
-    )[:max_len]
-
-def _write_notify_script(task_name: str, message: str, os_name: str) -> Path:
-    script_path = _scripts_dir() / f"{task_name}.py"
-    msg_literal = json.dumps(message)  
-
-    if os_name == "windows":
-        notify_block = f"""
-message = {msg_literal}
-notified = False
-
-try:
-    from plyer import notification
-    notification.notify(title="J.A.R.V.I.S Reminder", message=message, timeout=15)
-    notified = True
-except Exception:
-    pass
-
-if not notified:
-    try:
-        from win10toast import ToastNotifier
-        ToastNotifier().show_toast("J.A.R.V.I.S Reminder", message, duration=15, threaded=False)
-        notified = True
-    except Exception:
-        pass
-
-if not notified:
-    try:
-        import subprocess
-        subprocess.run(["msg", "*", "/TIME:30", message], check=False)
-    except Exception:
-        pass
-
-try:
-    import winsound
-    for freq in [800, 1000, 1200]:
-        winsound.Beep(freq, 180)
-        import time; time.sleep(0.08)
-except Exception:
-    pass
+# Runs inside the scheduled task. {message} and {task} are filled in, already
+# escaped for a single-quoted PowerShell string.
+_TOAST_SCRIPT = """
+$ErrorActionPreference = 'SilentlyContinue'
+[Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
+[Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
+$xml = New-Object Windows.Data.Xml.Dom.XmlDocument
+$text = [Security.SecurityElement]::Escape('{message}')
+$xml.LoadXml("<toast scenario='reminder'><visual><binding template='ToastGeneric'><text>IRA reminder</text><text>$text</text></binding></visual><actions><action content='Dismiss' arguments='dismiss' activationType='system'/></actions></toast>")
+$appId = '{{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}}\\WindowsPowerShell\\v1.0\\powershell.exe'
+[Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
+[System.Media.SystemSounds]::Exclamation.Play()
+schtasks /Delete /TN '{task}' /F | Out-Null
 """
 
-    elif os_name == "mac":
-        notify_block = f"""
-message = {msg_literal}
-notified = False
 
-try:
-    from plyer import notification
-    notification.notify(title="J.A.R.V.I.S Reminder", message=message, timeout=15)
-    notified = True
-except Exception:
-    pass
+def _ps_quote(text: str) -> str:
+    """Make text safe inside a single-quoted PowerShell string."""
+    return text.replace("'", "''")
 
-if not notified:
-    try:
-        import subprocess
-        script = 'display notification "{{}}" with title "J.A.R.V.I.S Reminder"'.format(
-            message.replace('"', '')
-        )
-        subprocess.run(["osascript", "-e", script], check=False)
-    except Exception:
-        pass
-"""
 
-    else:  # linux
-        notify_block = f"""
-message = {msg_literal}
-notified = False
+def _clean(message: str) -> str:
+    return " ".join((message or "Reminder").split())[:_MAX_MESSAGE] or "Reminder"
 
-try:
-    from plyer import notification
-    notification.notify(title="J.A.R.V.I.S Reminder", message=message, timeout=15)
-    notified = True
-except Exception:
-    pass
 
-if not notified:
-    try:
-        import subprocess
-        subprocess.run(
-            ["notify-send", "--urgency=normal", "--expire-time=15000",
-             "J.A.R.V.I.S Reminder", message],
-            check=False
-        )
-    except Exception:
-        pass
-"""
+def _when(date_str: str, time_str: str) -> datetime | None:
+    for fmt in ("%Y-%m-%d %H:%M", "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %I:%M %p"):
+        try:
+            return datetime.strptime(f"{date_str.strip()} {time_str.strip().upper()}", fmt)
+        except ValueError:
+            continue
+    return None
 
-    script_body = f"""# Auto-generated by J.A.R.V.I.S reminder — do not edit
-import sys, os, pathlib
-{notify_block}
-# Self-delete after firing
-try:
-    pathlib.Path(__file__).unlink(missing_ok=True)
-except Exception:
-    pass
-"""
-    script_path.write_text(script_body, encoding="utf-8")
-    script_path.chmod(0o600)   # owner read/write only
-    return script_path
 
-def _schedule_windows(target_dt: datetime, task_name: str,
-                      script_path: Path, message: str) -> str:
-    python_exe = Path(sys.executable)
-    pythonw = python_exe.parent / "pythonw.exe"
-    if pythonw.exists():
-        python_exe = pythonw
-
-    xml_path = _scripts_dir() / f"{task_name}.xml"
-    xml_content = (
-        '<?xml version="1.0" encoding="UTF-16"?>\n'
-        '<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">\n'
-        '  <RegistrationInfo><Description>J.A.R.V.I.S Reminder</Description></RegistrationInfo>\n'
-        '  <Triggers><TimeTrigger>\n'
-        f'    <StartBoundary>{target_dt.strftime("%Y-%m-%dT%H:%M:%S")}</StartBoundary>\n'
-        '    <Enabled>true</Enabled>\n'
-        '  </TimeTrigger></Triggers>\n'
-        '  <Actions><Exec>\n'
-        f'    <Command>{python_exe}</Command>\n'
-        f'    <Arguments>"{script_path}"</Arguments>\n'
-        '  </Exec></Actions>\n'
-        '  <Settings>\n'
-        '    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\n'
-        '    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>\n'
-        '    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>\n'
-        '    <StartWhenAvailable>true</StartWhenAvailable>\n'
-        '    <ExecutionTimeLimit>PT5M</ExecutionTimeLimit>\n'
-        '    <Enabled>true</Enabled>\n'
-        '  </Settings>\n'
-        '  <Principals><Principal>\n'
-        '    <LogonType>InteractiveToken</LogonType>\n'
-        '    <RunLevel>LeastPrivilege</RunLevel>\n'
-        '  </Principal></Principals>\n'
-        '</Task>'
-    )
-
-    xml_path.write_text(xml_content, encoding="utf-16")
-
+def schedule(when: datetime, message: str) -> tuple[bool, str]:
+    """Register the task. Returns (ok, task name or error)."""
+    # Register-ScheduledTask takes an exact timestamp, so this works whatever
+    # the PC's date format is (schtasks /SD would not).
+    task = f"{_TASK_PREFIX} {when:%Y-%m-%d %H.%M.%S}"
+    toast = _TOAST_SCRIPT.format(message=_ps_quote(message), task=_ps_quote(task))
+    register = "\n".join([
+        "$ErrorActionPreference = 'Stop'",
+        "$action = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument "
+        f"'-NoProfile -WindowStyle Hidden -EncodedCommand {_encode(toast)}'",
+        f"$trigger = New-ScheduledTaskTrigger -Once -At ([datetime]'{when:%Y-%m-%dT%H:%M:%S}')",
+        "$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable "
+        "-AllowStartIfOnBatteries -DontStopIfGoingOnBatteries",
+        f"Register-ScheduledTask -TaskName '{_ps_quote(task)}' -Action $action "
+        "-Trigger $trigger -Settings $settings -Force | Out-Null",
+    ])
     result = subprocess.run(
-        ["schtasks", "/Create", "/TN", task_name, "/XML", str(xml_path), "/F"],
-        capture_output=True, text=True, **_CNW,
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-EncodedCommand", _encode(register)],
+        capture_output=True, text=True, creationflags=_NO_WINDOW, timeout=60,
     )
-
-    try:
-        xml_path.unlink(missing_ok=True)
-    except Exception:
-        pass
-
     if result.returncode != 0:
-        script_path.unlink(missing_ok=True)
-        err = (result.stderr or result.stdout).strip()
-        print(f"[Reminder] ❌ schtasks: {err}")
-        return ""  
-
-    return task_name
+        lines = (result.stderr or result.stdout or "unknown error").strip().splitlines()
+        return False, lines[0] if lines else "unknown error"
+    return True, task
 
 
-def _schedule_mac(target_dt: datetime, task_name: str,
-                  script_path: Path) -> str:
-    agents_dir = Path.home() / "Library" / "LaunchAgents"
-    agents_dir.mkdir(parents=True, exist_ok=True)
-
-    label     = f"com.jarvis.reminder.{task_name}"
-    plist_path = agents_dir / f"{label}.plist"
-
-    plist_content = f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
-  "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>Label</key>             <string>{label}</string>
-  <key>ProgramArguments</key>
-  <array>
-    <string>{sys.executable}</string>
-    <string>{script_path}</string>
-  </array>
-  <key>StartCalendarInterval</key>
-  <dict>
-    <key>Year</key>   <integer>{target_dt.year}</integer>
-    <key>Month</key>  <integer>{target_dt.month}</integer>
-    <key>Day</key>    <integer>{target_dt.day}</integer>
-    <key>Hour</key>   <integer>{target_dt.hour}</integer>
-    <key>Minute</key> <integer>{target_dt.minute}</integer>
-  </dict>
-  <key>RunAtLoad</key>         <false/>
-  <key>StandardOutPath</key>   <string>/dev/null</string>
-  <key>StandardErrorPath</key> <string>/dev/null</string>
-</dict>
-</plist>
-"""
-    plist_path.write_text(plist_content, encoding="utf-8")
-    plist_path.chmod(0o644)
-
-    result = subprocess.run(
-        ["launchctl", "load", str(plist_path)],
-        capture_output=True, text=True,
-    )
-
-    if result.returncode != 0:
-        plist_path.unlink(missing_ok=True)
-        script_path.unlink(missing_ok=True)
-        print(f"[Reminder] ❌ launchctl: {result.stderr.strip()}")
-        return ""
-
-    return label
+def cancel(task: str) -> bool:
+    result = subprocess.run(["schtasks", "/Delete", "/TN", task, "/F"],
+                            capture_output=True, text=True, creationflags=_NO_WINDOW)
+    return result.returncode == 0
 
 
-def _schedule_linux(target_dt: datetime, task_name: str,
-                    script_path: Path) -> str:
+def _encode(script: str) -> str:
+    return base64.b64encode(script.encode("utf-16-le")).decode("ascii")
 
-    if shutil.which("systemd-run"):
-        on_calendar = target_dt.strftime("%Y-%m-%d %H:%M:00")
-        result = subprocess.run(
-            [
-                "systemd-run",
-                "--user",
-                f"--on-calendar={on_calendar}",
-                f"--unit={task_name}",
-                "--",
-                sys.executable, str(script_path),
-            ],
-            capture_output=True, text=True,
-        )
-        if result.returncode == 0:
-            return task_name
-        print(f"[Reminder] ⚠️ systemd-run failed: {result.stderr.strip()}, trying 'at'")
 
-    if shutil.which("at"):
-        at_time = target_dt.strftime("%H:%M %Y-%m-%d")
-        cmd_str = f"{sys.executable} {script_path}\n"
-        result  = subprocess.run(
-            ["at", at_time],
-            input=cmd_str, capture_output=True, text=True,
-        )
-        if result.returncode == 0:
-            return task_name
-        print(f"[Reminder] ❌ at: {result.stderr.strip()}")
-        return ""
-
-    print("[Reminder] ❌ Neither systemd-run nor at found on this Linux system.")
-    return ""
-
-def reminder(
-    parameters: dict,
-    response=None,
-    player=None,
-    session_memory=None,
-) -> str:
-
-    date_str = parameters.get("date", "").strip()
-    time_str = parameters.get("time", "").strip()
-    message  = parameters.get("message", "Reminder").strip()
-
+def reminder(parameters: dict | None = None, response=None, player=None, session_memory=None) -> str:
+    args = parameters or {}
+    date_str, time_str = str(args.get("date") or ""), str(args.get("time") or "")
     if not date_str or not time_str:
-        return "I need both a date and a time to set a reminder."
-
-    try:
-        target_dt = datetime.strptime(f"{date_str} {time_str}", "%Y-%m-%d %H:%M")
-    except ValueError:
-        return "I couldn't parse that date or time. Please use YYYY-MM-DD and HH:MM."
-
-    if target_dt <= datetime.now():
-        return "That time has already passed — I can't set a reminder in the past."
-
-    os_name    = _get_os()
-    safe_msg   = _sanitise(message)
-    task_name  = f"JARVISReminder_{target_dt.strftime('%Y%m%d_%H%M%S')}"
-
-    try:
-        script_path = _write_notify_script(task_name, safe_msg, os_name)
-    except Exception as e:
-        return f"Could not prepare the reminder script: {e}"
-
-    try:
-        if os_name == "windows":
-            job_id = _schedule_windows(target_dt, task_name, script_path, safe_msg)
-        elif os_name == "mac":
-            job_id = _schedule_mac(target_dt, task_name, script_path)
-        else:
-            job_id = _schedule_linux(target_dt, task_name, script_path)
-    except Exception as e:
-        script_path.unlink(missing_ok=True)
-        print(f"[Reminder] ❌ Scheduling exception: {e}")
-        return "Something went wrong while scheduling the reminder."
-
-    if not job_id:
-        return "I couldn't register the reminder with the system scheduler."
-
-    if player:
-        player.write_log(f"[Reminder] ✅ {date_str} {time_str} — {safe_msg[:40]}")
-
-    friendly_time = target_dt.strftime("%B %d at %I:%M %p")
-    return f"Reminder set for {friendly_time}."
+        return "I need both a date and a time for the reminder."
+    when = _when(date_str, time_str)
+    if when is None:
+        return "I couldn't read that date and time. Use a date like 2026-12-31 and a time like 18:30."
+    if when <= datetime.now():
+        return "That time has already passed."
+    if sys.platform != "win32":
+        return "Reminders use the Windows Task Scheduler, so they only work on Windows."
+    message = _clean(str(args.get("message") or "Reminder"))
+    ok, detail = schedule(when, message)
+    if not ok:
+        return f"Windows wouldn't schedule the reminder: {detail}"
+    if player is not None and hasattr(player, "write_log"):
+        try:
+            player.write_log(f"[Reminder] {when:%Y-%m-%d %H:%M} {message[:40]}")
+        except Exception:
+            pass
+    return f"Reminder set for {when:%B %d at %I:%M %p}."
 
 
-# ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "reminder",
     "description": "Sets a timed reminder using Task Scheduler.",
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "date": {
-                "type": "STRING",
-                "description": "Date in YYYY-MM-DD format"
-            },
-            "time": {
-                "type": "STRING",
-                "description": "Time in HH:MM format (24h)"
-            },
-            "message": {
-                "type": "STRING",
-                "description": "Reminder message text"
-            }
+            "date": {"type": "STRING", "description": "Date in YYYY-MM-DD format"},
+            "time": {"type": "STRING", "description": "Time in HH:MM format (24h)"},
+            "message": {"type": "STRING", "description": "Reminder message text"},
         },
-        "required": [
-            "date",
-            "time",
-            "message"
-        ]
+        "required": ["date", "time", "message"],
     },
     "handler": reminder,
 }
