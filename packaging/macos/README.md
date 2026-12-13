@@ -12,7 +12,7 @@ Download: https://github.com/shakthiyuvan01-create/Ira-V1.0/releases/latest/down
 | `ira.spec` | PyInstaller `.app` build. Uses the same file and package lists as Windows (`../shared/ira_bundle.py`). IRA's own modules are left out of the frozen archive and imported from the writable copy, because IRA writes next to its code and a signed app bundle must stay unchanged. Info.plist carries the microphone, camera and automation prompts. |
 | `entitlements.plist` | Hardened-runtime exceptions Python, PyTorch and Qt WebEngine need (JIT, unsigned memory, library validation), plus microphone, camera and Apple Events. |
 | `build_dmg.sh` | Signs the app (ad-hoc, or with a Developer ID when `MACOS_SIGN_IDENTITY` is set), builds `dist/IRA.dmg` with an Applications shortcut, and notarizes it when the notary secrets are set. |
-| `../../.github/workflows/build-macos.yml` | Runs on `macos-14` (Apple Silicon) after each Windows release build from `main`, self-tests the app, and attaches `IRA.dmg` to the same `build-N` release, so `releases/latest/download/IRA.dmg` and `version.json` always match. Pull requests that touch Mac packaging build and self-test without publishing. |
+| `../../.github/workflows/build-macos.yml` | Runs on `macos-15` (Apple Silicon) after each Windows release build from `main`, self-tests the app, and attaches `IRA.dmg` to the same `build-N` release, so `releases/latest/download/IRA.dmg` and `version.json` always match. Pull requests that touch Mac packaging build and self-test without publishing. |
 
 The Mac auto-updater (`core/updater.py`) downloads `IRA.dmg` from the latest release, and after IRA quits, swaps the app bundle with `ditto` and reopens it. If that fails, it opens the dmg in Finder.
 

@@ -37,7 +37,7 @@ jobs:
     if: >
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
-    runs-on: macos-14
+    runs-on: macos-15
     timeout-minutes: 150
     env:
       IRA_COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}

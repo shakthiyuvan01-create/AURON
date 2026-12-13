@@ -87,7 +87,7 @@ exe = EXE(
     strip=False,
     upx=False,
     argv_emulation=False,
-    target_arch=None,          # the build machine's own (arm64 on GitHub's macos-14)
+    target_arch=None,          # the build machine's own (arm64 on GitHub's macos-15)
     codesign_identity=None,    # signed afterwards by build_dmg.sh
 )
 
