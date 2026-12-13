@@ -69,7 +69,7 @@ def _as_text(heading: str, rows: list[dict], snippet_len: int = 300) -> str:
 
 # ── Gemini grounded answers ───────────────────────────────────────────────────
 
-def _gemini_keys() -> list[str]:
+def gemini_key_list() -> list[str]:
     """The live key first, then the backups saved in Settings."""
     try:
         from core.settings_store import gemini_keys
@@ -87,7 +87,7 @@ def answer(prompt: str) -> str:
 
     A key that is out of quota is skipped for the next saved key.
     """
-    keys = _gemini_keys()
+    keys = gemini_key_list()
     if not keys:
         raise RuntimeError("no Gemini key")
     from google import genai
