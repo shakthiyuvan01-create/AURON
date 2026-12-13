@@ -36,13 +36,13 @@ COMMIT = os.environ.get("IRA_COMMIT", "").strip()
 # ── IRA's own code ────────────────────────────────────────────────────────
 # Folders that hold IRA's Python code. Everything under them is imported as a
 # hidden import (so PyInstaller finds their dependencies) and copied as data.
-CODE_DIRS = ["core", "actions", "agents", "plugins", "smart_home", "iris_connect",
-             "memory", "roomhub", "dashboard"]
-TOP_LEVEL_MODULES = ["plugin_manager", "smart_home_page", "snake_game"]
+CODE_DIRS = ["core", "actions", "agents", "plugins", "smart_home",
+             "memory", "dashboard"]
+TOP_LEVEL_MODULES = ["smart_home_page", "snake_game"]
 
 # Never ship these (secrets, per-user data, dev-only or unrelated sub-projects).
 SKIP_DIRS = {"__pycache__", ".venv", "venv", "node_modules", ".next", "tests",
-             "_scratch", "staging", ".git", "orb-ui", "brahma-connect-android",
+             "_scratch", "staging", ".git",
              "Data", "reports", "certs"}
 SKIP_FILES = {
     ".env", "api_keys.json", "ui_settings.json", "firebase_config.json",
