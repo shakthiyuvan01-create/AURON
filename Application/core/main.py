@@ -1437,7 +1437,7 @@ _SYSTEM_DIAGNOSTICS_TOOL = {
 
 from core.iris_protocol import TOOL as _IRIS_PROTOCOL_TOOL
 from core.feature_ingest import TOOL as _FEATURE_INGEST_TOOL
-# From Mark-LVII: screen agent, app focus/close, project checks.
+# Screen agent, app focus/close, project checks (see THIRD-PARTY-CODE.md).
 from actions.screen_agent import TOOL as _SCREEN_AGENT_TOOL
 from actions.app_control import TOOL as _APP_CONTROL_TOOL
 from actions.project_check import TOOL as _PROJECT_CHECK_TOOL
@@ -1467,7 +1467,7 @@ try:
 except Exception as _fallback_error:
     print(f"[Gemini fallback] not installed: {_fallback_error}")
 
-# Tools ported from the owner's Brahma Sol assistant, plus IRA's own additions.
+# IRA's everyday tools: globe, music, PC health, live info, snapshots, rules.
 for _extra_tool in (_NASA_WALLPAPER_TOOL, _LIVE_INFO_TOOL, _GLOBE_TOOL,
                     _LEARNED_RULES_TOOL, _MUSIC_PLUGIN, _SYSTEM_DIAGNOSTICS_TOOL,
                     _WORKSPACE_SNAPSHOT_TOOL, _IRIS_PROTOCOL_TOOL, _FEATURE_INGEST_TOOL,
