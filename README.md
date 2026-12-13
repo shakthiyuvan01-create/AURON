@@ -469,7 +469,7 @@ Download the new ZIP and copy its files over your IRA folder, or run `git pull` 
 
 - **IRA** was created by **Yuvan** (software and AI developer, Kothagudem, Telangana), who built it as a personal assistant and keeps improving it.
 - Voice and AI: Google Gemini, Xkiro, Ollama with Qwen3, and Kokoro text-to-speech.
-- Parts of IRA's toolset were adapted from other open projects. See `Application/MARK-LVII-ATTRIBUTION.md`, `Application/MARK-LVII-LICENSE.txt` and `Application/BRAHMA-SOL-ATTRIBUTION.md`.
+- Parts of IRA's toolset were adapted from other open projects. Those still in IRA are listed in `Application/THIRD-PARTY-CODE.md` while they are being rewritten.
 - A step-by-step install website for non-technical friends lives in `install-site/` (deployable to Render with `render.yaml`).
 
 More technical documentation for developers is in `Application/README.md`.
