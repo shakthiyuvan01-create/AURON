@@ -1,512 +1,298 @@
-#youtube_video.py
+"""YouTube: play the best match, search, summarise a video, video details,
+and what's popular this week.
+
+YouTube's pages carry their results as a JSON blob (``ytInitialData``); IRA
+reads videos from it instead of matching raw HTML. Summaries use the
+video's captions when ``youtube_transcript_api`` can fetch them, otherwise
+Gemini watches the video from its URL.
+"""
+from __future__ import annotations
+
 import json
 import re
-import sys
-import time
-import subprocess
-import shutil
-from pathlib import Path
+import urllib.parse
+import urllib.request
 from datetime import datetime
-from urllib.parse import quote_plus
 
-try:
-    import pyautogui
-    _PYAUTOGUI = True
-except ImportError:
-    _PYAUTOGUI = False
-
-try:
-    import numpy as np
-    _NUMPY = True
-except ImportError:
-    _NUMPY = False
-
-try:
-    import requests
-    _REQUESTS_OK = True
-except ImportError:
-    _REQUESTS_OK = False
-
-try:
-    from youtube_transcript_api import YouTubeTranscriptApi
-    _TRANSCRIPT_OK = True
-except ImportError:
-    _TRANSCRIPT_OK = False
-
-from config import get_os, is_windows, is_mac, is_linux
-
-
-def _get_base_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).parent
-    return Path(__file__).resolve().parent.parent
-
-
-BASE_DIR        = _get_base_dir()
-API_CONFIG_PATH = BASE_DIR / "core" / "config" / "api_keys.json"
-
-HEADERS = {
-    "User-Agent": (
-        "Mozilla/5.0 (X11; Linux x86_64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/124.0.0.0 Safari/537.36"
-    ),
-    "Accept-Language": "en-US,en;q=0.9",
+_HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+                  "(KHTML, like Gecko) Chrome/131.0 Safari/537.36",
+    "Accept-Language": "en-IN,en;q=0.9",
 }
-
-_YT_VIDEO_FILTER = "EgIQAQ%3D%3D"
-
-
-def _get_api_key() -> str:
-    with open(API_CONFIG_PATH, "r", encoding="utf-8") as f:
-        return json.load(f)["gemini_api_key"]
+_VIDEOS_ONLY = "EgIQAQ%3D%3D"            # search filter: type = video
+_POPULAR_THIS_WEEK = "CAMSBAgDEAE%3D"    # sort by views, uploaded this week, videos
+_ID = re.compile(r"(?:v=|/v/|youtu\.be/|/embed/|/shorts/|/live/)([A-Za-z0-9_-]{11})")
 
 
-def _open_url(url: str) -> None:
+def _fetch(url: str, timeout: float = 12) -> str:
+    with urllib.request.urlopen(urllib.request.Request(url, headers=_HEADERS), timeout=timeout) as r:
+        return r.read().decode("utf-8", "replace")
+
+
+def video_id(url: str) -> str | None:
+    m = _ID.search(url or "")
+    return m.group(1) if m else None
+
+
+def _initial_data(html: str) -> dict:
+    m = re.search(r"var ytInitialData\s*=\s*(\{.*?\});\s*</script>", html, re.DOTALL)
+    return json.loads(m.group(1)) if m else {}
+
+
+def _text(node) -> str:
+    if not isinstance(node, dict):
+        return ""
+    if "simpleText" in node:
+        return node["simpleText"]
+    if "content" in node:
+        return node["content"]
+    return "".join(r.get("text", "") for r in node.get("runs", []))
+
+
+def videos_in(data: dict, limit: int = 10) -> list[dict]:
+    """Videos (not Shorts or channels) found anywhere in a ytInitialData tree."""
+    found, seen, stack = [], set(), [data]
+    while stack and len(found) < limit:
+        node = stack.pop()
+        if isinstance(node, list):
+            stack.extend(reversed(node))
+            continue
+        if not isinstance(node, dict):
+            continue
+        video = node.get("videoRenderer")
+        if isinstance(video, dict) and video.get("videoId") not in seen:
+            seen.add(video["videoId"])
+            found.append({"id": video["videoId"], "title": _text(video.get("title")),
+                          "channel": _text(video.get("ownerText")),
+                          "length": _text(video.get("lengthText")),
+                          "views": _text(video.get("shortViewCountText"))})
+            continue
+        lockup = node.get("lockupViewModel")
+        if isinstance(lockup, dict) and str(lockup.get("contentType", "")).endswith("VIDEO"):
+            vid = lockup.get("contentId")
+            meta = (lockup.get("metadata") or {}).get("lockupMetadataViewModel") or {}
+            rows = ((meta.get("metadata") or {}).get("contentMetadataViewModel") or {}).get("metadataRows") or []
+            channel = _text(((rows[0].get("metadataParts") or [{}])[0].get("text")) if rows else {})
+            if vid and vid not in seen:
+                seen.add(vid)
+                found.append({"id": vid, "title": _text(meta.get("title")), "channel": channel,
+                              "length": "", "views": ""})
+            continue
+        stack.extend(reversed(list(node.values())))
+    return found
+
+
+def search(query: str, sp: str = _VIDEOS_ONLY, limit: int = 10, region: str = "IN") -> list[dict]:
+    url = (f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}"
+           f"&sp={sp}&gl={region}&hl=en")
+    return videos_in(_initial_data(_fetch(url)), limit)
+
+
+def _open(url: str) -> None:
+    from actions.browser_control import browsers, open_in_browser
+    open_in_browser(url)
+    browsers.last_opened_url = url
+
+
+# ── Actions ──────────────────────────────────────────────────────────────────
+
+def play(a: dict) -> str:
+    query = str(a.get("query") or "").strip()
+    if not query:
+        return "What should I play?"
     try:
-        if is_mac():
-            subprocess.Popen(["open", url])
-        elif is_linux():
-            subprocess.Popen(["xdg-open", url])
-        else:
-            subprocess.Popen(["cmd", "/c", "start", "", url], shell=False)
-    except Exception as e:
-        print(f"[YouTube] ⚠️ open_url failed: {e}")
+        hits = search(query, limit=1)
+    except Exception:
+        hits = []
+    if hits:
+        _open(f"https://www.youtube.com/watch?v={hits[0]['id']}")
+        by = f" by {hits[0]['channel']}" if hits[0]["channel"] else ""
+        return f"Playing \"{hits[0]['title']}\"{by}."
+    _open(f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}")
+    return f"I opened the YouTube results for {query}."
 
-def _scrape_first_video_url(query: str) -> str | None:
 
-    if not _REQUESTS_OK:
-        return None
-
-    search_url = (
-        f"https://www.youtube.com/results"
-        f"?search_query={quote_plus(query)}"
-        f"&sp={_YT_VIDEO_FILTER}"
-    )
-
+def search_page(a: dict) -> str:
+    query = str(a.get("query") or "").strip()
+    if not query:
+        return "What should I search YouTube for?"
+    _open(f"https://www.youtube.com/results?search_query={urllib.parse.quote_plus(query)}")
     try:
-        r    = requests.get(search_url, headers=HEADERS, timeout=10)
-        html = r.text
-
-        video_ids = re.findall(r'"videoId":"([A-Za-z0-9_-]{11})"', html)
-
-        seen = set()
-        for vid in video_ids:
-            if vid in seen:
-                continue
-            seen.add(vid)
-
-            if f'/shorts/{vid}' in html:
-                continue
-            return f"https://www.youtube.com/watch?v={vid}"
-
-    except Exception as e:
-        print(f"[YouTube] ⚠️ scrape_first_video_url failed: {e}")
-
-    return None
-
-def _extract_video_id(url: str) -> str | None:
-    match = re.search(
-        r"(?:v=|\/v\/|youtu\.be\/|\/embed\/|\/shorts\/)([A-Za-z0-9_-]{11})", url
-    )
-    return match.group(1) if match else None
+        hits = search(query, limit=5)
+    except Exception:
+        hits = []
+    if not hits:
+        return f"I opened the YouTube results for {query}."
+    lines = [f"Top results for {query}:"]
+    lines += [f"{i}. {h['title']}" + (f" ({h['channel']})" if h["channel"] else "") for i, h in enumerate(hits, 1)]
+    return "\n".join(lines)
 
 
-def _is_valid_youtube_url(url: str) -> bool:
-    return bool(re.search(r"(youtube\.com|youtu\.be)", url or ""))
-
-
-def _ask_for_url(prompt_text: str = "YouTube video URL:") -> str | None:
+def _which_video(a: dict) -> str | None:
+    """The video the user means: the url given, else the last YouTube page IRA opened, else the clipboard."""
+    candidates = [str(a.get("url") or "")]
     try:
-        import tkinter as tk
-        from tkinter import simpledialog
-
-        root = tk._default_root
-        if root is None:
-            root = tk.Tk()
-            root.withdraw()
-
-        url = simpledialog.askstring("J.A.R.V.I.S", prompt_text, parent=root)
-        return url.strip() if url else None
-    except Exception as e:
-        print(f"[YouTube] ⚠️ URL dialog failed: {e}")
-        return None
-
-
-def _get_transcript(video_id: str) -> str | None:
-    if not _TRANSCRIPT_OK:
-        return None
+        from actions.browser_control import browsers
+        candidates.append(browsers.last_opened_url)
+    except Exception:
+        pass
     try:
-        transcript_list = YouTubeTranscriptApi.list_transcripts(video_id)
-        transcript      = None
+        from actions.computer_control import clipboard_text
+        candidates.append(clipboard_text()[:300])
+    except Exception:
+        pass
+    return next((video_id(c) for c in candidates if video_id(c)), None)
 
-        lang_priority = ["en", "tr", "de", "fr", "es", "it", "pt", "ru", "ja", "ko", "ar", "zh"]
 
+def _captions(vid: str) -> str:
+    try:
+        from youtube_transcript_api import YouTubeTranscriptApi
+    except ImportError:
+        return ""
+    languages = ["en", "en-IN", "hi", "te", "ta"]
+    try:
+        api = YouTubeTranscriptApi()
+        if hasattr(api, "fetch"):                       # 1.x
+            listing = api.list(vid)
+            try:
+                chosen = listing.find_transcript(languages)
+            except Exception:
+                chosen = next(iter(listing))
+            return " ".join(s.text for s in chosen.fetch())
+        rows = YouTubeTranscriptApi.get_transcript(vid, languages=languages)   # 0.x
+        return " ".join(r["text"] for r in rows)
+    except Exception:
+        return ""
+
+
+def summarize(a: dict, speak=None) -> str:
+    vid = _which_video(a)
+    if not vid:
+        return "Which video? Give me its link, or copy the link and ask again."
+    url = f"https://www.youtube.com/watch?v={vid}"
+    if speak:
         try:
-            transcript = transcript_list.find_manually_created_transcript(lang_priority)
+            speak("Give me a moment to go through the video.")
         except Exception:
             pass
-
-        if transcript is None:
-            try:
-                transcript = transcript_list.find_generated_transcript(lang_priority)
-            except Exception:
-                for t in transcript_list:
-                    transcript = t
-                    break
-
-        if transcript is None:
-            return None
-
-        fetched = transcript.fetch()
-        return " ".join(entry["text"] for entry in fetched)
-
-    except Exception as e:
-        print(f"[YouTube] ⚠️ Transcript fetch failed: {e}")
-        return None
-
-
-def _summarize_with_gemini(transcript: str, video_url: str) -> str:
-    from google import genai as _genai
-    from google.genai import types
-
-    _client = _genai.Client(api_key=_get_api_key())
-    max_chars = 80000
-    truncated = transcript[:max_chars] + ("..." if len(transcript) > max_chars else "")
-    response  = _client.models.generate_content(
-        model="gemini-flash-latest",
-        contents=f"Please summarize this YouTube video transcript:\n\n{truncated}",
-        config=types.GenerateContentConfig(
-            system_instruction=(
-                "You are JARVIS, an AI assistant. "
-                "Summarize YouTube video transcripts clearly and concisely. "
-                "Structure: 1-sentence overview, then 3-5 key points. "
-                "Be direct. Address the user as 'Yuvan'. "
-                "Match the language of the transcript."
-            )
-        )
-    )
-    return response.text.strip()
-
-
-def _save_summary(content: str, video_url: str) -> str:
-    ts       = datetime.now().strftime("%Y%m%d_%H%M%S")
-    filename = f"youtube_summary_{ts}.txt"
-    desktop  = Path.home() / "Desktop"
-    desktop.mkdir(parents=True, exist_ok=True)
-    filepath = desktop / filename
-
-    header = (
-        f"JARVIS — YouTube Summary\n"
-        f"{'─' * 50}\n"
-        f"URL    : {video_url}\n"
-        f"Date   : {datetime.now().strftime('%Y-%m-%d %H:%M')}\n"
-        f"{'─' * 50}\n\n"
-    )
-    filepath.write_text(header + content, encoding="utf-8")
-
+    prompt = ("Summarise this YouTube video: one sentence on what it is about, then the 3 to 6 most "
+              "useful points. Write in English.")
+    captions = _captions(vid)
     try:
-        if is_windows():
-            subprocess.Popen(["notepad.exe", str(filepath)])
-        elif is_mac():
-            subprocess.Popen(["open", "-t", str(filepath)])
+        if captions:
+            from actions.file_processor import ask
+            summary = ask(f"{prompt}\n\nTranscript:\n{captions[:80_000]}")
         else:
-            subprocess.Popen(["xdg-open", str(filepath)])
+            summary = _gemini_watch(url, prompt)
     except Exception as e:
-        print(f"[YouTube] ⚠️ Could not open text editor: {e}")
-
-    return str(filepath)
-
-
-def _scrape_video_info(video_id: str) -> dict:
-    if not _REQUESTS_OK:
-        return {}
-    url = f"https://www.youtube.com/watch?v={video_id}"
-    try:
-        r    = requests.get(url, headers=HEADERS, timeout=12)
-        html = r.text
-        info = {}
-
-        for key, pattern in [
-            ("title",    r'"title":\{"runs":\[\{"text":"([^"]+)"'),
-            ("channel",  r'"ownerChannelName":"([^"]+)"'),
-            ("views",    r'"viewCount":"(\d+)"'),
-            ("duration", r'"lengthSeconds":"(\d+)"'),
-            ("likes",    r'"label":"([0-9,]+ likes)"'),
-        ]:
-            match = re.search(pattern, html)
-            if match:
-                raw = match.group(1)
-                if key == "views":
-                    info[key] = f"{int(raw):,}"
-                elif key == "duration":
-                    secs = int(raw)
-                    info[key] = f"{secs // 60}:{secs % 60:02d}"
-                else:
-                    info[key] = raw
-
-        return info
-    except Exception as e:
-        print(f"[YouTube] ⚠️ Info scrape failed: {e}")
-        return {}
-
-
-def _scrape_trending(region: str = "TR", max_results: int = 8) -> list[dict]:
-    if not _REQUESTS_OK:
-        return []
-    url = f"https://www.youtube.com/feed/trending?gl={region.upper()}"
-    try:
-        r    = requests.get(url, headers=HEADERS, timeout=12)
-        html = r.text
-
-        titles   = re.findall(r'"title":\{"runs":\[\{"text":"([^"]+)"\}\]', html)
-        channels = re.findall(r'"ownerText":\{"runs":\[\{"text":"([^"]+)"', html)
-
-        if '"videoRenderer"' not in html:
-            # YouTube retired its Trending page; it now returns a page with no
-            # videos (only menu labels). Use the most-viewed recent uploads for
-            # "trending" in that country instead.
-            search = requests.get(
-                "https://www.youtube.com/results",
-                params={"search_query": f"trending today {region.upper()}"},
-                headers=HEADERS, timeout=12,
-            ).text
-            titles, channels = [], []
-            m = re.search(r"var ytInitialData = (\{.*?\});</script>", search, re.DOTALL)
-            if m:
-                import json as _json
-
-                def _walk(node):
-                    if isinstance(node, dict):
-                        lockup = node.get("lockupViewModel")
-                        if isinstance(lockup, dict) and lockup.get("contentType", "").endswith("VIDEO"):
-                            meta = ((lockup.get("metadata") or {}).get("lockupMetadataViewModel") or {})
-                            title = (meta.get("title") or {}).get("content", "")
-                            rows = (((meta.get("metadata") or {}).get("contentMetadataViewModel") or {})
-                                    .get("metadataRows") or [{}])
-                            parts = rows[0].get("metadataParts") or [{}]
-                            if title:
-                                titles.append(title)
-                                channels.append(((parts[0].get("text") or {}).get("content")) or "Unknown")
-                        video = node.get("videoRenderer")
-                        if isinstance(video, dict):
-                            runs = (video.get("title") or {}).get("runs") or [{}]
-                            owner = (video.get("ownerText") or {}).get("runs") or [{}]
-                            if runs[0].get("text"):
-                                titles.append(runs[0]["text"])
-                                channels.append(owner[0].get("text", "Unknown"))
-                        for value in node.values():
-                            _walk(value)
-                    elif isinstance(node, list):
-                        for value in node:
-                            _walk(value)
-
-                _walk(_json.loads(m.group(1)))
-
-        results, seen = [], set()
-        for i, title in enumerate(titles):
-            if title in seen or len(title) < 5:
-                continue
-            seen.add(title)
-            channel = channels[i] if i < len(channels) else "Unknown"
-            results.append({"rank": len(results) + 1, "title": title, "channel": channel})
-            if len(results) >= max_results:
-                break
-
-        return results
-    except Exception as e:
-        print(f"[YouTube] ⚠️ Trending scrape failed: {e}")
-        return []
-
-def _handle_play(parameters: dict, player) -> str:
-    query = parameters.get("query", "").strip()
-    if not query:
-        return "Please tell me what you'd like to watch."
-
-    if player:
-        player.write_log(f"[YouTube] Searching: {query}")
-
-    print(f"[YouTube] 🔍 Scraping first non-Shorts video for: {query}")
-
-    video_url = _scrape_first_video_url(query)
-
-    if video_url:
-        print(f"[YouTube] ▶️ Opening: {video_url}")
-        _open_url(video_url)
-        return f"Playing: {query}"
-
-    print(f"[YouTube] ⚠️ Scrape failed, opening filtered search page")
-    fallback_url = (
-        f"https://www.youtube.com/results"
-        f"?search_query={quote_plus(query)}"
-        f"&sp={_YT_VIDEO_FILTER}"
-    )
-    _open_url(fallback_url)
-    return f"Opened YouTube search for: {query} (manual selection required)"
-
-
-def _handle_summarize(parameters: dict, player, speak) -> str:
-    if not _TRANSCRIPT_OK:
-        return "youtube-transcript-api is not installed. Run: pip install youtube-transcript-api"
-
-    url = _ask_for_url("Please paste the YouTube video URL:")
-    if not url:
-        return "No URL provided. Summary cancelled."
-    if not _is_valid_youtube_url(url):
-        return "That doesn't appear to be a valid YouTube URL."
-
-    video_id = _extract_video_id(url)
-    if not video_id:
-        return "Could not extract video ID from that URL."
-
-    if player:
-        player.write_log(f"[YouTube] Summarizing: {url}")
-    if speak:
-        speak("Fetching the transcript now. One moment.")
-
-    transcript = _get_transcript(video_id)
-    if not transcript:
-        return "I couldn't retrieve a transcript for that video."
-
-    if speak:
-        speak("Transcript retrieved. Generating summary now.")
-
-    try:
-        summary = _summarize_with_gemini(transcript, url)
-    except Exception as e:
-        return f"Summary generation failed: {e}"
-
-    if speak:
-        speak(summary)
-
-    if parameters.get("save", False):
-        saved_path = _save_summary(summary, url)
-        return f"Summary complete and saved to Desktop: {saved_path}"
-
+        return f"I couldn't summarise that video: {str(e)[:160]}"
+    if a.get("save"):
+        from actions.file_controller import folder
+        path = folder("documents") / f"YouTube summary {datetime.now():%Y-%m-%d %H.%M}.txt"
+        path.write_text(f"{url}\n\n{summary}\n", encoding="utf-8")
+        return f"{summary}\n\nSaved to {path}."
     return summary
 
 
-def _handle_get_info(parameters: dict, player, speak) -> str:
-    url = parameters.get("url", "").strip()
-    if not url:
-        url = _ask_for_url("Please paste the YouTube video URL:")
-    if not url or not _is_valid_youtube_url(url):
-        return "Please provide a valid YouTube URL."
+def _gemini_watch(url: str, prompt: str) -> str:
+    from actions.web_search import gemini_key_list
+    from google import genai
+    from google.genai import types
 
-    video_id = _extract_video_id(url)
-    if not video_id:
-        return "Could not extract video ID."
-
-    if player:
-        player.write_log(f"[YouTube] Getting info: {url}")
-
-    info = _scrape_video_info(video_id)
-    if not info:
-        return "Could not retrieve video information."
-
-    lines = [
-        f"{key.capitalize()}: {info[key]}"
-        for key in ("title", "channel", "views", "duration", "likes")
-        if key in info
-    ]
-    result = "\n".join(lines)
-
-    if speak:
-        speak(f"Here's the video info. {result.replace(chr(10), '. ')}")
-
-    return result
+    last = None
+    for key in gemini_key_list():
+        client = genai.Client(api_key=key)
+        try:
+            reply = client.models.generate_content(
+                model="gemini-flash-latest",
+                contents=types.Content(parts=[types.Part(file_data=types.FileData(file_uri=url)),
+                                              types.Part(text=prompt)]))
+            if reply.text:
+                return reply.text.strip()
+        except Exception as e:
+            last = e
+            if "429" in str(e):
+                continue
+            break
+    raise RuntimeError(str(last) if last else "this video has no captions and no Gemini key is set")
 
 
-def _handle_trending(parameters: dict, player, speak) -> str:
-    region = parameters.get("region", "TR").upper()
-
-    if player:
-        player.write_log(f"[YouTube] Trending: {region}")
-
-    trending = _scrape_trending(region=region, max_results=8)
-    if not trending:
-        return f"Could not fetch trending videos for region {region}."
-
-    lines  = [f"Popular trending videos today in {region} (YouTube no longer publishes its own Trending list):"]
-    lines += [f"{v['rank']}. {v['title']}" + (f" — {v['channel']}" if v['channel'] != 'Unknown' else '') + "" for v in trending]
-    result = "\n".join(lines)
-
-    if speak:
-        top3   = trending[:3]
-        spoken = "Here are the top trending videos. " + ". ".join(
-            f"Number {v['rank']}: {v['title']} by {v['channel']}" for v in top3
-        )
-        speak(spoken)
-
-    return result
-
-_ACTION_MAP = {
-    "play":      _handle_play,
-    "summarize": _handle_summarize,
-    "get_info":  _handle_get_info,
-    "trending":  _handle_trending,
-}
-
-
-def youtube_video(
-    parameters:     dict,
-    response=None,
-    player=None,
-    session_memory=None,
-    speak=None,
-) -> str:
-    params = parameters or {}
-    action = params.get("action", "play").lower().strip()
-
-    if player:
-        player.write_log(f"[YouTube] Action: {action}")
-    print(f"[YouTube] ▶️  Action: {action}  Params: {params}")
-
-    handler = _ACTION_MAP.get(action)
-    if handler is None:
-        return (
-            f"Unknown YouTube action: '{action}'. "
-            "Available: play, summarize, get_info, trending."
-        )
-
+def info(a: dict) -> str:
+    vid = _which_video(a)
+    if not vid:
+        return "Which video? Give me its link."
+    url = f"https://www.youtube.com/watch?v={vid}"
+    details = {}
     try:
-        if action == "play":
-            return handler(params, player) or "Done."
-        return handler(params, player, speak) or "Done."
+        details = json.loads(_fetch(f"https://www.youtube.com/oembed?format=json&url={urllib.parse.quote(url)}"))
+    except Exception:
+        pass
+    lines = [details.get("title", url)]
+    if details.get("author_name"):
+        lines.append(f"Channel: {details['author_name']}")
+    try:
+        page = _fetch(url)
+        views = re.search(r'"viewCount":"(\d+)"', page)
+        length = re.search(r'"lengthSeconds":"(\d+)"', page)
+        date = re.search(r'"publishDate":"([^"]+)"', page)
+        if views:
+            lines.append(f"Views: {int(views.group(1)):,}")
+        if length:
+            s = int(length.group(1))
+            lines.append(f"Length: {s // 3600}:{s % 3600 // 60:02d}:{s % 60:02d}" if s >= 3600 else f"Length: {s // 60}:{s % 60:02d}")
+        if date:
+            lines.append(f"Published: {date.group(1)[:10]}")
+    except Exception:
+        pass
+    return "\n".join(lines)
+
+
+def trending(a: dict) -> str:
+    region = str(a.get("region") or "IN").upper()
+    topic = str(a.get("query") or "").strip()
+    try:
+        hits = search(topic or "trending today", sp=_POPULAR_THIS_WEEK, limit=8, region=region)
+    except Exception:
+        hits = []
+    if not hits:
+        return "I couldn't get this week's popular videos right now."
+    lines = ["Most-watched videos uploaded this week" + (f" about {topic}" if topic else "") + ":"]
+    lines += [f"{i}. {h['title']}" + (f" ({h['channel']})" if h["channel"] else "") for i, h in enumerate(hits, 1)]
+    return "\n".join(lines)
+
+
+def youtube_video(parameters: dict | None = None, response=None, player=None, session_memory=None, speak=None) -> str:
+    a = dict(parameters or {})
+    action = str(a.get("action") or "play").strip().lower()
+    if player is not None and hasattr(player, "write_log"):
+        try:
+            player.write_log(f"[youtube] {action} {a.get('query') or a.get('url') or ''}".rstrip())
+        except Exception:
+            pass
+    handlers = {"play": play, "search": search_page, "get_info": info, "info": info, "trending": trending}
+    try:
+        if action == "summarize":
+            return summarize(a, speak)
+        if action in handlers:
+            return handlers[action](a)
+        return "For YouTube I can play, search, summarize, get_info or show trending videos."
     except Exception as e:
-        print(f"[YouTube] ❌ Error in {action}: {e}")
-        return f"YouTube {action} failed: {e}"
+        return f"YouTube didn't respond as expected: {str(e)[:160]}"
 
 
-# ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "youtube_video",
-    "description": "Controls YouTube. Use for: playing videos, summarizing a video's content, getting video info, or showing trending videos.",
+    "description": "Controls YouTube. Use for: playing videos, searching, summarizing a video's content, getting video info, or showing this week's popular videos.",
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {
-                "type": "STRING",
-                "description": "play | summarize | get_info | trending (default: play)"
-            },
-            "query": {
-                "type": "STRING",
-                "description": "Search query for play action"
-            },
-            "save": {
-                "type": "BOOLEAN",
-                "description": "Save summary to Notepad (summarize only)"
-            },
-            "region": {
-                "type": "STRING",
-                "description": "Country code for trending e.g. TR, US"
-            },
-            "url": {
-                "type": "STRING",
-                "description": "Video URL for get_info action"
-            }
+            "action": {"type": "STRING", "description": "play | search | summarize | get_info | trending (default: play)"},
+            "query": {"type": "STRING", "description": "What to play or search for (or a topic for trending)"},
+            "save": {"type": "BOOLEAN", "description": "Save the summary to Documents (summarize only)"},
+            "region": {"type": "STRING", "description": "Country code for trending, e.g. IN, US"},
+            "url": {"type": "STRING", "description": "Video link for summarize / get_info"},
         },
-        "required": []
+        "required": [],
     },
     "handler": youtube_video,
 }

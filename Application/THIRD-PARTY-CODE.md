@@ -53,7 +53,6 @@ Same author and series as Mark-LVII; check its terms before redistributing.
 - `actions/desktop.py`
 - `actions/dev_agent.py`
 - `actions/flight_finder.py`
-- `actions/youtube_video.py`
 - `core/action_loader.py`
 - `core/config_manager.py`
 - `core/memory/config_manager.py`
