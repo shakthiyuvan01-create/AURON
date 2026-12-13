@@ -51,7 +51,6 @@ Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`)
 
 Same author and series as Mark-LVII; check its terms before redistributing.
 
-- `actions/browser_control.py`
 - `actions/computer_control.py`
 - `actions/desktop.py`
 - `actions/dev_agent.py`

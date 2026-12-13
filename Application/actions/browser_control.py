@@ -1,1132 +1,461 @@
+"""Browser control.
 
+Two ways of using a browser:
+
+* Opening a page or a search uses the person's own browser, the same way
+  clicking a link does: their profile, sign-ins and extensions, nothing
+  attached to it.
+* Reading or acting on a page (click, type, get text, ...) needs a browser
+  IRA can drive. IRA starts Chrome or Edge with Playwright on its own
+  profile in ``%LOCALAPPDATA%\\IRA\\browser``, so sign-ins made there are
+  kept between sessions and the person's main profile is never locked.
+  The driven window picks up from the last page IRA opened natively.
+
+Playwright's sync API must stay on the thread that started it, so each
+driven browser owns one worker thread and every call is queued to it.
+"""
 from __future__ import annotations
 
-import asyncio
-import concurrent.futures
 import os
-import platform
+import queue
 import shutil
 import subprocess
+import sys
 import threading
 import webbrowser
 from pathlib import Path
-from typing import Optional
+from urllib.parse import quote_plus
 
-from playwright.async_api import (
-    async_playwright,
-    BrowserContext,
-    Page,
-    Playwright,
-    TimeoutError as PlaywrightTimeout,
-)
-_OS = platform.system()   # "Windows" | "Darwin" | "Linux"
-
-def _normalize_url(url: str) -> str:
-    """
-    Bare words like "instagram" → "https://instagram.com"
-    Domains like "instagram.com" → "https://instagram.com"
-    Full URLs pass through unchanged.
-    """
-    url = url.strip()
-    if not url:
-        return "about:blank"
-    if "://" in url:
-        return url
-    # No dot at all → assume .com  (e.g. "instagram" → "instagram.com")
-    if "." not in url:
-        url = url + ".com"
-    return "https://" + url
-
-
-def _user_agent() -> str:
-    if _OS == "Windows":
-        return (
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/124.0.0.0 Safari/537.36"
-        )
-    if _OS == "Darwin":
-        return (
-            "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
-            "AppleWebKit/537.36 (KHTML, like Gecko) "
-            "Chrome/124.0.0.0 Safari/537.36"
-        )
-    return (
-        "Mozilla/5.0 (X11; Linux x86_64) "
-        "AppleWebKit/537.36 (KHTML, like Gecko) "
-        "Chrome/124.0.0.0 Safari/537.36"
-    )
-
-
-def _real_profile_dir(browser: str) -> str:
-    home  = Path.home()
-    local = os.environ.get("LOCALAPPDATA", "")
-    roam  = os.environ.get("APPDATA", "")
-
-    candidates: list[Path] = []
-
-    if _OS == "Windows":
-        m = {
-            "chrome":   [Path(local) / "Google"          / "Chrome"          / "User Data"],
-            "edge":     [Path(local) / "Microsoft"        / "Edge"            / "User Data"],
-            "brave":    [Path(local) / "BraveSoftware"    / "Brave-Browser"   / "User Data"],
-            "vivaldi":  [Path(local) / "Vivaldi"          / "User Data"],
-            "opera":    [Path(roam)  / "Opera Software"   / "Opera Stable",
-                         Path(local) / "Opera Software"   / "Opera Stable"],
-            "operagx":  [Path(roam)  / "Opera Software"   / "Opera GX Stable",
-                         Path(local) / "Opera Software"   / "Opera GX Stable"],
-        }
-        candidates = m.get(browser, [])
-
-    elif _OS == "Darwin":
-        lib = home / "Library" / "Application Support"
-        m = {
-            "chrome":   [lib / "Google"             / "Chrome"],
-            "edge":     [lib / "Microsoft Edge"],
-            "brave":    [lib / "BraveSoftware"       / "Brave-Browser"],
-            "vivaldi":  [lib / "Vivaldi"],
-            "opera":    [lib / "com.operasoftware.Opera"],
-            "operagx":  [lib / "com.operasoftware.OperaGX"],
-        }
-        candidates = m.get(browser, [])
-
-    elif _OS == "Linux":
-        cfg = home / ".config"
-        m = {
-            "chrome":   [cfg / "google-chrome", cfg / "chromium"],
-            "edge":     [cfg / "microsoft-edge"],
-            "brave":    [cfg / "BraveSoftware" / "Brave-Browser"],
-            "vivaldi":  [cfg / "vivaldi"],
-            "opera":    [cfg / "opera"],
-            "operagx":  [cfg / "opera-gx"],
-        }
-        candidates = m.get(browser, [])
-
-    for p in candidates:
-        if p.exists():
-            print(f"[Browser] ✅ Real profile found for {browser}: {p}")
-            return str(p)
-
-    fallback = home / ".jarvis_profiles" / browser
-    fallback.mkdir(parents=True, exist_ok=True)
-    print(f"[Browser] ⚠️  Real profile not found for {browser}, using: {fallback}")
-    return str(fallback)
-
-def _firefox_profile_dir() -> Optional[str]:
-    home = Path.home()
-
-    if _OS == "Windows":
-        base = Path(os.environ.get("APPDATA", "")) / "Mozilla" / "Firefox"
-    elif _OS == "Darwin":
-        base = home / "Library" / "Application Support" / "Firefox"
-    else:
-        base = home / ".mozilla" / "firefox"
-
-    ini = base / "profiles.ini"
-    if not ini.exists():
-        return None
-
-    current: dict[str, str] = {}
-    default_path: Optional[str] = None
-
-    for line in ini.read_text(encoding="utf-8", errors="ignore").splitlines():
-        line = line.strip()
-        if line.startswith("["):
-            p = current.get("Path", "")
-            if p and current.get("Default") == "1":
-                is_rel = current.get("IsRelative", "1") == "1"
-                default_path = str(base / p) if is_rel else p
-            current = {}
-        elif "=" in line:
-            k, _, v = line.partition("=")
-            current[k.strip()] = v.strip()
-
-    p = current.get("Path", "")
-    if p and current.get("Default") == "1":
-        is_rel = current.get("IsRelative", "1") == "1"
-        default_path = str(base / p) if is_rel else p
-
-    if default_path and Path(default_path).exists():
-        print(f"[Browser] Firefox real profile: {default_path}")
-        return default_path
-    return None
-
-def _find_opera_windows() -> Optional[str]:
-    local  = os.environ.get("LOCALAPPDATA", "")
-    prog   = os.environ.get("PROGRAMFILES", "")
-    prog86 = os.environ.get("PROGRAMFILES(X86)", "")
-
-    candidates = [
-        Path(local)  / "Programs" / "Opera"    / "opera.exe",
-        Path(local)  / "Programs" / "Opera GX" / "opera.exe",
-        Path(prog)   / "Opera"    / "opera.exe",
-        Path(prog86) / "Opera"    / "opera.exe",
-    ]
-    for p in candidates:
-        if p.exists():
-            print(f"[Browser] Opera found at: {p}")
-            return str(p)
-
-    try:
-        import winreg
-        keys = [
-            r"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\opera.exe",
-            r"SOFTWARE\Clients\StartMenuInternet\OperaStable\shell\open\command",
-            r"SOFTWARE\Clients\StartMenuInternet\OperaGXStable\shell\open\command",
-            r"SOFTWARE\Clients\StartMenuInternet\opera\shell\open\command",
-        ]
-        for key_path in keys:
-            for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
-                try:
-                    k   = winreg.OpenKey(hive, key_path)
-                    val = winreg.QueryValue(k, None)
-                    winreg.CloseKey(k)
-                    exe = val.strip().strip('"').split('"')[0].split(" --")[0].strip()
-                    if exe and Path(exe).exists():
-                        print(f"[Browser] Opera found via registry: {exe}")
-                        return exe
-                except Exception:
-                    continue
-    except Exception:
-        pass
-
-    return shutil.which("opera") or None
-
-def _find_exe_windows(prog_name: str) -> Optional[str]:
-    try:
-        import winreg
-        paths_to_try = [
-            rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{prog_name}.exe",
-            rf"SOFTWARE\Clients\StartMenuInternet\{prog_name}\shell\open\command",
-        ]
-        for key_path in paths_to_try:
-            for hive in (winreg.HKEY_LOCAL_MACHINE, winreg.HKEY_CURRENT_USER):
-                try:
-                    k   = winreg.OpenKey(hive, key_path)
-                    val = winreg.QueryValue(k, None)
-                    winreg.CloseKey(k)
-                    exe = val.strip().strip('"').split('"')[0].split(" --")[0].strip()
-                    if exe and Path(exe).exists():
-                        return exe
-                except Exception:
-                    continue
-    except Exception:
-        pass
-    return None
-
-_BROWSER_SPECS: dict[str, dict] = {
-    "Windows": {
-        "chrome":   {"engine": "chromium", "channel": "chrome",  "bins": []},
-        "edge":     {"engine": "chromium", "channel": "msedge",  "bins": []},
-        "firefox":  {"engine": "firefox",  "channel": None,      "bins": ["firefox.exe"]},
-        "opera":    {"engine": "chromium", "channel": None,      "bins": ["opera.exe"],  "special": "opera_windows"},
-        "operagx":  {"engine": "chromium", "channel": None,      "bins": [],             "special": "opera_windows"},
-        "brave":    {"engine": "chromium", "channel": None,      "bins": ["brave.exe"]},
-        "vivaldi":  {"engine": "chromium", "channel": None,      "bins": ["vivaldi.exe"]},
-        "safari":   None,
-    },
-    "Darwin": {
-        "chrome":   {"engine": "chromium", "channel": "chrome",  "bins": []},
-        "edge":     {"engine": "chromium", "channel": "msedge",  "bins": ["microsoft-edge"]},
-        "firefox":  {"engine": "firefox",  "channel": None,      "bins": ["firefox"]},
-        "opera":    {"engine": "chromium", "channel": None,      "bins": ["opera"]},
-        "operagx":  {"engine": "chromium", "channel": None,      "bins": ["opera"]},
-        "brave":    {"engine": "chromium", "channel": None,      "bins": ["brave browser", "brave"]},
-        "vivaldi":  {"engine": "chromium", "channel": None,      "bins": ["vivaldi"]},
-        "safari":   {"engine": "webkit",   "channel": None,      "bins": []},
-    },
-    "Linux": {
-        "chrome":   {"engine": "chromium", "channel": None,
-                     "bins": ["google-chrome", "google-chrome-stable", "chromium-browser", "chromium"]},
-        "edge":     {"engine": "chromium", "channel": None,
-                     "bins": ["microsoft-edge", "microsoft-edge-stable"]},
-        "firefox":  {"engine": "firefox",  "channel": None, "bins": ["firefox"]},
-        "opera":    {"engine": "chromium", "channel": None, "bins": ["opera", "opera-stable"]},
-        "operagx":  {"engine": "chromium", "channel": None, "bins": ["opera", "opera-stable"]},
-        "brave":    {"engine": "chromium", "channel": None, "bins": ["brave-browser", "brave"]},
-        "vivaldi":  {"engine": "chromium", "channel": None, "bins": ["vivaldi-stable", "vivaldi"]},
-        "safari":   None,
-    },
+SEARCH_URLS = {
+    "google": "https://www.google.com/search?q=",
+    "bing": "https://www.bing.com/search?q=",
+    "duckduckgo": "https://duckduckgo.com/?q=",
+    "youtube": "https://www.youtube.com/results?search_query=",
 }
 
-_ALIASES: dict[str, str] = {
-    "google chrome":   "chrome",
-    "google-chrome":   "chrome",
-    "microsoft edge":  "edge",
-    "ms edge":         "edge",
-    "msedge":          "edge",
-    "mozilla firefox": "firefox",
-    "opera gx":        "operagx",
-    "opera_gx":        "operagx",
+BROWSER_NAMES = {
+    "chrome": "chrome", "google chrome": "chrome",
+    "edge": "edge", "microsoft edge": "edge", "msedge": "edge",
+    "firefox": "firefox", "mozilla firefox": "firefox",
+    "brave": "brave", "opera": "opera", "opera gx": "opera", "operagx": "opera", "vivaldi": "vivaldi",
 }
+_EXE_NAMES = {"chrome": "chrome.exe", "edge": "msedge.exe", "firefox": "firefox.exe",
+              "brave": "brave.exe", "opera": "opera.exe", "vivaldi": "vivaldi.exe"}
+_PLAYWRIGHT_CHANNELS = {"chrome": "chrome", "edge": "msedge"}
+_CALL_TIMEOUT = 60
 
 
-def _resolve_browser(name: str) -> dict | None:
-    name   = _ALIASES.get(name.lower().strip(), name.lower().strip())
-    os_map = _BROWSER_SPECS.get(_OS, {})
-    spec   = os_map.get(name)
-    if spec is None:
+def normalize_url(text: str) -> str:
+    text = (text or "").strip()
+    if not text:
+        return ""
+    if "://" in text or text.startswith(("about:", "file:")):
+        return text
+    if " " in text or "." not in text:
+        if "." not in text and " " not in text:
+            return f"https://{text}.com"             # "youtube" -> youtube.com
+        return SEARCH_URLS["google"] + quote_plus(text)
+    return "https://" + text
+
+
+def browser_key(name: str | None) -> str | None:
+    if not name:
         return None
-
-    engine  = spec["engine"]
-    channel = spec.get("channel")
-    bins    = spec.get("bins", [])
-    exe     = None
-
-    if spec.get("special") == "opera_windows":
-        exe = _find_opera_windows()
-        if not exe:
-            print(f"[Browser] ⚠️  Opera executable not found on Windows.")
-        return {"engine": engine, "exe": exe, "channel": channel}
-
-    for b in bins:
-        found = shutil.which(b)
-        if found:
-            exe = found
-            break
-
-    if not exe and _OS == "Darwin":
-        app_names = {
-            "chrome":  ["Google Chrome.app"],
-            "edge":    ["Microsoft Edge.app"],
-            "firefox": ["Firefox.app"],
-            "opera":   ["Opera.app", "Opera GX.app"],
-            "brave":   ["Brave Browser.app"],
-            "vivaldi": ["Vivaldi.app"],
-        }
-        for app in app_names.get(name, []):
-            app_dir = Path("/Applications") / app / "Contents" / "MacOS"
-            if app_dir.exists():
-                found_bins = list(app_dir.iterdir())
-                if found_bins:
-                    exe = str(found_bins[0])
-                    break
-
-    if not exe and _OS == "Windows" and not channel:
-        exe = _find_exe_windows(name)
-
-    return {"engine": engine, "exe": exe, "channel": channel}
+    return BROWSER_NAMES.get(name.strip().lower(), name.strip().lower())
 
 
-def _detect_default_browser() -> str:
-    try:
-        if _OS == "Windows":
+def find_browser(key: str) -> str | None:
+    """Path of an installed browser, from App Paths in the registry or PATH."""
+    exe = _EXE_NAMES.get(key)
+    if not exe:
+        return None
+    if sys.platform == "win32":
+        import winreg
+        for hive in (winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE):
+            try:
+                with winreg.OpenKey(hive, rf"SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\{exe}") as k:
+                    path = winreg.QueryValue(k, None).strip('"')
+                if Path(path).is_file():
+                    return path
+            except OSError:
+                continue
+        if key == "opera":
+            for p in (Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Opera" / "opera.exe",
+                      Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Opera GX" / "opera.exe"):
+                if p.is_file():
+                    return str(p)
+    return shutil.which(exe)
+
+
+def default_browser() -> str:
+    if sys.platform == "win32":
+        try:
             import winreg
-            k = winreg.OpenKey(
-                winreg.HKEY_CURRENT_USER,
-                r"Software\Microsoft\Windows\Shell\Associations"
-                r"\UrlAssociations\http\UserChoice",
-            )
-            prog_id = winreg.QueryValueEx(k, "ProgId")[0].lower()
-            winreg.CloseKey(k)
-            for kw in ("edge", "firefox", "opera", "brave", "vivaldi", "chrome"):
-                if kw in prog_id:
-                    return kw
-        elif _OS == "Darwin":
-            out = subprocess.run(
-                ["defaults", "read",
-                 "com.apple.LaunchServices/com.apple.launchservices.secure",
-                 "LSHandlers"],
-                capture_output=True, text=True, timeout=5,
-            ).stdout.lower()
-            for kw in ("firefox", "opera", "brave", "vivaldi", "safari", "chrome", "edge"):
-                if kw in out:
-                    return kw
-        elif _OS == "Linux":
-            out = subprocess.run(
-                ["xdg-settings", "get", "default-web-browser"],
-                capture_output=True, text=True, timeout=5,
-            ).stdout.lower()
-            for kw in ("firefox", "opera", "brave", "vivaldi", "chrome", "edge"):
-                if kw in out:
-                    return kw
-    except Exception:
-        pass
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                r"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice") as k:
+                prog = winreg.QueryValueEx(k, "ProgId")[0].lower()
+            for key in ("edge", "firefox", "brave", "opera", "vivaldi", "chrome"):
+                if key in prog or (key == "edge" and prog.startswith("msedgehtm")):
+                    return key
+        except OSError:
+            pass
     return "chrome"
 
 
-_SEARCH_ENGINES: dict[str, str] = {
-    "google":     "https://www.google.com/search?q=",
-    "bing":       "https://www.bing.com/search?q=",
-    "duckduckgo": "https://duckduckgo.com/?q=",
-    "yandex":     "https://yandex.com/search/?text=",
-}
-
-_MAC_APP_NAMES: dict[str, str] = {
-    "chrome":  "Google Chrome",
-    "edge":    "Microsoft Edge",
-    "firefox": "Firefox",
-    "opera":   "Opera",
-    "operagx": "Opera GX",
-    "brave":   "Brave Browser",
-    "vivaldi": "Vivaldi",
-    "safari":  "Safari",
-}
-
-# Windows registry lookup names for browsers whose spec has no explicit binary
-_WIN_EXE_HINTS: dict[str, str] = {"chrome": "chrome", "edge": "msedge"}
-
-
-def _open_native(url: str, browser_name: Optional[str]) -> str:
-    """
-    Opens the user's REAL browser normally — with their own profile,
-    logged-in accounts and extensions. No automation attaches, so an
-    about:blank tab or a blank profile NEVER shows up.
-    If url is empty the browser starts with no URL (its own start page /
-    session restore) — exactly as if the user had opened it themselves.
-    Works on all three of Windows / macOS / Linux.
-    """
-    url = _normalize_url(url) if url and url.strip() else ""
-    if url == "about:blank":
-        url = ""
-
-    name = None
-    if browser_name:
-        name = _ALIASES.get(browser_name.lower().strip(), browser_name.lower().strip())
-    elif not url:
-        # No URL → only a window will open; needs the default browser's exe
-        name = _detect_default_browser()
-
-    # Specific browser → launch its own executable, exactly like the user would.
-    if name:
-        if _OS == "Darwin":
-            app = _MAC_APP_NAMES.get(name)
-            if app:
-                cmd = ["open", "-a", app] + ([url] if url else [])
-                try:
-                    subprocess.run(cmd, check=True, timeout=10)
-                    return f"Opened in {name}: {url}" if url else f"Opened {name}."
-                except Exception as e:
-                    print(f"[Browser] 'open -a {app}' failed ({e}), trying binary…")
-
-        spec = _resolve_browser(name)
-        exe  = spec.get("exe") if spec else None
-        if not exe and _OS == "Windows":
-            if name in ("opera", "operagx"):
-                exe = _find_opera_windows()
-            else:
-                exe = _find_exe_windows(_WIN_EXE_HINTS.get(name, name))
+def open_in_browser(url: str, browser: str | None = None) -> str:
+    """Open a page the way a person would: their own browser and profile."""
+    url = normalize_url(url)
+    key = browser_key(browser)
+    if key:
+        exe = find_browser(key)
         if exe:
-            try:
-                subprocess.Popen(
-                    [exe, url] if url else [exe],
-                    stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                )
-                return f"Opened in {name}: {url}" if url else f"Opened {name}."
-            except Exception as e:
-                print(f"[Browser] Native launch failed for {name}: {e}")
-        print(f"[Browser] '{name}' not found — falling back to default browser.")
-
+            subprocess.Popen([exe] + ([url] if url else []), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return f"Opened {url} in {key.title()}." if url else f"Opened {key.title()}."
+        if not url:
+            return f"{key.title()} isn't installed."
     if not url:
-        return "Could not find a browser to open."
-
-    # Default browser via the OS — exactly like the user clicking a link.
-    try:
-        if _OS == "Windows":
-            os.startfile(url)                       # ShellExecute → default browser
-        elif _OS == "Darwin":
-            subprocess.run(["open", url], check=True, timeout=10)
-        else:
-            subprocess.Popen(
-                ["xdg-open", url],
-                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            )
-        return f"Opened in your default browser: {url}"
-    except Exception:
-        try:
-            if webbrowser.open(url):
-                return f"Opened in your default browser: {url}"
-        except Exception:
-            pass
-        return f"Could not open a browser for: {url}"
-
-
-class _BrowserSession:
-    """
-    A full session for one browser instance.
-    All browsers open on the real profile via launch_persistent_context.
-    """
-
-    def __init__(self, browser_name: str):
-        self.browser_name = browser_name
-        self._spec        = _resolve_browser(browser_name)
-
-        self._loop:    asyncio.AbstractEventLoop | None = None
-        self._thread:  threading.Thread | None          = None
-        self._ready    = threading.Event()
-
-        self._pw:      Playwright     | None = None
-        self._context: BrowserContext | None = None
-        self._page:    Page           | None = None
-
-    def start(self):
-        if self._thread and self._thread.is_alive():
-            return
-        self._thread = threading.Thread(
-            target=self._run_loop,
-            daemon=True,
-            name=f"BrowserThread-{self.browser_name}",
-        )
-        self._thread.start()
-        self._ready.wait(timeout=20)
-
-    def _run_loop(self):
-        self._loop = asyncio.new_event_loop()
-        asyncio.set_event_loop(self._loop)
-        self._loop.run_until_complete(self._async_init())
-        self._ready.set()
-        self._loop.run_forever()
-
-    async def _async_init(self):
-        self._pw = await async_playwright().start()
-
-    def run(self, coro, timeout: int = 60) -> str:
-        if not self._loop:
-            raise RuntimeError(f"Session for '{self.browser_name}' not started.")
-        future = asyncio.run_coroutine_threadsafe(coro, self._loop)
-        return future.result(timeout=timeout)
-
-    def close(self):
-        if self._loop:
-            asyncio.run_coroutine_threadsafe(self._async_close(), self._loop).result(10)
-
-    async def _async_close(self):
-        if self._context:
-            try:
-                await self._context.close()
-            except Exception:
-                pass
-        if self._pw:
-            try:
-                await self._pw.stop()
-            except Exception:
-                pass
-        self._context = self._page = None
-
-    async def _adopt_page(self) -> Page:
-        """
-        launch_persistent_context already opens a starting tab.
-        Instead of opening a new blank tab (about:blank), it adopts that tab —
-        so the user never sees an extra blank tab.
-        """
-        await asyncio.sleep(0.3)
-        pages = self._context.pages
-        return pages[0] if pages else await self._context.new_page()
-
-    async def _launch(self):
-        """
-        Launches the browser with the real user profile.
-        Does nothing if the context is already open.
-        """
-        if self._context is not None:
-            return
-
-        if self._spec is None:
-            raise RuntimeError(
-                f"'{self.browser_name}' bu platformda ({_OS}) desteklenmiyor."
-            )
-
-        engine_name = self._spec["engine"]
-        exe         = self._spec["exe"]
-        channel     = self._spec["channel"]
-        engine_obj  = getattr(self._pw, engine_name)
-
-        if engine_name == "firefox":
-            profile = _firefox_profile_dir() or str(
-                Path.home() / ".jarvis_profiles" / "firefox"
-            )
-            kwargs: dict = {
-                "headless":    False,
-                "slow_mo":     0,
-                "viewport":    None,
-                "no_viewport": True,
-                "timeout":     25_000,
-            }
-            if exe:
-                kwargs["executable_path"] = exe
-            try:
-                self._context = await engine_obj.launch_persistent_context(profile, **kwargs)
-            except Exception as e:
-                print(f"[Browser] Firefox real profile failed ({e}), using JARVIS profile")
-                jarvis = str(Path.home() / ".jarvis_profiles" / "firefox_jarvis")
-                Path(jarvis).mkdir(parents=True, exist_ok=True)
-                self._context = await engine_obj.launch_persistent_context(jarvis, **kwargs)
-
-            self._page = await self._adopt_page()
-            print(f"[Browser] ✅ Firefox launched")
-            return
-
-        if engine_name == "webkit":
-            safari_profile = str(Path.home() / ".jarvis_profiles" / "safari")
-            Path(safari_profile).mkdir(parents=True, exist_ok=True)
-            kwargs = {
-                "headless":    False,
-                "slow_mo":     0,
-                "viewport":    None,
-                "no_viewport": True,
-                "timeout":     25_000,
-            }
-            self._context = await engine_obj.launch_persistent_context(safari_profile, **kwargs)
-            self._page = await self._adopt_page()
-            print(f"[Browser] ✅ Safari launched")
-            return
-
-        profile = _real_profile_dir(self.browser_name)
-
-        kwargs = {
-            "headless":    False,
-            "slow_mo":     0,
-            "viewport":    None,
-            "no_viewport": True,
-            "timeout":     25_000,
-            "args": [
-                "--start-maximized",
-                "--disable-blink-features=AutomationControlled",
-                "--no-first-run",
-                "--disable-default-apps",
-                "--no-default-browser-check",
-            ],
-        }
-
+        exe = find_browser(default_browser())
         if exe:
-            kwargs["executable_path"] = exe
-        elif channel:
-            kwargs["channel"] = channel
+            subprocess.Popen([exe], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            return "Opened your browser."
+        return "I couldn't find a browser to open."
+    if sys.platform == "win32":
+        os.startfile(url)
+    else:
+        webbrowser.open(url, new=2)
+    suffix = f" ({key.title()} isn't installed, so I used your default browser)" if key else ""
+    return f"Opened {url}{suffix}."
 
-        label = (
-            f"{self.browser_name}"
-            + (f"/{channel}" if channel else "")
-            + (f" @ {exe}" if exe else "")
-        )
 
+# Kept for older callers.
+_open_native = open_in_browser
+
+
+# ── Driven browser ───────────────────────────────────────────────────────────
+
+class DrivenBrowser:
+    """One Playwright-controlled browser window on IRA's own profile."""
+
+    def __init__(self, key: str):
+        self.key = key
+        self._jobs: queue.Queue = queue.Queue()
+        self._thread = threading.Thread(target=self._serve, name=f"ira-browser-{key}", daemon=True)
+        self._pw = self._context = self._page = None
+        self._thread.start()
+
+    # Every Playwright call happens on self._thread.
+    def call(self, fn, timeout: float = _CALL_TIMEOUT):
+        box: queue.Queue = queue.Queue(maxsize=1)
+        self._jobs.put((fn, box))
+        ok, value = box.get(timeout=timeout)
+        if not ok:
+            raise value
+        return value
+
+    def _serve(self):
+        while True:
+            fn, box = self._jobs.get()
+            if fn is None:
+                break
+            try:
+                box.put((True, fn(self)))
+            except Exception as e:      # handed back to the caller
+                box.put((False, e))
+
+    def stop(self):
         try:
-            self._context = await engine_obj.launch_persistent_context(profile, **kwargs)
-            self._page = await self._adopt_page()
-            print(f"[Browser] ✅ Launched [{label}] profile={profile}")
-            return
-        except Exception as e:
-            print(f"[Browser] ⚠️  Real profile failed for {label}: {e}")
+            self.call(lambda s: s._shutdown(), timeout=15)
+        finally:
+            self._jobs.put((None, None))
 
-        # The real profile could not be opened (browser already open / locked
-        # profile / newer Chrome versions block the real profile under
-        # automation). Fall back to a persistent JARVIS automation profile —
-        # accounts logged in here once stay logged in on later sessions too.
-        jarvis_profile = str(Path.home() / ".jarvis_profiles" / self.browser_name)
-        Path(jarvis_profile).mkdir(parents=True, exist_ok=True)
-        print(f"[Browser] Retrying with JARVIS profile: {jarvis_profile}")
+    def _shutdown(self):
+        for closer in (self._context, self._pw):
+            try:
+                if closer is not None:
+                    (closer.close if closer is self._context else closer.stop)()
+            except Exception:
+                pass
+        self._pw = self._context = self._page = None
 
-        try:
-            self._context = await engine_obj.launch_persistent_context(jarvis_profile, **kwargs)
-            self._page = await self._adopt_page()
-            print(f"[Browser] ✅ Launched [{label}] with JARVIS profile "
-                  f"(sign-ins persist across sessions)")
-        except Exception as e2:
-            raise RuntimeError(f"Could not launch {self.browser_name}: {e2}") from e2
+    @staticmethod
+    def profile_dir(key: str) -> Path:
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "IRA" / "browser" / key
+        base.mkdir(parents=True, exist_ok=True)
+        return base
 
-
-    async def _get_page(self) -> Page:
-        await self._launch()
-        # If somehow page got closed, open a fresh one
+    def page(self):
+        """The current tab, launching the browser the first time."""
+        if self._context is None:
+            from playwright.sync_api import sync_playwright
+            self._pw = sync_playwright().start()
+            options = dict(headless=False, no_viewport=True,
+                           args=["--start-maximized", "--no-first-run", "--no-default-browser-check"])
+            if self.key in _PLAYWRIGHT_CHANNELS:
+                options["channel"] = _PLAYWRIGHT_CHANNELS[self.key]
+            elif self.key in ("brave", "opera", "vivaldi"):
+                exe = find_browser(self.key)
+                if not exe:
+                    raise RuntimeError(f"{self.key.title()} isn't installed.")
+                options["executable_path"] = exe
+            else:
+                raise RuntimeError(f"I can open pages in {self.key.title()}, but I can only click and type "
+                                   "in Chrome, Edge, Brave, Opera or Vivaldi.")
+            self._context = self._pw.chromium.launch_persistent_context(str(self.profile_dir(self.key)), **options)
+            self._page = self._context.pages[0] if self._context.pages else self._context.new_page()
         if self._page is None or self._page.is_closed():
-            self._page = await self._context.new_page()
-            await asyncio.sleep(0.2)
+            live = [p for p in self._context.pages if not p.is_closed()]
+            self._page = live[-1] if live else self._context.new_page()
         return self._page
 
-    async def go_to(self, url: str) -> str:
-
-        url      = _normalize_url(url)
-        page     = await self._get_page()
-        prev_url = page.url
-
-        async def _do_goto(p: Page) -> str:
-            """Attempt navigation and return the resulting URL (may still be blank)."""
-            try:
-                await p.goto(url, wait_until="domcontentloaded", timeout=30_000)
-                await asyncio.sleep(0.3)
-            except PlaywrightTimeout:
-                pass   # page may have partially loaded — check URL below
-            except Exception as e:
-                print(f"[Browser] goto exception (non-fatal): {e}")
-            return p.url
-
-        result_url = await _do_goto(page)
-
-        if result_url in ("about:blank", "", None, prev_url) and prev_url in ("about:blank", "", None):
-            print(f"[Browser] Still blank after goto — retrying on new tab: {url}")
-            try:
-                new_page   = await self._context.new_page()
-                self._page = new_page
-                result_url = await _do_goto(new_page)
-            except Exception as e:
-                print(f"[Browser] New-tab retry failed: {e}")
-
-        if result_url and result_url not in ("about:blank", "", None):
-            return f"Opened: {result_url}"
-        return f"Could not open: {url}"
-
-    async def search(self, query: str, engine: str = "google") -> str:
-        base = _SEARCH_ENGINES.get(engine.lower(), _SEARCH_ENGINES["google"])
-        return await self.go_to(base + query.replace(" ", "+"))
-
-    async def click(self, selector: str = None, text: str = None) -> str:
-        page = await self._get_page()
+    def goto(self, url: str) -> str:
+        page = self.page()
         try:
-            if text:
-                await page.get_by_text(text, exact=False).first.click(timeout=8_000)
-                return f"Clicked text: '{text}'"
-            if selector:
-                await page.click(selector, timeout=8_000)
-                return f"Clicked selector: {selector}"
-            return "No selector or text provided."
-        except PlaywrightTimeout:
-            return "Element not found (timeout)."
+            page.goto(url, wait_until="domcontentloaded", timeout=30_000)
         except Exception as e:
-            return f"Click error: {e}"
-
-    async def type_text(self, selector: str = None, text: str = "",
-                        clear_first: bool = True) -> str:
-        page = await self._get_page()
-        try:
-            el = page.locator(selector).first if selector else page.locator(":focus")
-            if clear_first:
-                await el.clear()
-            await el.type(text, delay=50)
-            return "Text typed."
-        except Exception as e:
-            return f"Type error: {e}"
-
-    async def scroll(self, direction: str = "down", amount: int = 500) -> str:
-        page = await self._get_page()
-        try:
-            y = amount if direction == "down" else -amount
-            await page.mouse.wheel(0, y)
-            return f"Scrolled {direction}."
-        except Exception as e:
-            return f"Scroll error: {e}"
-
-    async def press(self, key: str) -> str:
-        page = await self._get_page()
-        try:
-            await page.keyboard.press(key)
-            return f"Pressed: {key}"
-        except Exception as e:
-            return f"Key error: {e}"
-
-    async def get_text(self) -> str:
-        page = await self._get_page()
-        try:
-            text = await page.inner_text("body")
-            return text[:4_000]
-        except Exception as e:
-            return f"Could not get page text: {e}"
-
-    async def get_url(self) -> str:
-        page = await self._get_page()
+            if "Timeout" not in type(e).__name__:
+                raise
         return page.url
 
-    async def fill_form(self, fields: dict) -> str:
-        page    = await self._get_page()
-        results = []
-        for selector, value in fields.items():
-            try:
-                el = page.locator(selector).first
-                await el.clear()
-                await el.type(str(value), delay=40)
-                results.append(f"✓ {selector}")
-            except Exception as e:
-                results.append(f"✗ {selector}: {e}")
-        return "Form filled: " + ", ".join(results)
 
-    async def smart_click(self, description: str) -> str:
-        page = await self._get_page()
-        for role in ("button", "link", "searchbox", "textbox", "menuitem", "tab"):
-            try:
-                loc = page.get_by_role(role, name=description)
-                if await loc.count() > 0:
-                    await loc.first.click(timeout=5_000)
-                    return f"Clicked ({role}): '{description}'"
-            except Exception:
-                pass
-        for attempt in (
-            lambda: page.get_by_text(description, exact=False).first.click(timeout=5_000),
-            lambda: page.get_by_placeholder(description, exact=False).first.click(timeout=5_000),
-            lambda: page.locator(
-                f'[alt*="{description}" i],[title*="{description}" i],'
-                f'[aria-label*="{description}" i]'
-            ).first.click(timeout=5_000),
-        ):
-            try:
-                await attempt()
-                return f"Clicked: '{description}'"
-            except Exception:
-                pass
-        return f"Could not find element: '{description}'"
-
-    async def smart_type(self, description: str, text: str) -> str:
-        page = await self._get_page()
-        candidates = [
-            ("placeholder", page.get_by_placeholder(description, exact=False)),
-            ("label",       page.get_by_label(description, exact=False)),
-            ("role",        page.get_by_role("textbox", name=description)),
-            ("searchbox",   page.get_by_role("searchbox")),
-            ("combobox",    page.get_by_role("combobox", name=description)),
-        ]
-        for method, loc in candidates:
-            try:
-                el = loc.first
-                if await el.count() == 0:
-                    continue
-                await el.clear()
-                await el.type(text, delay=50)
-                return f"Typed into ({method}): '{description}'"
-            except Exception:
-                continue
-        return f"Could not find input: '{description}'"
-
-    async def new_tab(self, url: str = "") -> str:
-        page = await self._get_page()
-        ctx  = page.context
-        new  = await ctx.new_page()
-        self._page = new
-        if url:
-            return await self.go_to(url)
-        return "New tab opened."
-
-    async def close_tab(self) -> str:
-        page = self._page
-        if page and not page.is_closed():
-            ctx   = page.context
-            await page.close()
-            pages = ctx.pages
-            self._page = pages[-1] if pages else None
-            return "Tab closed."
-        return "No active tab to close."
-
-    async def screenshot(self, path: str = None) -> str:
-        page = await self._get_page()
-        try:
-            save_path = path or str(Path.home() / "Desktop" / "jarvis_screenshot.png")
-            await page.screenshot(path=save_path, full_page=False)
-            return f"Screenshot saved: {save_path}"
-        except Exception as e:
-            return f"Screenshot error: {e}"
-
-    async def back(self) -> str:
-        page = await self._get_page()
-        try:
-            await page.go_back(timeout=10_000)
-            return f"Navigated back: {page.url}"
-        except Exception as e:
-            return f"Back error: {e}"
-
-    async def forward(self) -> str:
-        page = await self._get_page()
-        try:
-            await page.go_forward(timeout=10_000)
-            return f"Navigated forward: {page.url}"
-        except Exception as e:
-            return f"Forward error: {e}"
-
-    async def reload(self) -> str:
-        page = await self._get_page()
-        try:
-            await page.reload(timeout=15_000)
-            return f"Page reloaded: {page.url}"
-        except Exception as e:
-            return f"Reload error: {e}"
-
-    async def close_browser(self) -> str:
-        await self._async_close()
-        return f"{self.browser_name} closed."
-
-class _SessionRegistry:
-    """Manages all active browser sessions."""
+class Browsers:
+    """The driven browsers IRA has open, and which one is in use."""
 
     def __init__(self):
-        self._sessions:        dict[str, _BrowserSession] = {}
-        self._active_browser:  str                        = ""
-        self._lock             = threading.Lock()
-        self._last_native_url: str                        = ""
+        self._open: dict[str, DrivenBrowser] = {}
+        self._active = ""
+        self._lock = threading.Lock()
+        self.last_opened_url = ""
 
-    def has(self, browser_name: str | None = None) -> bool:
-        """Is there an active automation session for this browser (or any)?"""
+    def has(self, key: str | None = None) -> bool:
+        return bool(self._open) if not key else key in self._open
+
+    def get(self, key: str | None = None) -> DrivenBrowser:
+        key = key or self._active or default_browser()
         with self._lock:
-            if not browser_name:
-                return bool(self._sessions)
-            name = _ALIASES.get(browser_name.lower().strip(), browser_name.lower().strip())
-            return name in self._sessions
+            if key not in self._open:
+                self._open[key] = DrivenBrowser(key)
+            self._active = key
+            return self._open[key]
 
-    def note_native_url(self, url: str) -> None:
-        self._last_native_url = url
-
-    def pop_native_url(self) -> str:
-        """Returns the last natively-opened URL once (consumed to avoid repeats)."""
-        url, self._last_native_url = self._last_native_url, ""
-        return url
-
-    def _get_or_create(self, browser_name: str) -> _BrowserSession:
+    def close(self, key: str | None = None) -> str:
+        key = key or self._active
         with self._lock:
-            if browser_name not in self._sessions:
-                sess = _BrowserSession(browser_name)
-                sess.start()
-                self._sessions[browser_name] = sess
-                print(f"[Registry] New session: {browser_name}")
-            return self._sessions[browser_name]
-
-    def get(self, browser_name: str | None = None) -> _BrowserSession:
-        if not browser_name:
-            browser_name = self._active_browser or _detect_default_browser()
-        browser_name = _ALIASES.get(browser_name.lower().strip(), browser_name.lower().strip())
-        sess = self._get_or_create(browser_name)
-        self._active_browser = browser_name
-        return sess
-
-    def switch(self, browser_name: str) -> str:
-        browser_name = _ALIASES.get(browser_name.lower().strip(), browser_name.lower().strip())
-        self._get_or_create(browser_name)
-        self._active_browser = browser_name
-        return f"Active browser → {browser_name}"
-
-    def close_one(self, browser_name: str) -> str:
-        with self._lock:
-            sess = self._sessions.pop(browser_name, None)
-        if sess:
-            sess.close()
-            if self._active_browser == browser_name:
-                self._active_browser = ""
-            return f"{browser_name} closed."
-        return f"No active session for: {browser_name}"
+            driven = self._open.pop(key, None) if key else None
+            if key == self._active:
+                self._active = next(iter(self._open), "")
+        if not driven:
+            return "There's no browser of mine to close."
+        driven.stop()
+        return f"Closed {key.title()}."
 
     def close_all(self) -> str:
-        with self._lock:
-            names    = list(self._sessions.keys())
-            sessions = list(self._sessions.values())
-            self._sessions.clear()
-            self._active_browser = ""
-        for s in sessions:
-            try:
-                s.close()
-            except Exception:
-                pass
-        return "All browsers closed: " + (", ".join(names) if names else "none")
+        names = list(self._open)
+        for name in names:
+            self.close(name)
+        return f"Closed {', '.join(n.title() for n in names)}." if names else "No browser of mine was open."
 
-    def list_sessions(self) -> str:
-        with self._lock:
-            if not self._sessions:
-                return "No active browser sessions."
-            lines = []
-            for name in self._sessions:
-                marker = " ◀ active" if name == self._active_browser else ""
-                lines.append(f"  • {name}{marker}")
-            return "Open browsers:\n" + "\n".join(lines)
+    def describe(self) -> str:
+        if not self._open:
+            return "I'm not controlling any browser right now."
+        return "Browsers I'm controlling: " + ", ".join(
+            f"{k.title()}{' (in use)' if k == self._active else ''}" for k in self._open)
 
 
-_registry = _SessionRegistry()
+browsers = Browsers()
 
-def browser_control(
-    parameters:    dict = None,
-    response=None,
-    player=None,
-    session_memory=None,
-) -> str:
-    params  = parameters or {}
-    action  = params.get("action", "").lower().strip()
-    browser = params.get("browser", "").lower().strip() or None
-    result  = "Unknown action."
 
-    if action == "switch":
-        target = browser or params.get("target", "").lower().strip()
-        result = _registry.switch(target) if target else "Please specify a browser."
-        _log(player, result)
-        return result
+# ── Page actions (run on the browser's own thread) ───────────────────────────
 
-    if action == "list_browsers":
-        result = _registry.list_sessions()
-        _log(player, result)
-        return result
+def _click(s: DrivenBrowser, a: dict) -> str:
+    page = s.page()
+    if a.get("selector"):
+        page.click(a["selector"], timeout=8000)
+        return f"Clicked {a['selector']}."
+    target = str(a.get("text") or a.get("description") or "").strip()
+    if not target:
+        return "What should I click?"
+    candidates = [page.get_by_role(role, name=target) for role in ("button", "link", "tab", "menuitem", "checkbox")]
+    candidates += [page.get_by_text(target, exact=False), page.get_by_placeholder(target),
+                   page.locator(f'[aria-label*="{target}" i], [title*="{target}" i], [alt*="{target}" i]')]
+    for loc in candidates:
+        try:
+            if loc.count():
+                loc.first.click(timeout=5000)
+                return f"Clicked \"{target}\"."
+        except Exception:
+            continue
+    return f"I couldn't find \"{target}\" on the page."
 
-    if action == "close_all":
-        result = _registry.close_all()
-        _log(player, result)
-        return result
 
-    if action == "close":
-        target = browser or _registry._active_browser
-        result = _registry.close_one(target) if target else "No browser specified."
-        _log(player, result)
-        return result
+def _type(s: DrivenBrowser, a: dict) -> str:
+    page = s.page()
+    text = str(a.get("text") or "")
+    if a.get("selector"):
+        field = page.locator(a["selector"]).first
+    elif a.get("description"):
+        d = a["description"]
+        field = None
+        for loc in (page.get_by_label(d), page.get_by_placeholder(d), page.get_by_role("textbox", name=d),
+                    page.get_by_role("searchbox"), page.get_by_role("combobox", name=d)):
+            if loc.count():
+                field = loc.first
+                break
+        if field is None:
+            return f"I couldn't find a box for \"{d}\"."
+    else:
+        field = page.locator(":focus")
+    if a.get("clear_first", True):
+        field.fill(text, timeout=8000)
+    else:
+        field.press_sequentially(text, delay=30)
+    if a.get("submit"):
+        field.press("Enter")
+    return "Typed it."
 
-    # ── Navigation is ALWAYS native ──────────────────────────────────────────
-    # go_to / search / new_tab open the site in the user's own browser —
-    # their own profile, logged-in accounts and start page; exactly as if the
-    # user had opened it themselves. A controlled window with about:blank never
-    # opens here. The only exception: if an automation flow is already running,
-    # navigation continues in that window (so multi-step tasks aren't split).
-    if action in ("go_to", "search", "new_tab"):
-        if _registry.has(browser):
-            sess = _registry.get(browser)
-            try:
-                if action == "search":
-                    result = sess.run(sess.search(params.get("query", ""),
-                                                  params.get("engine", "google")))
-                elif action == "new_tab":
-                    result = sess.run(sess.new_tab(params.get("url", "")))
-                else:
-                    result = sess.run(sess.go_to(params.get("url", "")))
-            except concurrent.futures.TimeoutError:
-                result = f"Browser action '{action}' timed out (60s)."
-            except Exception as e:
-                result = f"Browser error ({action}): {e}"
-            _log(player, result)
-            return result
 
-        if action == "search":
-            base    = _SEARCH_ENGINES.get(params.get("engine", "google").lower(),
-                                          _SEARCH_ENGINES["google"])
-            nav_url = base + params.get("query", "").replace(" ", "+")
-        else:
-            nav_url = params.get("url", "").strip()
+def _fill_form(s: DrivenBrowser, a: dict) -> str:
+    page = s.page()
+    done, missed = [], []
+    for target, value in dict(a.get("fields") or {}).items():
+        try:
+            loc = page.locator(target) if target[:1] in "#.[" else page.get_by_label(target)
+            if not loc.count():
+                loc = page.get_by_placeholder(target)
+            loc.first.fill(str(value), timeout=5000)
+            done.append(target)
+        except Exception:
+            missed.append(target)
+    return f"Filled {len(done)} field(s)." + (f" Couldn't find: {', '.join(missed)}." if missed else "")
 
-        result = _open_native(nav_url, browser)
-        if result.startswith("Opened") and nav_url:
-            _registry.note_native_url(_normalize_url(nav_url))
-        _log(player, result)
-        return result
 
-    # ── Interactive actions (click/type/read…) ───────────────────────────────
-    # These require a physically controllable browser; the automation window
-    # only opens here, and as soon as it opens it goes to the user's last
-    # navigated page — it doesn't sit on a blank page.
+def _text(s: DrivenBrowser, a: dict) -> str:
+    page = s.page()
+    body = page.inner_text("body", timeout=10000)
+    title = page.title()
+    return f"{title}\n{page.url}\n\n{body[:6000]}"
+
+
+def _scroll(s: DrivenBrowser, a: dict) -> str:
+    amount = int(a.get("amount") or 600)
+    s.page().mouse.wheel(0, -amount if str(a.get("direction")).lower() == "up" else amount)
+    return "Scrolled."
+
+
+def _screenshot(s: DrivenBrowser, a: dict) -> str:
+    from actions.file_controller import folder
+    path = Path(a.get("path") or folder("pictures") / "IRA browser screenshot.png")
+    s.page().screenshot(path=str(path))
+    return f"Saved a screenshot to {path}."
+
+
+def _new_tab(s: DrivenBrowser, a: dict) -> str:
+    s.page()
+    s._page = s._context.new_page()
+    return f"Opened {s.goto(normalize_url(a['url']))}." if a.get("url") else "Opened a new tab."
+
+
+def _close_tab(s: DrivenBrowser, a: dict) -> str:
+    s.page().close()
+    s._page = None
+    return "Closed the tab."
+
+
+def _history(step: str):
+    def run(s: DrivenBrowser, a: dict) -> str:
+        page = s.page()
+        {"back": page.go_back, "forward": page.go_forward, "reload": page.reload}[step](timeout=15000)
+        return f"Now on {page.url}."
+    return run
+
+
+PAGE_ACTIONS = {
+    "click": _click, "smart_click": _click,
+    "type": _type, "smart_type": _type,
+    "fill_form": _fill_form,
+    "get_text": _text,
+    "get_url": lambda s, a: s.page().url,
+    "scroll": _scroll,
+    "press": lambda s, a: (s.page().keyboard.press(str(a.get("key") or "Enter")), f"Pressed {a.get('key') or 'Enter'}.")[1],
+    "screenshot": _screenshot,
+    "new_tab": _new_tab,
+    "close_tab": _close_tab,
+    "back": _history("back"), "forward": _history("forward"), "reload": _history("reload"),
+    "go_to": lambda s, a: f"Opened {s.goto(normalize_url(a.get('url', '')))}.",
+}
+
+
+def _search_url(a: dict) -> str:
+    engine = str(a.get("engine") or "google").lower()
+    return SEARCH_URLS.get(engine, SEARCH_URLS["google"]) + quote_plus(str(a.get("query") or ""))
+
+
+def browser_control(parameters: dict | None = None, response=None, player=None, session_memory=None) -> str:
+    a = dict(parameters or {})
+    action = str(a.get("action") or "").strip().lower()
+    key = browser_key(a.get("browser"))
+
     try:
-        sess = _registry.get(browser)
-    except Exception as e:
-        result = f"Could not start browser session: {e}"
-        _log(player, result)
-        return result
-
-    try:
-        last = _registry.pop_native_url()
-        if last:
-            try:
-                sess.run(sess.go_to(last))
-            except Exception as e:
-                print(f"[Browser] Could not resume last page ({last}): {e}")
-
-        if action == "click":
-            result = sess.run(sess.click(params.get("selector"), params.get("text")))
-        elif action == "type":
-            result = sess.run(sess.type_text(
-                params.get("selector"), params.get("text", ""), params.get("clear_first", True)))
-        elif action == "scroll":
-            result = sess.run(sess.scroll(params.get("direction", "down"), int(params.get("amount", 500))))
-        elif action == "fill_form":
-            result = sess.run(sess.fill_form(params.get("fields", {})))
-        elif action == "smart_click":
-            result = sess.run(sess.smart_click(params.get("description", "")))
-        elif action == "smart_type":
-            result = sess.run(sess.smart_type(params.get("description", ""), params.get("text", "")))
-        elif action == "get_text":
-            result = sess.run(sess.get_text())
-        elif action == "get_url":
-            result = sess.run(sess.get_url())
-        elif action == "press":
-            result = sess.run(sess.press(params.get("key", "Enter")))
-        elif action == "close_tab":
-            result = sess.run(sess.close_tab())
-        elif action == "screenshot":
-            result = sess.run(sess.screenshot(params.get("path")))
-        elif action == "back":
-            result = sess.run(sess.back())
-        elif action == "forward":
-            result = sess.run(sess.forward())
-        elif action == "reload":
-            result = sess.run(sess.reload())
+        if action == "list_browsers":
+            result = browsers.describe()
+        elif action == "close":
+            result = browsers.close(key)
+        elif action == "close_all":
+            result = browsers.close_all()
+        elif action == "switch":
+            browsers.get(key or browser_key(a.get("target")))
+            result = f"Using {(key or a.get('target') or '').title()} now."
+        elif action in ("go_to", "search", "new_tab") and not browsers.has(key):
+            url = _search_url(a) if action == "search" else str(a.get("url") or "")
+            result = open_in_browser(url, key)
+            if url:
+                browsers.last_opened_url = normalize_url(url)
+        elif action == "search":
+            driven = browsers.get(key)
+            result = driven.call(lambda s: f"Searched: {s.goto(_search_url(a))}")
+        elif action in PAGE_ACTIONS:
+            driven = browsers.get(key)
+            resume, browsers.last_opened_url = browsers.last_opened_url, ""
+            if resume and action not in ("go_to", "new_tab"):
+                driven.call(lambda s: s.goto(resume))
+            result = driven.call(lambda s: PAGE_ACTIONS[action](s, a))
         else:
-            result = f"Unknown browser action: '{action}'"
-
-    except concurrent.futures.TimeoutError:
-        result = f"Browser action '{action}' timed out (60s)."
+            result = (f"I don't know the browser action '{action}'. I can: go_to, search, "
+                      + ", ".join(sorted(set(PAGE_ACTIONS) - {"go_to"})) + ", switch, list_browsers, close, close_all.")
+    except queue.Empty:
+        result = "The browser didn't respond within a minute."
     except Exception as e:
-        result = f"Browser error ({action}): {e}"
+        result = f"The browser step failed: {str(e).splitlines()[0][:200]}"
 
-    _log(player, result)
-    return result
-
-
-def _log(player, text: str):
-    short = str(text)[:80]
-    print(f"[Browser] {short}")
-    if player:
-        player.write_log(f"[browser] {short[:60]}")
+    if player is not None and hasattr(player, "write_log"):
+        try:
+            player.write_log(f"[browser] {str(result)[:80]}")
+        except Exception:
+            pass
+    return str(result)
 
 
-# ── Tool declaration (auto-discovered by core/action_loader.py) ──────────────
 TOOL = {
     "name": "browser_control",
-    "description": "Controls any web browser. Use for: opening websites, searching the web, clicking elements, filling forms, scrolling, screenshots, navigation, any web-based task. Simple open/search requests launch the user's own browser normally (their real profile and logged-in accounts); interactive actions (click, type, fill_form...) attach an automation browser. Always pass the 'browser' parameter when the user specifies a browser (e.g. 'open in Edge', 'use Firefox', 'open Chrome'). Multiple browsers can run simultaneously.",
+    "description": "Controls any web browser. Use for: opening websites, searching the web, clicking elements, filling forms, scrolling, screenshots, navigation, any web-based task. Simple open/search requests launch the user's own browser normally (their real profile and logged-in accounts); interactive actions (click, type, fill_form...) use a browser IRA controls. Always pass the 'browser' parameter when the user specifies a browser (e.g. 'open in Edge', 'use Firefox', 'open Chrome').",
     "parameters": {
         "type": "OBJECT",
         "properties": {
-            "action": {
-                "type": "STRING",
-                "description": "go_to | search | click | type | scroll | fill_form | smart_click | smart_type | get_text | get_url | press | new_tab | close_tab | screenshot | back | forward | reload | switch | list_browsers | close | close_all"
-            },
-            "browser": {
-                "type": "STRING",
-                "description": "Target browser: chrome | edge | firefox | opera | operagx | brave | vivaldi | safari. Omit to use the currently active browser."
-            },
-            "url": {
-                "type": "STRING",
-                "description": "URL for go_to / new_tab action"
-            },
-            "query": {
-                "type": "STRING",
-                "description": "Search query for search action"
-            },
-            "engine": {
-                "type": "STRING",
-                "description": "Search engine: google | bing | duckduckgo | yandex (default: google)"
-            },
-            "selector": {
-                "type": "STRING",
-                "description": "CSS selector for click/type"
-            },
-            "text": {
-                "type": "STRING",
-                "description": "Text to click or type"
-            },
-            "description": {
-                "type": "STRING",
-                "description": "Element description for smart_click/smart_type"
-            },
-            "direction": {
-                "type": "STRING",
-                "description": "up | down for scroll"
-            },
-            "amount": {
-                "type": "INTEGER",
-                "description": "Scroll amount in pixels (default: 500)"
-            },
-            "key": {
-                "type": "STRING",
-                "description": "Key name for press action (e.g. Enter, Escape, F5)"
-            },
-            "path": {
-                "type": "STRING",
-                "description": "Save path for screenshot"
-            },
-            "incognito": {
-                "type": "BOOLEAN",
-                "description": "Open in private/incognito mode"
-            },
-            "clear_first": {
-                "type": "BOOLEAN",
-                "description": "Clear field before typing (default: true)"
-            }
+            "action": {"type": "STRING", "description": "go_to | search | click | type | scroll | fill_form | smart_click | smart_type | get_text | get_url | press | new_tab | close_tab | screenshot | back | forward | reload | switch | list_browsers | close | close_all"},
+            "browser": {"type": "STRING", "description": "Target browser: chrome | edge | firefox | opera | brave | vivaldi. Omit to use the current one."},
+            "url": {"type": "STRING", "description": "URL for go_to / new_tab action"},
+            "query": {"type": "STRING", "description": "Search query for search action"},
+            "engine": {"type": "STRING", "description": "Search engine: google | bing | duckduckgo | youtube (default: google)"},
+            "selector": {"type": "STRING", "description": "CSS selector for click/type"},
+            "text": {"type": "STRING", "description": "Text to click or type"},
+            "description": {"type": "STRING", "description": "Element description for smart_click/smart_type, e.g. 'Sign in' or 'search box'"},
+            "direction": {"type": "STRING", "description": "up | down for scroll"},
+            "amount": {"type": "INTEGER", "description": "Scroll amount in pixels (default: 600)"},
+            "key": {"type": "STRING", "description": "Key name for press action (e.g. Enter, Escape, F5)"},
+            "path": {"type": "STRING", "description": "Save path for screenshot"},
+            "clear_first": {"type": "BOOLEAN", "description": "Replace what's in the field (default: true)"},
+            "submit": {"type": "BOOLEAN", "description": "Press Enter after typing"},
         },
-        "required": [
-            "action"
-        ]
+        "required": ["action"],
     },
     "handler": browser_control,
 }
