@@ -1,70 +1,99 @@
-"""3D globe and maps tool.
-
-Connects the geospatial globe (ported from the owner's Brahma Sol and kept in
-core/iris_globe_window.py and actions/iris_geospatial_globe.py) to IRA's tool
-system. The globe opens as its own window, so IRA's orb HUD is unchanged.
-"""
+"""The `globe_view` tool: places, routes and live maps in IRA's globe window."""
 from __future__ import annotations
+
+from actions import geo_data as geo
 
 
 def _window():
-    from core.iris_globe_window import GlobeWindow
-    window = GlobeWindow.get_instance()
-    if window is None:
-        raise RuntimeError("The globe window could not be created.")
-    return window
+    from core.globe_window import GlobeWindow
+    win = GlobeWindow.instance()
+    win.open()
+    return win
+
+
+def _float(value, default: float) -> float:
+    try:
+        return float(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def globe_view(parameters: dict | None = None, player=None) -> str:
-    p = parameters or {}
-    action = (p.get("action") or "open").strip().lower()
-    place = (p.get("location") or p.get("origin") or "").strip()
-    destination = (p.get("destination") or "").strip()
+    args = parameters or {}
+    action = str(args.get("action") or "open").strip().lower()
+    place = str(args.get("location") or args.get("origin") or "").strip()
+    dest = str(args.get("destination") or "").strip()
+
     try:
         if action == "close":
-            _window().close_globe()
+            from core.globe_window import GlobeWindow
+            if GlobeWindow._instance is not None:
+                GlobeWindow._instance.close_globe()
             return "Closed the globe."
 
-        window = _window()
-        window.open_globe(mode=p.get("mode") or None)
+        if action in ("open", "show") and not place:
+            _window()
+            return "Opened the globe."
 
-        if action in ("open", "show"):
-            if place:
-                window.show_location(place)
-                return f"Opened the globe at {place}."
-            return "Opened the 3D globe."
-        if action == "location":
-            info = window.show_location(place)
-            return f"Showing {info.get('location') or place} on the globe."
+        if action in ("open", "show", "location"):
+            if not place:
+                return "Which place should I show?"
+            p = geo.find_place(place)
+            _window().call("place", p)
+            return f"Showing {p['short']} on the globe."
+
         if action == "flight_route":
-            r = window.show_route(place, destination)
-            return (f"Flight route {r['origin'].split(',')[0]} to {r['destination'].split(',')[0]}: "
-                    f"{r['distance_km']:,.0f} km, about {r['flight_time']}.")
+            if not (place and dest):
+                return "Tell me where the flight starts and ends."
+            r = geo.flight_route(place, dest)
+            _window().call("flightRoute", r)
+            return (f"{r['a']['short']} to {r['b']['short']} is {r['km']:,.0f} km as the crow flies, "
+                    f"about {r['time']} by plane.")
+
         if action == "driving_route":
-            r = window.show_driving_route(place, destination)
-            return (f"Driving route from {place} to {destination}: "
-                    f"{r.get('distance_km', 0):,.0f} km, about {r.get('duration_str') or 'unknown time'}.")
+            if not (place and dest):
+                return "Tell me where the drive starts and ends."
+            r = geo.driving_route(place, dest)
+            _window().call("drivingRoute", r)
+            return f"{r['from']} to {r['to']} is {r['km']:,.0f} km by road, about {r['time']}."
+
         if action == "iss":
-            info = window.show_iss_tracker() or {}
-            lat, lon = info.get("lat"), info.get("lon")
-            where = f" It is over {lat:.1f}, {lon:.1f}." if isinstance(lat, (int, float)) and isinstance(lon, (int, float)) else ""
-            return "Tracking the International Space Station live." + where
+            pos = geo.iss_now()
+            _window().call("iss", {**pos, "focus": True})
+            return f"The space station is over {pos['lat']:.1f}, {pos['lon']:.1f} right now."
+
         if action == "earthquakes":
-            quakes = window.show_earthquakes(float(p.get("min_magnitude") or 2.5)) or []
-            return f"Showing {len(quakes)} earthquakes from the last day on the globe."
+            quakes = geo.earthquakes(_float(args.get("min_magnitude"), 2.5))
+            _window().call("quakes", quakes)
+            if not quakes:
+                return "No earthquakes that size in the last day."
+            top = max(quakes, key=lambda q: q["mag"])
+            return f"{len(quakes)} earthquakes in the last day. The largest was M{top['mag']:.1f}, {top['place']}."
+
         if action == "nearby":
-            places = window.show_nearby(p.get("query") or "restaurants", place or None) or []
-            names = ", ".join(x.get("name", "") for x in places[:5] if x.get("name"))
-            return f"Found {len(places)} places nearby" + (f": {names}." if names else ".")
+            if not place:
+                return "Near which place?"
+            what = str(args.get("query") or "restaurants")
+            center, found = geo.nearby(what, place)
+            _window().call("nearby", center, found, what)
+            names = ", ".join(p["name"] for p in found[:5])
+            return f"Found {len(found)} {what} near {center['short']}" + (f": {names}." if names else ".")
+
         if action == "flights":
-            flights = window.show_live_flights(place or None) or []
-            return f"Showing {len(flights)} live flights" + (f" near {place}." if place else ".")
+            center, planes = geo.aircraft(place or None)
+            _window().call("flights", planes, center and {**center, "name": center["short"]})
+            return f"{len(planes)} aircraft in the air" + (f" around {center['short']}." if center else " worldwide.")
+
         if action == "weather_radar":
-            window.toggle_weather_radar(str(p.get("enable", "true")).lower() != "false")
-            return "Toggled the live weather radar on the globe."
-        return f"Unknown globe action '{action}'."
-    except Exception as exc:
-        return f"The globe couldn't do that: {exc}"
+            on = str(args.get("enable", "true")).lower() not in ("false", "0", "off", "no")
+            _window().call("radar", geo.radar_tiles() if on else None)
+            return "Rain radar is on." if on else "Rain radar is off."
+
+        return f"I don't know the globe action '{action}'."
+    except geo.GeoError as exc:
+        return f"I couldn't do that: {exc}."
+    except RuntimeError as exc:
+        return f"The globe isn't available: {exc}."
 
 
 TOOL = {
