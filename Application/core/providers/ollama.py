@@ -8,16 +8,24 @@ Configuration (all optional, read from the ignored .env):
     OLLAMA_URL         Server address (default http://127.0.0.1:11434).
     OLLAMA_MODEL       Model tag (default qwen3:4b-instruct).
     OLLAMA_NUM_CTX     Context window in tokens (default 8192).
-    OLLAMA_KEEP_ALIVE  How long the model stays loaded (default 30m).
+    OLLAMA_KEEP_ALIVE  How long the model stays loaded when Ollama is the chosen
+                       model (default 30m).
+    OLLAMA_FALLBACK_KEEP_ALIVE  How long it stays loaded after a reply where
+                       Ollama only stood in for a cloud model (default 2m).
     OLLAMA_TIMEOUT     Seconds to wait for one answer (default 240).
     OLLAMA_MAX_TOOLS   0 sends every tool; otherwise a fixed core set is used (default 8).
     OLLAMA_CORE_TOOLS  Comma-separated core tools (always sent, same order).
     OLLAMA_EXTRA_TOOLS Request-specific tools added after the core (default 3).
     OLLAMA_AUTOSTART   1 to launch "ollama serve" when it is not running (default 1).
+                       IRA only launches it when a local model is the one the
+                       user picked (it leads AI_PROVIDER_ORDER); as a fallback
+                       behind cloud models Ollama is used only if already running.
+                       An "ollama serve" that IRA launched is stopped when IRA closes.
     OLLAMA_EXE         Full path to ollama.exe if it is not on PATH.
 """
 from __future__ import annotations
 
+import atexit
 import json
 import logging
 import os
@@ -60,6 +68,43 @@ def _env_int(name: str, default: int) -> int:
         return default
 
 
+def local_model_selected() -> bool:
+    """True when the user picked a local model: Ollama or local GGUF leads the order.
+
+    Only then may IRA start a local model server or keep a model loaded for
+    long. Behind cloud models, a local model is a fallback that is used only
+    if the user already has it running.
+    """
+    order = os.getenv("AI_PROVIDER_ORDER", "")
+    first = order.split(",", 1)[0].strip().lower()
+    return first in ("ollama", "local_gguf")
+
+
+def _stop_process_tree(proc) -> None:
+    """Stop a server IRA launched, with the model runners it started."""
+    if proc is None or proc.poll() is not None:
+        return
+    try:
+        import psutil
+        parent = psutil.Process(proc.pid)
+        children = parent.children(recursive=True)
+    except Exception:
+        children = []
+    for child in children:
+        try:
+            child.terminate()
+        except Exception:
+            pass
+    try:
+        proc.terminate()
+        proc.wait(timeout=5)
+    except Exception:
+        try:
+            proc.kill()
+        except Exception:
+            pass
+
+
 def _words(text: str) -> set[str]:
     return {w for w in _WORD_RE.findall((text or "").lower()) if w not in _STOPWORDS}
 
@@ -69,6 +114,7 @@ class OllamaProvider(Provider):
 
     _start_lock = threading.Lock()
     _start_attempted = False
+    _process = None                # the "ollama serve" IRA launched, if any
     _cache_lock = threading.Lock()
     _tags: tuple[float, set[str]] = (0.0, set())
     _capabilities: dict[str, set[str]] = {}
@@ -117,6 +163,10 @@ class OllamaProvider(Provider):
     def _try_autostart(self) -> bool:
         if os.getenv("OLLAMA_AUTOSTART", "1").strip().lower() in ("0", "false", "no"):
             return False
+        if not local_model_selected():
+            # A cloud model is the user's choice: don't launch a server that
+            # loads several GB just because a cloud call failed.
+            return False
         with self._start_lock:
             if OllamaProvider._start_attempted:
                 return False
@@ -128,7 +178,7 @@ class OllamaProvider(Provider):
             if not exe:
                 return False
             try:
-                subprocess.Popen(
+                OllamaProvider._process = subprocess.Popen(
                     [exe, "serve"],
                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                     stderr=subprocess.DEVNULL,
@@ -136,12 +186,34 @@ class OllamaProvider(Provider):
                 )
             except OSError:
                 return False
+            atexit.register(self.shutdown)
+            log.info("Started ollama serve (local model selected); it stops when IRA closes")
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             if self._fetch_tags(timeout=1.0) is not None:
                 return True
             time.sleep(0.5)
         return False
+
+    def shutdown(self) -> None:
+        """Unload the model and stop the "ollama serve" IRA launched. A server
+        the user started themselves is left running."""
+        proc = OllamaProvider._process
+        if proc is None or proc.poll() is not None:
+            return
+        try:
+            requests.post(f"{self.base_url}/api/generate",
+                          json={"model": self.default_model, "keep_alive": 0}, timeout=3)
+        except requests.RequestException:
+            pass
+        _stop_process_tree(proc)
+        OllamaProvider._process = None
+
+    def keep_alive(self) -> str:
+        """Long when Ollama is the chosen model; short when it only stood in."""
+        if local_model_selected():
+            return os.getenv("OLLAMA_KEEP_ALIVE", "30m")
+        return os.getenv("OLLAMA_FALLBACK_KEEP_ALIVE", "2m")
 
     def _has_model(self, names: set[str], model: str) -> bool:
         return model in names or (":" not in model and f"{model}:latest" in names)
@@ -182,7 +254,7 @@ class OllamaProvider(Provider):
             "model": model,
             "messages": messages,
             "stream": False,
-            "keep_alive": os.getenv("OLLAMA_KEEP_ALIVE", "30m"),
+            "keep_alive": self.keep_alive(),
             "options": {
                 "num_ctx": _env_int("OLLAMA_NUM_CTX", 8192),
                 "num_predict": max_tokens,
