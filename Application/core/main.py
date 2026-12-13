@@ -136,7 +136,7 @@ from actions.daily_briefing      import compile_daily_briefing
 
 def get_base_dir():
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(_os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 
