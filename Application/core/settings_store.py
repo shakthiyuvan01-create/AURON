@@ -286,8 +286,10 @@ UI_DEFAULTS = {
     "hud_quality":   "balanced",  # low | balanced | high  -> particle count
     "hud_fps":       "balanced",  # saver | balanced | smooth -> frame interval
     "auto_update":   True,        # core/updater.py: download and install new builds
+    "hud_style":     "reactor",   # reactor (arc reactor ring) | orb (particle sphere)
 }
 
+HUD_STYLES = ("reactor", "orb")
 HUD_PARTICLES = {"low": 450, "balanced": 900, "high": 1400}
 # (idle ms, active ms) frame intervals for the centre HUD.
 HUD_INTERVALS = {"saver": (100, 50), "balanced": (66, 33), "smooth": (33, 16)}
@@ -309,6 +311,8 @@ def load_ui_prefs() -> dict:
         elif k == "hud_quality" and v not in HUD_PARTICLES:
             v = default
         elif k == "hud_fps" and v not in HUD_INTERVALS:
+            v = default
+        elif k == "hud_style" and v not in HUD_STYLES:
             v = default
         elif k in ("ambient_glow", "auto_update"):
             v = bool(v)
