@@ -73,7 +73,8 @@ def _shade(h: str, k: float) -> str:
 def _load_theme() -> dict:
     """Appearance/performance prefs saved from Settings (defaults on any error)."""
     defaults = {"accent": "#00AFFF", "accent2": "#00FF88", "ambient_glow": True,
-                "hud_quality": "balanced", "hud_fps": "balanced"}
+                "hud_quality": "balanced", "hud_fps": "balanced",
+                "hud_style": "reactor"}
     try:
         from core.settings_store import load_ui_prefs
         return {**defaults, **load_ui_prefs()}
@@ -146,6 +147,17 @@ def _mix(a: tuple, b: tuple, k: float) -> tuple[int, int, int]:
 
 
 _WHITE_T = (255, 255, 255)
+
+
+# Arc Reactor ring colour per state (idle cyan, listening blue, thinking
+# violet, speaking gold; muted is a dim grey).
+_REACTOR_COLORS = {
+    "IDLE":      (34, 211, 238),
+    "LISTENING": (47, 123, 255),
+    "THINKING":  (168, 85, 247),
+    "SPEAKING":  (251, 191, 36),
+    "MUTED":     (110, 116, 124),
+}
 
 
 def _orb_tint(blend: float, eb: int) -> tuple[int, int, int]:
@@ -890,6 +902,7 @@ class HudCanvas(QWidget):
     _ADD = QPainter.CompositionMode.CompositionMode_Plus
     _OVER = QPainter.CompositionMode.CompositionMode_SourceOver
     _SPEC_N = 44
+    _RX_BARS = 96
 
     def __init__(self, face_path: str, parent=None):
         super().__init__(parent)
@@ -930,6 +943,15 @@ class HudCanvas(QWidget):
         self._voice_at = 0.0
         self._drive = 0.0      # kept for paint code; the user's voice no longer drives the orb
         self._ira_audible = False  # True only while IRA's voice is coming out
+
+        # Arc Reactor ring (Settings file ui_settings.json "hud_style": "orb" brings
+        # the particle sphere back). _rx_level: smoothed mic/voice level,
+        # _rx_rgb: current ring colour easing toward the state colour.
+        self.reactor = _THEME.get("hud_style", "reactor") != "orb"
+        self._rx_level = 0.0
+        self._rx_rgb = list(_REACTOR_COLORS["IDLE"])
+        self._rx_spin = 0.0
+        self._rx_bars: list[float] = [0.0] * HudCanvas._RX_BARS
 
         self._idle_mode = True
         self._tmr = QTimer(self)
@@ -1219,7 +1241,9 @@ class HudCanvas(QWidget):
         e = self._energy
         d = self._drive
 
-        should_be_idle = e < 0.05 and d < 0.02
+        if self.reactor:
+            self._step_reactor(now, voice_fresh, voice, frame_seconds)
+        should_be_idle = e < 0.05 and d < 0.02 and self._rx_level < 0.03
         if should_be_idle != self._idle_mode:
             self._idle_mode = should_be_idle
             # Keep the orb responsive while leaving more UI-thread time for
@@ -1310,6 +1334,12 @@ class HudCanvas(QWidget):
         # Pre-rendered per (size, energy-bucket): these three radial fills are
         # the heaviest static content on screen — render once per bucket and
         # blit, instead of filling three large AA ellipses every frame.
+        if self.reactor:
+            self._paint_reactor(p, cx, cy, fw)
+            self._paint_status(p, cx, cy, fw, e)
+            self._paint_spectrum(p, cx, cy, fw)
+            return
+
         eb = int(e * 11.99)
         if self._ambient_size != (W, H):
             self._ambient_cache.clear()
@@ -1562,6 +1592,156 @@ class HudCanvas(QWidget):
 
         # ── Audio spectrum ──────────────────────────────────────────────────
         self._paint_spectrum(p, cx, cy, fw)
+
+    # ── Arc Reactor ring ────────────────────────────────────────────────────
+
+    def _reactor_state(self) -> str:
+        if self.muted:
+            return "MUTED"
+        if self.speaking:
+            return "SPEAKING"
+        if self.state in ("THINKING", "PROCESSING"):
+            return "THINKING"
+        if self.state == "LISTENING":
+            return "LISTENING"
+        return "IDLE"
+
+    def _step_reactor(self, now: float, voice_fresh: bool, voice: float,
+                      dt: float) -> None:
+        st = self._reactor_state()
+        if st == "SPEAKING" or self._ira_audible:
+            lvl = voice if voice_fresh else 0.0
+        elif st in ("LISTENING", "IDLE") and now - self._mic_at < 0.35:
+            lvl = self.mic_level
+        else:
+            lvl = 0.0
+        # fast attack, slower release so syllables read as pulses
+        k = 22.0 if lvl > self._rx_level else 6.0
+        self._rx_level += (lvl - self._rx_level) * (1.0 - math.exp(-k * dt))
+
+        tgt = _REACTOR_COLORS[st]
+        a = 1.0 - math.exp(-6.0 * dt)
+        rgb = self._rx_rgb
+        for i in range(3):
+            rgb[i] += (tgt[i] - rgb[i]) * a
+
+        spin = {"THINKING": 1.6, "SPEAKING": 0.9, "LISTENING": 0.5}.get(st, 0.25)
+        self._rx_spin += dt * (spin + self._rx_level * 2.0)
+
+        L = self._rx_level
+        t = self._rx_spin
+        bars = self._rx_bars
+        n = len(bars)
+        ab = 1.0 - math.exp(-16.0 * dt)
+        for i in range(n):
+            ang = i / n * math.tau
+            wave = (0.5 + 0.5 * math.sin(ang * 3 + t * 2.3)) * 0.55 \
+                + (0.5 + 0.5 * math.sin(ang * 7 - t * 3.1)) * 0.45
+            if st == "THINKING":
+                # a sweeping highlight instead of audio while IRA thinks
+                d = (ang - t * 1.4) % math.tau
+                tgt_h = 0.12 + 0.55 * math.exp(-((min(d, math.tau - d)) ** 2) * 3.0)
+            else:
+                tgt_h = 0.08 + 0.06 * wave + L * (0.35 + 0.65 * wave)
+            bars[i] += (tgt_h - bars[i]) * ab
+
+    def _paint_reactor(self, p: QPainter, cx: float, cy: float, fw: float) -> None:
+        r, g, b = (int(v) for v in self._rx_rgb)
+        L = self._rx_level
+        t = self._rx_spin
+        ADD, OVER = HudCanvas._ADD, HudCanvas._OVER
+        breath = 0.5 + 0.5 * math.sin(self._motion_time * 0.9)
+        center = QPointF(cx, cy)
+
+        def col(alpha, white=0.0):
+            w = max(0.0, min(1.0, white))
+            return QColor(int(r + (255 - r) * w), int(g + (255 - g) * w),
+                          int(b + (255 - b) * w), max(0, min(255, int(alpha))))
+
+        def pen(alpha, width, white=0.0, cap=Qt.PenCapStyle.FlatCap):
+            pn = QPen(col(alpha, white), width)
+            pn.setCapStyle(cap)
+            return pn
+
+        # soft halo behind the whole reactor
+        halo_r = fw * (0.44 + 0.05 * L)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QBrush(_radial(cx, cy, halo_r, [
+            (0.0, col(70 + 90 * L)),
+            (0.45, col(26 + 40 * L)),
+            (1.0, col(0)),
+        ])))
+        p.drawEllipse(center, halo_r, halo_r)
+
+        # outer ring with tick marks (slow clockwise)
+        r_out = fw * 0.40
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.setPen(pen(110, 1.2))
+        p.drawEllipse(center, r_out, r_out)
+        ticks = 72
+        rot = t * 0.15
+        for i in range(ticks):
+            a = rot + i / ticks * math.tau
+            long_ = i % 6 == 0
+            r1 = r_out + 3
+            r2 = r_out + (11 if long_ else 6)
+            ca, sa = math.cos(a), math.sin(a)
+            p.setPen(pen(170 if long_ else 90, 1.4 if long_ else 1.0))
+            p.drawLine(QPointF(cx + ca * r1, cy + sa * r1),
+                       QPointF(cx + ca * r2, cy + sa * r2))
+
+        # two bright outer arcs (counter-rotating)
+        r_arc = fw * 0.455
+        arc_rect = QRectF(cx - r_arc, cy - r_arc, r_arc * 2, r_arc * 2)
+        base = int(-t * 0.35 * 180 / math.pi * 16)
+        p.setPen(pen(200 + 55 * L, 2.6, white=0.15, cap=Qt.PenCapStyle.RoundCap))
+        p.drawArc(arc_rect, base + 30 * 16, 110 * 16)
+        p.drawArc(arc_rect, base + 210 * 16, 110 * 16)
+
+        # radial bars — the voice ring
+        r_in = fw * 0.245
+        span = fw * 0.13
+        n = len(self._rx_bars)
+        p.setCompositionMode(ADD)
+        bw = max(1.6, fw * 0.0055)
+        for i, hgt in enumerate(self._rx_bars):
+            a = i / n * math.tau - t * 0.05
+            ca, sa = math.cos(a), math.sin(a)
+            r2 = r_in + span * min(1.0, hgt)
+            p.setPen(pen(110 + 140 * min(1.0, hgt), bw, white=0.25 * hgt))
+            p.drawLine(QPointF(cx + ca * r_in, cy + sa * r_in),
+                       QPointF(cx + ca * r2, cy + sa * r2))
+        p.setCompositionMode(OVER)
+
+        # segmented ring (8 thick segments, slow rotation)
+        r_seg = fw * 0.205
+        seg_rect = QRectF(cx - r_seg, cy - r_seg, r_seg * 2, r_seg * 2)
+        p.setPen(pen(215, max(4.0, fw * 0.02), white=0.05))
+        seg0 = int(t * 0.4 * 180 / math.pi * 16)
+        for k in range(8):
+            p.drawArc(seg_rect, seg0 + k * 45 * 16 + 6 * 16, 33 * 16)
+
+        # inner ring + pulsing core
+        r_ring = fw * 0.155
+        p.setPen(pen(200, 2.0, white=0.2))
+        p.drawEllipse(center, r_ring, r_ring)
+        core_r = r_ring * (0.92 + 0.06 * breath + 0.25 * L)
+        p.setPen(Qt.PenStyle.NoPen)
+        p.setBrush(QBrush(_radial(cx, cy, core_r, [
+            (0.0, col(235, white=0.9)),
+            (0.18, col(200 + 40 * L, white=0.55)),
+            (0.55, col(110 + 60 * L, white=0.1)),
+            (1.0, col(28)),
+        ])))
+        p.drawEllipse(center, core_r, core_r)
+        p.setCompositionMode(ADD)
+        hot = r_ring * (0.35 + 0.4 * L)
+        p.setBrush(QBrush(_radial(cx, cy, hot, [
+            (0.0, col(150 + 100 * L, white=0.95)),
+            (1.0, col(0, white=0.5)),
+        ])))
+        p.drawEllipse(center, hot, hot)
+        p.setCompositionMode(OVER)
 
     def _paint_status(self, p: QPainter, cx: float, cy: float, fw: float, e: float):
         if self.muted:
