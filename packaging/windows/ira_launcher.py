@@ -27,6 +27,11 @@ import os
 import runpy
 import sys
 
+# Windows process-creation flags (subprocess exposes them only on Windows).
+_CREATE_NEW_CONSOLE = 0x00000010
+_DETACHED_PROCESS = 0x00000008
+_CREATE_NO_WINDOW = 0x08000000
+
 # Interpreter flags that take no argument and may precede -c / -m / script.
 _NO_ARG_FLAGS = {"-u", "-B", "-E", "-s", "-S", "-I", "-O", "-OO", "-q", "-b", "-bb", "-d", "-v"}
 
@@ -53,6 +58,62 @@ def _ensure_streams() -> None:
         if stream is None:
             stream = open(os.devnull, "w", encoding="utf-8")
         setattr(sys, name, stream)
+
+
+def _no_window_flags(flags: int) -> int:
+    """creationflags for a child of the windowed IRA.exe.
+
+    Adds CREATE_NO_WINDOW unless the caller already chose how the child's
+    console should behave (its own visible console, detached, or no window);
+    Windows rejects CREATE_NO_WINDOW combined with those.
+    """
+    flags = int(flags or 0)
+    if flags & (_CREATE_NEW_CONSOLE | _DETACHED_PROCESS | _CREATE_NO_WINDOW):
+        return flags
+    return flags | _CREATE_NO_WINDOW
+
+
+def _hide_child_consoles() -> bool:
+    """Stop console programs started by IRA.exe from opening a black window.
+
+    IRA.exe is a windowed (GUI) exe, so it has no console. Every console
+    program it starts (powershell, cmd, ollama, git, tasklist, ...) without
+    CREATE_NO_WINDOW therefore gets a brand-new visible console window, and a
+    long-running one stays on screen until IRA exits. Running from source does
+    not show this, because launch_ira.pyw starts main.py with a hidden console
+    that the children share. Rather than patch every call site, default every
+    subprocess.Popen (subprocess.run/call/check_output and asyncio go through
+    it) to CREATE_NO_WINDOW. Callers that ask for CREATE_NEW_CONSOLE (e.g.
+    the updater's pip window) or DETACHED_PROCESS keep their behaviour.
+
+    Skipped when IRA already has a console (IRA.exe --console), so children
+    keep printing into that log window. Returns True when the patch is on.
+    """
+    if os.name != "nt":
+        return False
+    try:
+        import ctypes
+
+        if ctypes.windll.kernel32.GetConsoleWindow():
+            return False
+    except Exception:
+        pass
+    import subprocess
+
+    if getattr(subprocess.Popen, "_ira_no_window", False):
+        return True
+    original_init = subprocess.Popen.__init__
+
+    def __init__(self, *args, **kwargs):
+        # creationflags is Popen's 14th positional argument; nobody passes it
+        # that way, but leave such calls untouched rather than guess.
+        if len(args) < 14:
+            kwargs["creationflags"] = _no_window_flags(kwargs.get("creationflags", 0))
+        original_init(self, *args, **kwargs)
+
+    subprocess.Popen.__init__ = __init__
+    subprocess.Popen._ira_no_window = True
+    return True
 
 
 def _attach_console() -> None:
@@ -162,6 +223,18 @@ def _selftest(report_path: str) -> int:
             failed += 1
             lines.append(f"FAIL  {name}: {exc!r}")
             lines.append(traceback.format_exc())
+    if os.name == "nt":
+        # Child consoles must stay hidden (no black window next to IRA).
+        try:
+            import subprocess
+
+            hidden = bool(getattr(subprocess.Popen, "_ira_no_window", False))
+            code = subprocess.run(["cmd.exe", "/c", "exit 0"], timeout=30).returncode
+            ok = hidden and code == 0
+        except BaseException as exc:  # noqa: BLE001
+            ok, hidden, code = False, False, repr(exc)
+        failed += 0 if ok else 1
+        lines.append(f"{'OK  ' if ok else 'FAIL'}  hidden child consoles (patched={hidden}, cmd exit={code})")
     lines.append(f"version {_read_version(_app_dir())}")
     lines.append("RESULT " + ("PASS" if failed == 0 else f"FAIL ({failed})"))
     with open(report_path, "w", encoding="utf-8") as f:
@@ -179,6 +252,10 @@ def _setup_voice() -> int:
 
 def main() -> None:
     multiprocessing.freeze_support()  # child processes of multiprocessing
+    argv = sys.argv[1:]
+    if "--console" in argv and not (argv and argv[0] in ("-c", "-m")):
+        _attach_console()  # before the hide patch, which skips a process with a console
+    _hide_child_consoles()
     _ensure_streams()
 
     app_dir = _app_dir()
@@ -205,8 +282,6 @@ def main() -> None:
         raise SystemExit(_selftest(report))
     if "--setup-voice" in args:
         raise SystemExit(_setup_voice())
-    if "--console" in args:
-        _attach_console()
 
     sys.argv = [sys.argv[0]] + [a for a in args if a != "--console"]
     runpy.run_module("core.main", run_name="__main__", alter_sys=True)
