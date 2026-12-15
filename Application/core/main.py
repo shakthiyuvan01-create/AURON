@@ -97,6 +97,7 @@ from actions.send_message      import send_message
 from actions.reminder          import reminder
 from actions.computer_settings import computer_settings
 from core import pronunciation, push_to_talk
+from core.voice_defaults import GEMINI_VOICE, gemini_voice, kokoro_voice
 from actions.youtube_video     import youtube_video
 from actions.desktop           import desktop_control
 from actions.browser_control   import browser_control
@@ -2125,6 +2126,13 @@ class JarvisLive:
             self._kokoro_error = ""
             print("[TTS] Kokoro voice ready.")
             try:
+                from core.kokoro_setup import remove_female_voices
+                removed = remove_female_voices()
+                if removed:
+                    print(f"[TTS] Removed the old female voice: {', '.join(removed)}")
+            except Exception as e:
+                print(f"[TTS] Could not remove the old female voice: {e}")
+            try:
                 self.ui.write_log("SYS: Kokoro voice is ready.")
             except Exception:
                 pass
@@ -2157,7 +2165,7 @@ class JarvisLive:
             engine_name = str(config.get("tts_engine", "")).strip().lower()
             if engine_name in {"gemini", "kokoro"}:
                 kokoro_config = (
-                    dict(config, tts_engine="kokoro", tts_voice="af_heart")
+                    dict(config, tts_engine="kokoro", tts_voice=kokoro_voice(config.get("tts_voice")))
                     if engine_name == "gemini" else config
                 )
                 # Starts the background load; replies use other voices meanwhile.
@@ -2214,7 +2222,7 @@ class JarvisLive:
                 }],
                 "response_format": {"type": "audio"},
                 "generation_config": {
-                    "speech_config": [{"voice": (config or {}).get("gemini_tts_voice", "Aoede")}]
+                    "speech_config": [{"voice": gemini_voice((config or {}).get("gemini_tts_voice"))}]
                 },
             },
             timeout=(5, 30),
@@ -2386,7 +2394,7 @@ class JarvisLive:
         # Only the words not yet spoken go to the local voice, so nothing repeats.
         if fallback_to_local and not self._speech_cancelled(generation, token):
             feed.prepend([part for part, _ in pending])
-            kokoro_config = dict(cfg, tts_engine="kokoro", tts_voice="af_heart")
+            kokoro_config = dict(cfg, tts_engine="kokoro", tts_voice=kokoro_voice(cfg.get("tts_voice")))
             if self._kokoro_is_quick(kokoro_config):
                 self._speak_configured_tts(feed, kokoro_config, generation, token)
                 return
@@ -3911,7 +3919,7 @@ class JarvisLive:
             speech_config=types.SpeechConfig(
                 voice_config=types.VoiceConfig(
                     prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                        voice_name="Charon"
+                        voice_name=GEMINI_VOICE
                     )
                 )
             ),
