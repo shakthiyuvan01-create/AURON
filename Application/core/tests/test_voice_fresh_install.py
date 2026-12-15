@@ -151,7 +151,7 @@ def test_kokoro_used_once_loaded(monkeypatch):
     spoken = []
     player = type("P", (), {"_engine": type("E", (), {"speak": lambda self, t: spoken.append(t)})()})()
     v = _voice(monkeypatch, lambda config: player)
-    cfg = {"tts_engine": "kokoro", "tts_voice": "af_heart"}
+    cfg = {"tts_engine": "kokoro", "tts_voice": "am_michael"}
     assert v._kokoro_player_if_ready(cfg) is None      # starts the background load
     for _ in range(50):
         if v._kokoro_player_if_ready(cfg) is player:

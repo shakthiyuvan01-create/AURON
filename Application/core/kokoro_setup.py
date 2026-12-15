@@ -27,8 +27,14 @@ from typing import Callable, Iterable, List, Optional
 
 REPO_ID = "hexgrad/Kokoro-82M"
 MODEL_FILES = ("config.json", "kokoro-v1_0.pth")
-# af_heart is IRA's default and the voice every fallback path uses.
-DEFAULT_VOICES = ("af_heart",)
+try:
+    from core.voice_defaults import KOKORO_VOICE, is_male_kokoro_voice
+except ImportError:  # run directly as a script from Setup IRA.bat
+    from voice_defaults import KOKORO_VOICE, is_male_kokoro_voice
+
+# am_michael is IRA's default and the voice every fallback path uses.
+# IRA speaks with male voices only, so female voices are never fetched.
+DEFAULT_VOICES = (KOKORO_VOICE,)
 SPACY_MODEL = "en_core_web_sm"
 APPROX_TOTAL_MB = 330
 
@@ -70,7 +76,7 @@ def _voices(voices: Optional[Iterable[str]]) -> List[str]:
     out: List[str] = []
     for v in list(DEFAULT_VOICES) + list(voices or []):
         v = (v or "").strip().lower()
-        if v and set(v) <= _VOICE_OK and v not in out:
+        if v and set(v) <= _VOICE_OK and is_male_kokoro_voice(v) and v not in out:
             out.append(v)
     return out
 
@@ -222,12 +228,44 @@ def download(on_progress: Optional[ProgressFn] = None,
     if not _install_spacy_model(report):
         return False
 
+    removed = remove_female_voices()
+    if removed:
+        report(Progress(f"Removed the old female voice: {', '.join(removed)}"))
+
     ok = is_ready(voices)
     report(Progress("IRA's offline voice is ready" if ok else "Voice is not complete yet"))
     return ok
 
 
-def verify(voice: str = "af_heart") -> Optional[str]:
+def remove_female_voices() -> List[str]:
+    """Delete female Kokoro voice files (af_heart and the like) from the cache.
+
+    Older IRA versions downloaded af_heart. Returns the names of the voices removed.
+    Only files inside the Kokoro model's own cache folder are touched.
+    """
+    try:
+        repo = _blobs_dir().parent
+    except Exception:
+        return []
+    removed: List[str] = []
+    for snap_voices in repo.glob("snapshots/*/voices"):
+        for f in snap_voices.glob("*.pt"):
+            if is_male_kokoro_voice(f.stem):
+                continue
+            try:
+                target = f.resolve()
+                f.unlink()
+                # A symlinked snapshot points at a blob; remove that copy too.
+                if target != f and repo in target.parents and target.is_file():
+                    target.unlink()
+            except OSError:
+                continue
+            if f.stem not in removed:
+                removed.append(f.stem)
+    return removed
+
+
+def verify(voice: str = KOKORO_VOICE) -> Optional[str]:
     """Load Kokoro offline and render one word. Returns an error string, or None if OK."""
     os.environ["HF_HUB_OFFLINE"] = "1"
     try:
@@ -258,7 +296,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     import argparse
     ap = argparse.ArgumentParser(description="Download IRA's offline Kokoro voice.")
     ap.add_argument("--voice", action="append", default=[],
-                    help="extra Kokoro voice to fetch, e.g. bf_emma (af_heart is always fetched)")
+                    help="extra male Kokoro voice to fetch, e.g. bm_george (am_michael is always fetched)")
     ap.add_argument("--no-verify", action="store_true",
                     help="skip the test that loads Kokoro and renders one word")
     ap.add_argument("--check", action="store_true",

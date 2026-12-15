@@ -81,7 +81,8 @@ def save_assistant_config(assistant_name: str, user_name: str) -> None:
     CONFIG_FILE.write_text(json.dumps(data, indent=4), encoding="utf-8")
 
 # ── Assistant voice ──────────────────────────────────────────────────────────
-AVAILABLE_VOICES = ["Charon", "Puck", "Kore", "Fenrir", "Aoede"]
+# Male voices only; see core/voice_defaults.py.
+AVAILABLE_VOICES = ["Charon", "Puck", "Fenrir", "Orus"]
 DEFAULT_VOICE    = "Charon"
 
 def get_voice() -> str:

@@ -147,7 +147,7 @@ class KokoroStreamTests(unittest.TestCase):
 
     def _engine(self, speed=1.2):
         engine = tts.KokoroTTSEngine.__new__(tts.KokoroTTSEngine)
-        engine.voice, engine.speed = "af_heart", speed
+        engine.voice, engine.speed = "am_michael", speed
         engine._pipeline = FakePipeline()
         engine._lock = threading.Lock()
         engine._stop_event = threading.Event()
