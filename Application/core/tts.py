@@ -19,6 +19,8 @@ from typing import Callable, Optional
 import numpy as np
 import sounddevice as sd
 
+from core.voice_defaults import KOKORO_VOICE, kokoro_voice
+
 
 
 # USE_TF=0 stops transformers from importing TensorFlow (saves 4-8 s startup).
@@ -901,7 +903,7 @@ class KokoroTTSEngine:
     the first real speak() call has zero compilation overhead.
     """
 
-    def __init__(self, voice: str = "af_heart", speed: float = 1.0):
+    def __init__(self, voice: str = KOKORO_VOICE, speed: float = 1.0):
         self.voice     = voice
         self.speed     = speed
         # Seconds to render a short opening phrase; measured at warmup.
@@ -1070,7 +1072,7 @@ class KokoroOnnxEngine:
         import importlib.util
         return importlib.util.find_spec("kokoro_onnx") is not None
 
-    def __init__(self, voice: str = "af_heart", speed: float = 1.0):
+    def __init__(self, voice: str = KOKORO_VOICE, speed: float = 1.0):
         from kokoro_onnx import Kokoro
         self.voice = voice
         self.speed = speed
@@ -1243,7 +1245,7 @@ def create_tts_player(config: dict) -> TTSPlayer:
     engine_name = config.get("tts_engine", "edgetts").lower()
     speed = speech_speed(config)
     if engine_name == "kokoro":
-        voice  = config.get("tts_voice", "af_heart")
+        voice  = kokoro_voice(config.get("tts_voice"))
         engine = None
         if KokoroOnnxEngine.configured():
             try:

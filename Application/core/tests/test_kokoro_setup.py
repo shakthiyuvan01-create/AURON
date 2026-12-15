@@ -18,7 +18,7 @@ def fake_hub(tmp_path, monkeypatch):
     blobs.mkdir()
     cached: set = set()
     calls: list = []
-    sizes = {"config.json": 2_000, "kokoro-v1_0.pth": 300_000, "voices/af_heart.pt": 50_000}
+    sizes = {"config.json": 2_000, "kokoro-v1_0.pth": 300_000, "voices/am_michael.pt": 50_000}
 
     def fake_download(repo_id, filename, **_):
         assert repo_id == ks.REPO_ID
@@ -38,14 +38,14 @@ def fake_hub(tmp_path, monkeypatch):
 
 
 def test_needed_files_always_include_default_voice_and_reject_bad_names():
-    files = ks.needed_files(["bf_emma", "../evil", "AF_HEART"])
-    assert files == ["config.json", "kokoro-v1_0.pth", "voices/af_heart.pt", "voices/bf_emma.pt"]
+    files = ks.needed_files(["bm_george", "../evil", "AM_MICHAEL", "af_heart", "bf_emma"])
+    assert files == ["config.json", "kokoro-v1_0.pth", "voices/am_michael.pt", "voices/bm_george.pt"]
 
 
 def test_download_fetches_missing_files_and_reports_progress(fake_hub):
     seen = []
     assert ks.download(seen.append) is True
-    assert fake_hub["calls"] == ["config.json", "kokoro-v1_0.pth", "voices/af_heart.pt"]
+    assert fake_hub["calls"] == ["config.json", "kokoro-v1_0.pth", "voices/am_michael.pt"]
     total = sum(fake_hub["sizes"].values())
     sized = [p for p in seen if p.total_bytes]
     assert sized and all(p.total_bytes == total for p in sized)
@@ -102,9 +102,22 @@ def test_cached_reads_a_real_hugging_face_cache_layout(tmp_path, monkeypatch):
     snap = repo / "snapshots" / "abc123"
     (snap / "voices").mkdir(parents=True)
     (snap / "config.json").write_text("{}")
-    (snap / "voices" / "af_heart.pt").write_bytes(b"x")
+    (snap / "voices" / "am_michael.pt").write_bytes(b"x")
     monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
     assert ks._cached("config.json")
-    assert ks._cached("voices/af_heart.pt")
+    assert ks._cached("voices/am_michael.pt")
     assert ks.missing_files() == ["kokoro-v1_0.pth"]
     assert ks._blobs_dir() == repo / "blobs"
+
+
+def test_remove_female_voices_keeps_male_voices(tmp_path, monkeypatch):
+    from huggingface_hub import constants
+    repo = tmp_path / ("models--" + ks.REPO_ID.replace("/", "--"))
+    voices = repo / "snapshots" / "abc123" / "voices"
+    voices.mkdir(parents=True)
+    for name in ("af_heart", "bf_emma", "am_michael", "bm_george"):
+        (voices / f"{name}.pt").write_bytes(b"x")
+    monkeypatch.setattr(constants, "HF_HUB_CACHE", str(tmp_path))
+    assert sorted(ks.remove_female_voices()) == ["af_heart", "bf_emma"]
+    assert sorted(p.stem for p in voices.glob("*.pt")) == ["am_michael", "bm_george"]
+    assert ks.remove_female_voices() == []
