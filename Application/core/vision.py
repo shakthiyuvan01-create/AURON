@@ -86,7 +86,7 @@ def _openrouter(prompt, image_b64, mime):
         raise LookupError("OPENROUTER_API_KEY not set")
     return _openai_compatible(os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"), key,
                               os.getenv("OPENROUTER_VISION_MODEL", "google/gemma-4-26b-a4b-it:free"),
-                              prompt, image_b64, mime, {"X-Title": "IRA"})
+                              prompt, image_b64, mime, {"X-Title": "AURON"})
 
 
 def _groq(prompt, image_b64, mime):

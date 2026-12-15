@@ -26,7 +26,7 @@ from core.config import get_config, is_windows, is_mac, is_linux
 
 def _get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 
@@ -222,7 +222,7 @@ def image_generator(
     session_memory=None,
     speak=None,
 ) -> str:
-    """Tool entry point called by IRA's tool execution system."""
+    """Tool entry point called by AURON's tool execution system."""
     params = parameters or {}
     prompt = params.get("prompt", "").strip()
 

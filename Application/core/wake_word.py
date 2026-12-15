@@ -1,5 +1,5 @@
 """
-Local wake-word detection for IRA ("Hey Jarvis").
+Local wake-word detection for AURON ("Hey Jarvis").
 
 Design goals:
   • ZERO cost when the feature is off — openwakeword is imported ONLY inside

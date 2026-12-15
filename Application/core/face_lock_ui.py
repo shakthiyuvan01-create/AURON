@@ -1,4 +1,4 @@
-"""Face-scan lock screen shown over IRA's main window right after it opens.
+"""Face-scan lock screen shown over AURON's main window right after it opens.
 
 First launch : scans and enrolls the owner's face.
 Later launches: scans and unlocks only for the enrolled face.

@@ -11,7 +11,7 @@ from config import is_windows, is_mac, is_linux
 
 def _get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 
@@ -188,7 +188,7 @@ def _parse_flights_with_gemini(
         flights  = json.loads(text)
         return flights if isinstance(flights, list) else []
     except Exception as e:
-        print(f"[FlightFinder] Gemini parse failed, trying IRA's provider chain: {e}")
+        print(f"[FlightFinder] Gemini parse failed, trying AURON's provider chain: {e}")
     try:
         from core.providers import AI
         text = AI.generate(prompt, system="Return ONLY a valid JSON array, no prose.", max_tokens=1200, temperature=0.1)

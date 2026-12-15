@@ -55,7 +55,7 @@ class NumberedCanvas(canvas.Canvas):
         # Header / Footer text
         self.setFont("Helvetica-Bold", 8)
         self.setFillColor(colors.HexColor("#00f0ff"))
-        self.drawString(0.6*inch, 10.55*inch, "PROJECT IRA // ENTERPRISE TECHNICAL MANUAL v1.0")
+        self.drawString(0.6*inch, 10.55*inch, "PROJECT AURON // ENTERPRISE TECHNICAL MANUAL v1.0")
         
         self.setFont("Helvetica", 8)
         self.setFillColor(colors.HexColor("#94a3b8"))
@@ -109,7 +109,7 @@ class NumberedCanvas(canvas.Canvas):
         self.restoreState()
 
 def build_pdf():
-    pdf_path = "D:/IRA_User_Manual_HighDensity.pdf"
+    pdf_path = "D:/AURON_User_Manual_HighDensity.pdf"
     doc = SimpleDocTemplate(
         pdf_path,
         pagesize=letter,
@@ -193,7 +193,7 @@ def build_pdf():
 
     # COVER PAGE
     story.append(Spacer(1, 1.5*inch))
-    story.append(Paragraph("IRA // INTELLIGENT RESPONSE AGENT", title_style))
+    story.append(Paragraph("AURON // INTELLIGENT RESPONSE AGENT", title_style))
     story.append(Paragraph("Enterprise Technical Reference & High-Density User Manual", subtitle_style))
     story.append(Spacer(1, 0.5*inch))
     
@@ -217,8 +217,8 @@ def build_pdf():
 
     # CHAPTER 1: SYSTEM OVERVIEW
     story.append(Paragraph("Chapter 1: System Overview", h1_style))
-    story.append(Paragraph("IRA (Intelligent Response Agent) is a state-of-the-art cross-platform desktop AI assistant designed from the ground up for high-performance workflows, deep local memory integration, and seamless multimodal execution.", body_style))
-    story.append(Paragraph("Built with a PyQt6 native frontend and a robust asynchronous backend, IRA bridges the gap between local system control and cloud-scale artificial intelligence models.", body_style))
+    story.append(Paragraph("AURON (Intelligent Response Agent) is a state-of-the-art cross-platform desktop AI assistant designed from the ground up for high-performance workflows, deep local memory integration, and seamless multimodal execution.", body_style))
+    story.append(Paragraph("Built with a PyQt6 native frontend and a robust asynchronous backend, AURON bridges the gap between local system control and cloud-scale artificial intelligence models.", body_style))
     
     story.append(Paragraph("Key Architectural Pillars:", h2_style))
     story.append(Paragraph("• <b>Native PyQt6 Interface:</b> Hardware-accelerated rendering with a custom Cyberpunk design system.", body_style))
@@ -250,7 +250,7 @@ def build_pdf():
 
     # CHAPTER 2: ARCHITECTURE & DATA FLOW
     story.append(Paragraph("Chapter 2: Architecture & Data Flow", h1_style))
-    story.append(Paragraph("The IRA architecture follows a decoupled asynchronous model. User inputs (text, voice, or hotkey triggers) are processed through specialized ingestion pipelines before reaching the central reasoning engine.", body_style))
+    story.append(Paragraph("The AURON architecture follows a decoupled asynchronous model. User inputs (text, voice, or hotkey triggers) are processed through specialized ingestion pipelines before reaching the central reasoning engine.", body_style))
     
     story.append(Paragraph("Processing Pipeline Stages:", h2_style))
     story.append(Paragraph("1. <b>Ingestion Layer:</b> Captures audio via Wasapi/PyAudio, text via PyQt6 input fields, or system hooks via global hotkeys.", body_style))
@@ -259,14 +259,14 @@ def build_pdf():
     story.append(Paragraph("4. <b>Action Execution:</b> If the model requests tool execution, the action loader validates and runs the tool in a secure sandbox.", body_style))
 
     story.append(Paragraph("Data Flow Verification Snippet (`core/main.py`):", h2_style))
-    code_snippet = """class IRACoreSystem:\n    def __init__(self):\n        self.memory = MemoryStore()\n        self.llm = LLMClient()\n        self.plugins = PluginManager()\n\n    def process_prompt(self, text: str):\n        context = self.memory.query(text)\n        response = self.llm.generate(text, context=context)\n        return response"""
+    code_snippet = """class AURONCoreSystem:\n    def __init__(self):\n        self.memory = MemoryStore()\n        self.llm = LLMClient()\n        self.plugins = PluginManager()\n\n    def process_prompt(self, text: str):\n        context = self.memory.query(text)\n        response = self.llm.generate(text, context=context)\n        return response"""
     story.append(Paragraph(code_snippet.replace('\n', '<br/>').replace(' ', '&nbsp;'), code_style))
     
     story.append(PageBreak())
 
     # CHAPTER 3: COMPLETE FEATURES & MODULES
     story.append(Paragraph("Chapter 3: Complete Features & Modules", h1_style))
-    story.append(Paragraph("IRA includes over 46 specialized modules and tools designed for high-end desktop productivity. Below is the complete functional inventory.", body_style))
+    story.append(Paragraph("AURON includes over 46 specialized modules and tools designed for high-end desktop productivity. Below is the complete functional inventory.", body_style))
 
     features = [
         ("Voice Assistant Engine", "Supports real-time STT/TTS with low latency using local or cloud providers."),
@@ -318,15 +318,15 @@ def build_pdf():
 
     # CHAPTER 5: INSTALLATION & SETUP
     story.append(Paragraph("Chapter 5: Installation & Setup Guide", h1_style))
-    story.append(Paragraph("Follow these steps to deploy IRA on Windows 11 with optimal performance.", body_style))
+    story.append(Paragraph("Follow these steps to deploy AURON on Windows 11 with optimal performance.", body_style))
     
     story.append(Paragraph("Step 1: Prerequisites", h2_style))
     story.append(Paragraph("Ensure Python 3.10+ and Git are installed. All packages should be deployed on the D: drive to preserve C: drive space.", body_style))
 
     story.append(Paragraph("Step 2: Clone and Configure", h2_style))
     install_commands = """cd D:\\<br/>
-git clone https://github.com/sy-industries/IRA.git<br/>
-cd IRA<br/>
+git clone https://github.com/sy-industries/AURON.git<br/>
+cd AURON<br/>
 python -m venv .venv<br/>
 .venv\\Scripts\\activate<br/>
 pip install -r requirements.txt"""
@@ -338,7 +338,7 @@ pip install -r requirements.txt"""
 
     # CHAPTER 6: CONFIGURATION REFERENCE
     story.append(Paragraph("Chapter 6: Configuration Reference", h1_style))
-    story.append(Paragraph("IRA uses a centralized configuration manager (`core/config_manager.py`) backed by environment variables.", body_style))
+    story.append(Paragraph("AURON uses a centralized configuration manager (`core/config_manager.py`) backed by environment variables.", body_style))
 
     config_data = [
         [Paragraph("<b>Variable</b>", body_style), Paragraph("<b>Type</b>", body_style), Paragraph("<b>Default</b>", body_style), Paragraph("<b>Description</b>", body_style)],
@@ -376,7 +376,7 @@ pip install -r requirements.txt"""
         story.append(Spacer(1, 0.1*inch))
 
     doc.build(story, canvasmaker=NumberedCanvas)
-    print("PDF build complete: D:/IRA_User_Manual_HighDensity.pdf")
+    print("PDF build complete: D:/AURON_User_Manual_HighDensity.pdf")
 
 if __name__ == "__main__":
     build_pdf()

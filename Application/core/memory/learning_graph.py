@@ -1,8 +1,8 @@
 """
-memory/learning_graph.py — Learning graph for IRA.
+memory/learning_graph.py — Learning graph for AURON.
 
 Tracks connections between memory entries and skills/actions to visualize
-what IRA knows and how knowledge is linked.
+what AURON knows and how knowledge is linked.
 
 Provides:
   - SkillNode: tracks a skill/action with metadata
@@ -24,7 +24,7 @@ from typing import Any, Dict, List, Optional
 
 @dataclass
 class SkillNode:
-    """A skill or action that IRA can perform."""
+    """A skill or action that AURON can perform."""
     name: str
     category: str = "general"
     source: str = "builtin"
@@ -68,7 +68,7 @@ def _overlap(text_a: str, text_b: str) -> float:
 
 class LearningGraph:
     """
-    Builds and maintains a graph of what IRA knows and can do.
+    Builds and maintains a graph of what AURON knows and can do.
 
     Nodes:
       - Memory entries (from MEMORY.md and USER.md)
@@ -81,7 +81,7 @@ class LearningGraph:
     def __init__(self, memory_dir: Optional[Path] = None):
         if memory_dir is None:
             import sys
-            base = Path(__import__("os").environ.get("IRA_APP_DIR") or Path(sys.executable).parent) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+            base = Path(__import__("os").environ.get("AURON_APP_DIR") or Path(sys.executable).parent) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
             memory_dir = base / "memory"
         self._memory_dir = memory_dir
         self._skill_nodes: Dict[str, SkillNode] = {}

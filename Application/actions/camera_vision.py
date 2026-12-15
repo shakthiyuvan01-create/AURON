@@ -1,6 +1,6 @@
-"""Live webcam vision: "Ira, what are you seeing through my camera?"
+"""Live webcam vision: "Auron, what are you seeing through my camera?"
 
-One voice route for every way of asking IRA to look through the webcam:
+One voice route for every way of asking AURON to look through the webcam:
 "what do you see", "look at me", "what am I wearing", "who is in front of the
 camera", "describe me in detail", and follow-ups such as "and now?" that grab a
 fresh frame. "Keep watching" holds the camera open and speaks only when the
@@ -49,7 +49,7 @@ _DETAIL_RE = re.compile(r"\b(?:in\s+detail|detailed|more\s+detail|describe\s+eve
 _NOT_CAMERA_RE = re.compile(r"\b(?:screen|monitor|display|desktop|calorie|calories|nutrition|"
                             r"food|meal|image\s+file|picture\s+file|photo\s+file)\b", re.IGNORECASE)
 
-_WAKE_RE = re.compile(r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:the\s+ira|ira|aira|iris)\b\s*[,;:.!]?\s*", re.IGNORECASE)
+_WAKE_RE = re.compile(r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:the\s+(?:auron|aaron|aron|arun|ira)|auron|aaron|aron|arun|ira|aira|iris)\b\s*[,;:.!]?\s*", re.IGNORECASE)
 
 FOLLOW_UP_WINDOW = 120.0  # seconds after a camera look in which "and now?" means "look again"
 _last_look = 0.0
@@ -77,7 +77,7 @@ def match(text: str) -> dict | None:
 # ── Capture ──────────────────────────────────────────────────────────────────
 
 class CameraError(RuntimeError):
-    """A capture problem with a sentence IRA can say out loud."""
+    """A capture problem with a sentence AURON can say out loud."""
 
 
 def _friendly(exc: Exception) -> str:
@@ -121,7 +121,7 @@ def _prompt(question: str, detail: bool) -> str:
     length = ("Describe what you see in detail, in up to six spoken sentences."
               if detail else "Answer in one or two short spoken sentences.")
     return (
-        "You are IRA, a voice assistant looking at the user live through their webcam. "
+        "You are AURON, a voice assistant looking at the user live through their webcam. "
         "The person in the frame is almost certainly the user, so speak to them as 'you'. "
         f"{length} Plain speech only: no lists, no markdown, no preamble like 'In this image'. "
         "Don't call the user by any name and don't guess anyone's name; describe people instead. Don't ask questions back. If the picture is dark or blurry, say so.\n"
@@ -195,7 +195,7 @@ class _Watcher:
             return _friendly(RuntimeError("could not be opened"))
         self._stop.clear()
         self._thread = threading.Thread(target=self._run, args=(cap, speak), daemon=True,
-                                        name="IRA-camera-watch")
+                                        name="AURON-camera-watch")
         self._thread.start()
         return "Okay, I'm watching through your camera. I'll speak up when something changes. Say stop watching to end."
 
@@ -237,7 +237,7 @@ class _Watcher:
                 changed = baseline is None or float(np.mean(np.abs(small - baseline))) > self.CHANGE
                 if changed and time.monotonic() - last_spoken_at >= self.MIN_GAP and ok:
                     prompt = (_prompt("What do you see?", False) if baseline is None else
-                              "You are IRA, watching the user live through their webcam. Earlier you said: "
+                              "You are AURON, watching the user live through their webcam. Earlier you said: "
                               f"\"{last_said}\". In one short spoken sentence, say what has meaningfully changed. "
                               "If nothing important changed (only lighting, small movements or noise), "
                               "reply exactly: NO_CHANGE")

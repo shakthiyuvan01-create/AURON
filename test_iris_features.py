@@ -83,7 +83,7 @@ except Exception as e:
 
 print("=" * 60)
 print("\nTest Summary:")
-print("All IRIS features have been added to your IRA project!")
+print("All IRIS features have been added to your AURON project!")
 print("\nNext Steps:")
 print("1. Install dependencies: pip install PyQt6-WebEngine requests numpy pyautogui")
 print("2. Integrate tools into main.py (already done for auto_heal)")

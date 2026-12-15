@@ -21,7 +21,7 @@ contacts.example.json) or the "contacts" key of the user profile:
     {"Raju": "+91 98765 43210", "Amma": "+91 ..."}
 Names match loosely: "raju", "Raju anna" and "Rajoo" all find "Raju".
 
-Calling needs COMPUTER CONTROL on, like every other click IRA makes.
+Calling needs COMPUTER CONTROL on, like every other click AURON makes.
 """
 from __future__ import annotations
 
@@ -39,7 +39,7 @@ PHONE_LINK_APP = r"shell:AppsFolder\Microsoft.YourPhone_8wekyb3d8bbwe!App"
 # ── Recognising a call request ─────────────────────────────────────────────
 
 _CALL = re.compile(
-    r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:ira\s*[,:;]?\s+)?(?:please\s+|can\s+you\s+|could\s+you\s+)?"
+    r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:(?:auron|aaron|aron|arun|ira)\s*[,:;]?\s+)?(?:please\s+|can\s+you\s+|could\s+you\s+)?"
     r"(?:(?P<video>video\s+)?call|phone|ring|dial|make\s+a\s+(?P<video2>video\s+)?call\s+to)\s+"
     r"(?P<who>.+?)"
     r"(?:\s+(?:on|using|via|through|in|with)\s+(?P<app>whats\s*app|phone\s*link|(?:my\s+)?phone|mobile))?"
@@ -292,7 +292,7 @@ def agent_task(name: str, number: str, app: str, video: bool) -> str:
 def handle(command: dict, *, log: Callable[[str], None] = print,
            start_task: Callable[[str], str] | None = None,
            steps: _Steps | None = None, book: dict[str, str] | None = None) -> str:
-    """Place the call. Returns what IRA should say."""
+    """Place the call. Returns what AURON should say."""
     from core import mouse_control
     if not mouse_control.is_enabled():
         return mouse_control.OFF_MESSAGE

@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>IRA Knowledge Galaxy</title>
+<title>AURON Knowledge Galaxy</title>
 <style>
   :root { --bg:#000; --panel:rgba(14,17,26,0.78); --border:rgba(255,255,255,0.09); --text:#e8eaf0;
           --muted:#98a2b5; --accent:#7c9cff; --gold:#f5c97a; --radius:14px; --ease:cubic-bezier(.2,.7,.2,1);
@@ -101,7 +101,7 @@
   <div id="bar" class="panel">
     <div id="status"><span class="pip"></span><span id="sLine">ready</span></div>
     <input id="q" autocomplete="off" spellcheck="false" placeholder="Ask your notes, or “remember that …”">
-    <button class="btn" id="mic" title="Speak (IRA's microphone)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <button class="btn" id="mic" title="Speak (AURON's microphone)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button class="btn" id="send" title="Ask (Enter)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   </div>
 </div>
@@ -112,7 +112,7 @@
 (() => {
   const $ = id => document.getElementById(id);
   const PALETTE = ['#7c9cff','#5ee7d0','#ff8fab','#f5c97a','#b18cff','#6fd3ff','#ff9f6b','#9be36d','#ff6b9a','#7ef0a8','#ffd36b','#8ab4ff'];
-  const state = { data:{nodes:[],links:[]}, colors:{}, adj:new Map(), hl:new Set(), focus:null, objs:new Map(), lastUser:0, ira:null, pulses:[] };
+  const state = { data:{nodes:[],links:[]}, colors:{}, adj:new Map(), hl:new Set(), focus:null, objs:new Map(), lastUser:0, auron:null, pulses:[] };
 
   // ── textures and materials (shared, cached) ─────────────────────────────
   function glowTexture() {
@@ -283,18 +283,18 @@
     const text = $('q').value.trim(); if (!text) return;
     $('q').value = ''; touch();
     showYou(text); setStatus('thinking…', 'thinking');
-    if (state.ira) state.ira.submit(text); else setStatus('IRA is not connected', '');
+    if (state.auron) state.auron.submit(text); else setStatus('AURON is not connected', '');
   }
   $('send').onclick = submit;
   $('q').addEventListener('keydown', e => { if (e.key === 'Enter') submit(); e.stopPropagation(); });
   let micTimer = 0;
   $('mic').onclick = () => {
-    touch(); setStatus('listening…', 'listening'); if (state.ira) state.ira.listen();
+    touch(); setStatus('listening…', 'listening'); if (state.auron) state.auron.listen();
     clearTimeout(micTimer); micTimer = setTimeout(() => { if ($('status').className === 'listening') setStatus('ready', ''); }, 20000);
   };
   function showYou(text) { $('aYou').textContent = 'You: ' + text; $('aText').textContent = '…'; $('aSrcs').innerHTML = ''; $('answer').classList.add('show'); }
 
-  // ── public API (called by IRA) ──────────────────────────────────────────
+  // ── public API (called by AURON) ──────────────────────────────────────────
   window.Galaxy = {
     load(g) {
       state.colors = {};
@@ -362,9 +362,9 @@
 
   function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;' }[c])); }
 
-  // ── connect to IRA ──────────────────────────────────────────────────────
+  // ── connect to AURON ──────────────────────────────────────────────────────
   if (window.qt && window.qt.webChannelTransport && window.QWebChannel) {
-    new QWebChannel(qt.webChannelTransport, ch => { state.ira = ch.objects.ira; state.ira.ready(); });
+    new QWebChannel(qt.webChannelTransport, ch => { state.auron = ch.objects.auron; state.auron.ready(); });
   }
 })();
 </script>

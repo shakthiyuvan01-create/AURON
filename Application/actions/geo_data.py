@@ -1,4 +1,4 @@
-"""Place and live-map data for IRA's globe, from free public services.
+"""Place and live-map data for AURON's globe, from free public services.
 
   * places          OpenStreetMap Nominatim
   * driving routes  OSRM demo server
@@ -9,7 +9,7 @@
   * rain radar      RainViewer
 
 Each function returns plain dicts/lists and raises GeoError with a sentence
-IRA can say when a lookup fails.
+AURON can say when a lookup fails.
 """
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ from functools import lru_cache
 
 import requests
 
-_HEADERS = {"User-Agent": "IRA-desktop-assistant/1.0 (globe)"}
+_HEADERS = {"User-Agent": "AURON-desktop-assistant/1.0 (globe)"}
 _EARTH_KM = 6371.0
 _CRUISE_KMH = 820
 _TAXI_AND_CLIMB_MIN = 30

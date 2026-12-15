@@ -5,7 +5,7 @@ from pathlib import Path
 
 def get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 
@@ -54,8 +54,8 @@ def is_configured() -> bool:
 
 
 def get_assistant_name() -> str:
-    """Return the configured assistant name, or 'IRA' if not set."""
-    return load_api_keys().get("assistant_name", "IRA") or "IRA"
+    """Return the configured assistant name, or 'AURON' if not set."""
+    return load_api_keys().get("assistant_name", "AURON") or "AURON"
 
 def get_user_name() -> str:
     """Return the configured user name for addressing."""
@@ -76,7 +76,7 @@ def save_assistant_config(assistant_name: str, user_name: str) -> None:
             data = json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
         except Exception:
             data = {}
-    data["assistant_name"] = assistant_name.strip() or "IRA"
+    data["assistant_name"] = assistant_name.strip() or "AURON"
     data["user_name"] = user_name.strip()
     CONFIG_FILE.write_text(json.dumps(data, indent=4), encoding="utf-8")
 

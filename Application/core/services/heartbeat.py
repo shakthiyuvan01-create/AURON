@@ -1,7 +1,7 @@
 """
 services/heartbeat.py — autonomous self-maintenance loop (ported from Aurum).
 
-On a timer, IRA reads its recent conversation activity, compares it against
+On a timer, AURON reads its recent conversation activity, compares it against
 MEMORY.md (from the persona system), and rewrites memory to capture durable
 new facts.
 
@@ -26,7 +26,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent.parent
 _heartbeat_lock = threading.Lock()
 
 MAINTENANCE_SYSTEM_PROMPT = (
-    "You are IRA's maintenance brain. Your job is to keep MEMORY.md accurate.\n\n"
+    "You are AURON's maintenance brain. Your job is to keep MEMORY.md accurate.\n\n"
     "Read RECENT_ACTIVITY below, compare against "
     "CURRENT_MEMORY_MD, then:\n"
     "- If the activity contains durable facts not yet in MEMORY.md, output the FULL "

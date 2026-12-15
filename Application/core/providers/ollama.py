@@ -1,6 +1,6 @@
 """providers/ollama.py -- Local Ollama provider (chat, text and tool calls).
 
-Talks to Ollama's native /api/chat endpoint so IRA can set the context window,
+Talks to Ollama's native /api/chat endpoint so AURON can set the context window,
 turn off Qwen3 "thinking" output for snappy voice replies, and run function
 tools fully offline.
 
@@ -17,10 +17,10 @@ Configuration (all optional, read from the ignored .env):
     OLLAMA_CORE_TOOLS  Comma-separated core tools (always sent, same order).
     OLLAMA_EXTRA_TOOLS Request-specific tools added after the core (default 3).
     OLLAMA_AUTOSTART   1 to launch "ollama serve" when it is not running (default 1).
-                       IRA only launches it when a local model is the one the
+                       AURON only launches it when a local model is the one the
                        user picked (it leads AI_PROVIDER_ORDER); as a fallback
                        behind cloud models Ollama is used only if already running.
-                       An "ollama serve" that IRA launched is stopped when IRA closes.
+                       An "ollama serve" that AURON launched is stopped when AURON closes.
     OLLAMA_EXE         Full path to ollama.exe if it is not on PATH.
 """
 from __future__ import annotations
@@ -50,7 +50,7 @@ _STOPWORDS = {
     "the", "and", "for", "you", "your", "with", "this", "that", "use", "can",
     "please", "what", "when", "from", "into", "are", "was", "will", "how",
     "about", "any", "all", "not", "but", "have", "has", "one", "get", "set",
-    "ira", "could", "would", "should", "some", "them", "then", "than", "also",
+    "auron", "could", "would", "should", "some", "them", "then", "than", "also",
 }
 # The local model always sees these tools, in this order, so the start of every
 # prompt is identical and Ollama can reuse its cache (override: OLLAMA_CORE_TOOLS).
@@ -71,7 +71,7 @@ def _env_int(name: str, default: int) -> int:
 def local_model_selected() -> bool:
     """True when the user picked a local model: Ollama or local GGUF leads the order.
 
-    Only then may IRA start a local model server or keep a model loaded for
+    Only then may AURON start a local model server or keep a model loaded for
     long. Behind cloud models, a local model is a fallback that is used only
     if the user already has it running.
     """
@@ -81,7 +81,7 @@ def local_model_selected() -> bool:
 
 
 def _stop_process_tree(proc) -> None:
-    """Stop a server IRA launched, with the model runners it started."""
+    """Stop a server AURON launched, with the model runners it started."""
     if proc is None or proc.poll() is not None:
         return
     try:
@@ -114,7 +114,7 @@ class OllamaProvider(Provider):
 
     _start_lock = threading.Lock()
     _start_attempted = False
-    _process = None                # the "ollama serve" IRA launched, if any
+    _process = None                # the "ollama serve" AURON launched, if any
     _cache_lock = threading.Lock()
     _tags: tuple[float, set[str]] = (0.0, set())
     _capabilities: dict[str, set[str]] = {}
@@ -187,7 +187,7 @@ class OllamaProvider(Provider):
             except OSError:
                 return False
             atexit.register(self.shutdown)
-            log.info("Started ollama serve (local model selected); it stops when IRA closes")
+            log.info("Started ollama serve (local model selected); it stops when AURON closes")
         deadline = time.monotonic() + 15
         while time.monotonic() < deadline:
             if self._fetch_tags(timeout=1.0) is not None:
@@ -196,7 +196,7 @@ class OllamaProvider(Provider):
         return False
 
     def shutdown(self) -> None:
-        """Unload the model and stop the "ollama serve" IRA launched. A server
+        """Unload the model and stop the "ollama serve" AURON launched. A server
         the user started themselves is left running."""
         proc = OllamaProvider._process
         if proc is None or proc.poll() is not None:

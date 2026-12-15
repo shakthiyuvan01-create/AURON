@@ -1,18 +1,18 @@
 """Knowledge Galaxy engine: notes → graph, ask-your-notes, and "remember that" captures.
 
-Pure Python (standard library + IRA's existing provider chain), so it can be
+Pure Python (standard library + AURON's existing provider chain), so it can be
 tested without Qt. The galaxy window and voice commands sit on top of this.
 
   * scan()      reads every .md file in the notes folder into a graph:
                 nodes (numeric id == index), grouped by folder, ~700-char excerpts,
                 links when one note names another's title or they share [[wikilinks]].
   * ask()       scores notes by keyword overlap (title words weigh extra), sends the
-                top 6 to IRA's LLM fallback chain, keeps a short per-session history,
+                top 6 to AURON's LLM fallback chain, keeps a short per-session history,
                 and returns {"answer", "nodes", "about_notes"}.
   * remember()  writes a real .md note into captures/ and returns the new node,
                 its links and the most related existing node.
 
-Settings and IRA's own captures live in Application/Data/Knowledge Galaxy
+Settings and AURON's own captures live in Application/Data/Knowledge Galaxy
 (ignored by Git).
 """
 from __future__ import annotations
@@ -27,7 +27,7 @@ from collections import Counter
 from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parents[1]
-IRA_ROOT = APP_DIR.parent
+AURON_ROOT = APP_DIR.parent
 DATA_DIR = APP_DIR / "Data" / "Knowledge Galaxy"
 SETTINGS_PATH = DATA_DIR / "settings.json"
 
@@ -48,7 +48,7 @@ having he her here hers herself him himself his how i if in into is it its itsel
 myself no nor not now of off on once only or other our ours ourselves out over own same she should so some such
 than that the their theirs them themselves then there these they this those through to too under until up very
 was we were what when where which while who whom why will with would you your yours yourself yourselves tell
-know say said ira notes note please could would want need get got like one two also any thing things""".split())
+know say said auron notes note please could would want need get got like one two also any thing things""".split())
 
 WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 WORD_RE = re.compile(r"[a-z0-9][a-z0-9'+-]{1,}")
@@ -76,8 +76,8 @@ def butler_mode() -> bool:
 
 
 def default_notes_dir() -> Path:
-    """The saved folder, else a common notes/Obsidian folder, else IRA's own docs."""
-    saved = load_settings().get("notes_dir") or os.getenv("IRA_NOTES_DIR")
+    """The saved folder, else a common notes/Obsidian folder, else AURON's own docs."""
+    saved = load_settings().get("notes_dir") or os.getenv("AURON_NOTES_DIR")
     if saved and Path(saved).is_dir():
         return Path(saved)
     home = Path.home()
@@ -86,13 +86,13 @@ def default_notes_dir() -> Path:
                       home / "OneDrive" / "Documents" / "Notes"):
         if candidate.is_dir():
             return candidate
-    return IRA_ROOT
+    return AURON_ROOT
 
 
 def captures_dir(notes_dir: Path) -> Path:
-    """captures/ inside the notes folder, unless that folder is IRA itself (then Data/)."""
+    """captures/ inside the notes folder, unless that folder is AURON itself (then Data/)."""
     try:
-        notes_dir.resolve().relative_to(IRA_ROOT.resolve())
+        notes_dir.resolve().relative_to(AURON_ROOT.resolve())
         return DATA_DIR / "captures"
     except ValueError:
         return notes_dir / "captures"
@@ -346,7 +346,7 @@ class NotesIndex:
 
     # remember-that
     def remember(self, text: str) -> dict:
-        text = re.sub(r"^\s*(?:ira\s*[,:]?\s*)?remember\s+(?:that\s+)?", "", text.strip(), flags=re.IGNORECASE)
+        text = re.sub(r"^\s*(?:(?:auron|aaron|aron|arun|ira)\s*[,:]?\s*)?remember\s+(?:that\s+)?", "", text.strip(), flags=re.IGNORECASE)
         text = text.strip().rstrip(".") + "."
         if len(text) < 3:
             raise ValueError("there was nothing to remember")
@@ -362,7 +362,7 @@ class NotesIndex:
             path = folder / f"{stem} {n}.md"
             n += 1
         body = (f"# {title}\n\n{text[:1].upper() + text[1:]}\n\n"
-                f"_Captured by IRA on {time.strftime('%Y-%m-%d %H:%M')}._\n")
+                f"_Captured by AURON on {time.strftime('%Y-%m-%d %H:%M')}._\n")
         path.write_text(body, encoding="utf-8")
         with self.lock:
             existing = len(self.nodes)
@@ -395,7 +395,7 @@ def _system_prompt(butler: bool) -> str:
             "sentence plus the facts. "
         )
     else:
-        persona = "You are IRA, a warm, concise personal assistant. "
+        persona = "You are AURON, a warm, concise personal assistant. "
     return persona + rules
 
 
@@ -466,7 +466,7 @@ _shared_lock = threading.Lock()
 
 
 def shared_index(notes_dir: str | Path | None = None, rescan: bool = False) -> NotesIndex:
-    """One index per IRA session; history lives on it."""
+    """One index per AURON session; history lives on it."""
     global _shared
     with _shared_lock:
         wanted = Path(notes_dir) if notes_dir else None

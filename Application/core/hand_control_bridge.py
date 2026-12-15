@@ -1,15 +1,15 @@
-"""IRA Hand Control — bridge to the barehands air-board.
+"""AURON Hand Control — bridge to the barehands air-board.
 
 This module does NOT bundle or reimplement barehands. It *invokes* the
 barehands server (expected at D:/barehands, run by the user) and adapts its
-config to IRA's brand + per-user model. barehands itself is licensed
-CC BY-NC-SA 4.0 (noncommercial); IRA keeps a clean boundary by treating it as
+config to AURON's brand + per-user model. barehands itself is licensed
+CC BY-NC-SA 4.0 (noncommercial); AURON keeps a clean boundary by treating it as
 an external service over localhost.
 
 Public API:
     HandControlBridge.ensure_user_folder(user)  -> Path   (creates per-user dirs)
     HandControlBridge.write_config(user)        -> bool   (writes barehands.json)
-    HandControlBridge.set_state(state)          -> None   (drives the IRA "ring")
+    HandControlBridge.set_state(state)          -> None   (drives the AURON "ring")
     HandControlBridge.server_url(role="stage")  -> str
     HandControlBridge.is_server_up()            -> bool
 """
@@ -26,14 +26,14 @@ from pathlib import Path
 import os
 
 _BAREHANDS_DIR = Path(
-    os.environ.get("IRA_BAREHANDS_DIR", r"D:/barehands")
+    os.environ.get("AURON_BAREHANDS_DIR", r"D:/barehands")
 ).resolve()
 _SERVER_PORT = 8794
 _STATE = ("idle", "listening", "thinking", "speaking")
 
 
 class HandControlBridge:
-    """Thin adapter between IRA and the external barehands server."""
+    """Thin adapter between AURON and the external barehands server."""
 
     def __init__(self, barehands_dir: Path | None = None) -> None:
         self.barehands_dir = (barehands_dir or _BAREHANDS_DIR).resolve()
@@ -53,24 +53,24 @@ class HandControlBridge:
         readme = base / "notes" / "Welcome.md"
         if not readme.exists():
             readme.write_text(
-                "# IRA Hand Control — Your Notes\n\n"
+                "# AURON Hand Control — Your Notes\n\n"
                 "These notes float on your air-board. Pinch to open, drag to move, "
                 "clap to clear. Drop more `.md` files in this folder.\n",
                 encoding="utf-8",
             )
         return base
 
-    # ── config override (brand = IRA, orbs = this user's folder) ───────
+    # ── config override (brand = AURON, orbs = this user's folder) ───────
     def write_config(self, user: str) -> bool:
         if not self.barehands_dir.exists():
             return False
         base = self.ensure_user_folder(user)
         cfg = {
-            "name": "IRA",
+            "name": "AURON",
             "port": _SERVER_PORT,
             "orbs": [
-                {"title": "IRA Notes", "path": str(base / "notes"), "kind": "notes"},
-                {"title": "IRA Props", "path": str(base / "media"), "kind": "media"},
+                {"title": "AURON Notes", "path": str(base / "notes"), "kind": "notes"},
+                {"title": "AURON Props", "path": str(base / "media"), "kind": "media"},
             ],
         }
         try:
@@ -81,7 +81,7 @@ class HandControlBridge:
         except OSError:
             return False
 
-    # ── ring state (IRA's face on the board) ──────────────────────────
+    # ── ring state (AURON's face on the board) ──────────────────────────
     def set_state(self, state: str) -> None:
         state = state if state in _STATE else "idle"
         try:

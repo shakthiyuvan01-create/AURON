@@ -1,7 +1,7 @@
-"""Self-repair: turn a Python traceback from IRA's own code into a small fix.
+"""Self-repair: turn a Python traceback from AURON's own code into a small fix.
 
 Flow for one error:
-  1. locate()   find the innermost frame that is IRA source and may be edited
+  1. locate()   find the innermost frame that is AURON source and may be edited
                 (the same protected paths as Self Improve: settings, secrets,
                 memory, the runtime and the self-improve gate are off limits).
   2. propose()  show the model the code around that line and ask for one
@@ -66,7 +66,7 @@ def _exception_line(tb: str) -> tuple[str, str]:
 
 
 def locate(traceback_text: str) -> Location | None:
-    """The innermost frame inside IRA's editable source, or None."""
+    """The innermost frame inside AURON's editable source, or None."""
     exc_type, exc_message = _exception_line(traceback_text or "")
     root = APP_ROOT.resolve()
     for raw, line, func in reversed(_FRAME.findall(traceback_text or "")):
@@ -102,7 +102,7 @@ def _excerpt(source: str, line: int) -> str:
     return "\n".join(lines[lo:hi])
 
 
-_PROMPT = """IRA (a Python desktop assistant) hit this error in {rel}, line {line}:
+_PROMPT = """AURON (a Python desktop assistant) hit this error in {rel}, line {line}:
 
 {exc_type}: {exc_message}
 
@@ -225,9 +225,9 @@ def auto_heal(parameters: dict | str | None = None, player=None, speak=None) -> 
 TOOL = {
     "name": "auto_heal",
     "description": (
-        "Repair a bug in IRA's own code from a Python traceback: finds the failing line, asks "
+        "Repair a bug in AURON's own code from a Python traceback: finds the failing line, asks "
         "the model for a minimal fix, checks it, applies it with a backup, and can undo it. "
-        "Use when IRA hits an error in one of its own features."
+        "Use when AURON hits an error in one of its own features."
     ),
     "parameters": {
         "type": "OBJECT",

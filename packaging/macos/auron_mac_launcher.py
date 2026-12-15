@@ -1,20 +1,20 @@
-"""Entry point for the packaged IRA.app (macOS).
+"""Entry point for the packaged AURON.app (macOS).
 
-It reuses the Windows launcher (packaging/windows/ira_launcher.py: the
+It reuses the Windows launcher (packaging/windows/auron_launcher.py: the
 ``python``-style helper command lines, --selftest, --version, --setup-voice)
 and adds the one thing a Mac app bundle needs on top:
 
-IRA keeps its settings, memory and logs next to its own code, and some
+AURON keeps its settings, memory and logs next to its own code, and some
 features (self-improve, plugins) even edit that code. An app bundle must not
 be written to: it may be read-only (a disk image, App Translocation of a
-quarantined app) and changing it breaks the code signature. So IRA's own
+quarantined app) and changing it breaks the code signature. So AURON's own
 files ship inside the bundle as a payload and are copied, once per version,
 to a writable folder:
 
-    ~/Library/Application Support/IRA/app/
+    ~/Library/Application Support/AURON/app/
 
-IRA's modules are imported from there (the spec leaves them out of the frozen
-archive), and IRA_APP_DIR points every "where am I installed" lookup at it.
+AURON's modules are imported from there (the spec leaves them out of the frozen
+archive), and AURON_APP_DIR points every "where am I installed" lookup at it.
 Files the user owns there (api keys, settings, memory) are never overwritten:
 only files that are part of the payload are copied.
 """
@@ -26,10 +26,16 @@ import shutil
 import sys
 from pathlib import Path
 
-SUPPORT_DIR = Path.home() / "Library" / "Application Support" / "IRA"
+SUPPORT_DIR = Path.home() / "Library" / "Application Support" / "AURON"
+# AURON used to be called IRA: move the old data folder (keys, memory) over.
+if not SUPPORT_DIR.exists() and SUPPORT_DIR.with_name("IRA").is_dir():
+    try:
+        SUPPORT_DIR.with_name("IRA").rename(SUPPORT_DIR)
+    except OSError:
+        SUPPORT_DIR = SUPPORT_DIR.with_name("IRA")
 APP_HOME = SUPPORT_DIR / "app"
 STAMP = APP_HOME / ".payload-version"
-MANIFEST = "ira_payload.json"
+MANIFEST = "auron_payload.json"
 
 
 def _bundle_dir() -> Path:
@@ -47,7 +53,7 @@ def _payload_stamp(bundle: Path) -> str:
 
 
 def sync_payload() -> Path:
-    """Copy IRA's files from the bundle to APP_HOME when the version changed."""
+    """Copy AURON's files from the bundle to APP_HOME when the version changed."""
     bundle = _bundle_dir()
     if not getattr(sys, "frozen", False):
         return bundle                       # source checkout: run in place
@@ -94,14 +100,14 @@ def _ensure_path() -> None:
 def main() -> None:
     _ensure_path()
     app_home = sync_payload()
-    os.environ["IRA_APP_DIR"] = str(app_home)
+    os.environ["AURON_APP_DIR"] = str(app_home)
 
     here = Path(__file__).resolve().parent
     sys.path.insert(0, str(here.parent / "windows"))   # source run; frozen has it bundled
-    import ira_launcher
+    import auron_launcher
 
-    ira_launcher._app_dir = lambda: str(app_home)     # noqa: SLF001 - one shared launcher
-    ira_launcher.main()
+    auron_launcher._app_dir = lambda: str(app_home)     # noqa: SLF001 - one shared launcher
+    auron_launcher.main()
 
 
 if __name__ == "__main__":

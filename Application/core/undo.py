@@ -1,4 +1,4 @@
-"""Undo for things IRA changes: files moved or written, settings adjusted.
+"""Undo for things AURON changes: files moved or written, settings adjusted.
 
 An action that changes something records how to put it back:
 

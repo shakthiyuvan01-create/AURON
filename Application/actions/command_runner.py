@@ -1,8 +1,8 @@
 """
-command_runner.py — IRA runs CMD / PowerShell commands for Yuvan.
+command_runner.py — AURON runs CMD / PowerShell commands for Yuvan.
 
 Safety: commands that look destructive (delete, format, shutdown, registry
-edits, etc.) are refused unless confirm=True is passed. IRA is instructed to
+edits, etc.) are refused unless confirm=True is passed. AURON is instructed to
 ask Yuvan for confirmation first, then re-run with confirm=true.
 """
 import os

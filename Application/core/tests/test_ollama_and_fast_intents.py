@@ -42,7 +42,7 @@ class FastIntentTests(unittest.TestCase):
 
     def test_ordinary_questions_fall_through(self):
         for text in ("what is the volume of a sphere",
-                     "tell me about today's NASA picture, don't change my wallpaper", "open my project called ira",
+                     "tell me about today's NASA picture, don't change my wallpaper", "open my project called auron",
                      "tell me about youtube's history and why people play videos on youtube a lot"):
             self.assertIsNone(fast_intents.match(text), text)
 

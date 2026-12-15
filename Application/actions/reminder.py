@@ -1,7 +1,7 @@
-"""Timed reminders that fire even when IRA is closed.
+"""Timed reminders that fire even when AURON is closed.
 
 Each reminder is a one-shot Windows Task Scheduler task named
-"IRA Reminder <time>". When it runs, it shows a Windows notification and
+"AURON Reminder <time>". When it runs, it shows a Windows notification and
 plays a short chime, then removes itself. Nothing extra needs installing:
 the notification is a few lines of PowerShell using Windows' own toast API.
 """
@@ -13,7 +13,7 @@ import sys
 from datetime import datetime
 
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-_TASK_PREFIX = "IRA Reminder"
+_TASK_PREFIX = "AURON Reminder"
 _MAX_MESSAGE = 200
 
 # Runs inside the scheduled task. {message} and {task} are filled in, already
@@ -24,7 +24,7 @@ $ErrorActionPreference = 'SilentlyContinue'
 [Windows.Data.Xml.Dom.XmlDocument, Windows.Data.Xml.Dom.XmlDocument, ContentType = WindowsRuntime] | Out-Null
 $xml = New-Object Windows.Data.Xml.Dom.XmlDocument
 $text = [Security.SecurityElement]::Escape('{message}')
-$xml.LoadXml("<toast scenario='reminder'><visual><binding template='ToastGeneric'><text>IRA reminder</text><text>$text</text></binding></visual><actions><action content='Dismiss' arguments='dismiss' activationType='system'/></actions></toast>")
+$xml.LoadXml("<toast scenario='reminder'><visual><binding template='ToastGeneric'><text>AURON reminder</text><text>$text</text></binding></visual><actions><action content='Dismiss' arguments='dismiss' activationType='system'/></actions></toast>")
 $appId = '{{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}}\\WindowsPowerShell\\v1.0\\powershell.exe'
 [Windows.UI.Notifications.ToastNotificationManager]::CreateToastNotifier($appId).Show([Windows.UI.Notifications.ToastNotification]::new($xml))
 [System.Media.SystemSounds]::Exclamation.Play()
@@ -118,7 +118,7 @@ def reminder(parameters: dict | None = None, response=None, player=None, session
 
 TOOL = {
     "name": "reminder",
-    "description": "Sets a timed reminder that pops up a notification at that time, even if IRA is closed.",
+    "description": "Sets a timed reminder that pops up a notification at that time, even if AURON is closed.",
     "parameters": {
         "type": "OBJECT",
         "properties": {

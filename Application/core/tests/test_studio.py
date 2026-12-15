@@ -10,7 +10,7 @@ from core import studio_intents  # noqa: E402
 
 class StudioIntentTests(unittest.TestCase):
     def test_open_phrases(self):
-        for text in ("Ira, open 3D studio", "design with Ira", "open the 3d designer"):
+        for text in ("Auron, open 3D studio", "design with Auron", "open the 3d designer"):
             self.assertEqual(studio_intents.match(text), {"action": "open"}, text)
         self.assertTrue(studio_intents.is_open_command("open 3D studio"))
         self.assertFalse(studio_intents.is_open_command("open chrome"))
@@ -34,7 +34,7 @@ class StudioIntentTests(unittest.TestCase):
         on = {"action": "gesture", "on": True}
         off = {"action": "gesture", "on": False}
         cases = {
-            "gesture mode on": on, "Ira, turn on gesture mode": on, "start hand control": on,
+            "gesture mode on": on, "Auron, turn on gesture mode": on, "start hand control": on,
             "control the studio with my hands": on, "enable hand tracking please": on,
             "gesture mode off": off, "turn off hand control": off, "stop gestures": off,
         }

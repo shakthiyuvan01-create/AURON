@@ -1,4 +1,4 @@
-"""The daily briefing IRA reads out: greeting, weather, today's reminders,
+"""The daily briefing AURON reads out: greeting, weather, today's reminders,
 how the PC is doing, and anything worth tidying.
 
 Every section is optional (settings keys ``daily_briefing_include_*``) and
@@ -58,7 +58,7 @@ def weather() -> str:
 
 
 def reminders_today() -> str:
-    """IRA reminders scheduled for the rest of today, from Task Scheduler."""
+    """AURON reminders scheduled for the rest of today, from Task Scheduler."""
     if sys.platform != "win32":
         return ""
     try:
@@ -69,7 +69,7 @@ def reminders_today() -> str:
     today = date.today().strftime("%Y-%m-%d")
     times = sorted({row[0].split(today, 1)[1].strip().replace(".", ":")[:5]
                     for row in csv.reader(io.StringIO(out))
-                    if row and f"IRA Reminder {today}" in row[0]})
+                    if row and f"AURON Reminder {today}" in row[0]})
     if not times:
         return ""
     clock = [datetime.strptime(t, "%H:%M").strftime("%I:%M %p").lstrip("0") for t in times]

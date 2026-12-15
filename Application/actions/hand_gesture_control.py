@@ -1,5 +1,5 @@
 ﻿"""
-Hand Gesture Control for IRA
+Hand Gesture Control for AURON
 
 Uses MediaPipe Hands + OpenCV to detect hand gestures via webcam
 and maps them to PC control actions.
@@ -531,7 +531,7 @@ class HandGestureService:
 
             # Show preview window
             if self._show_preview:
-                cv2.imshow("IRA - Hand Gesture Control", frame)
+                cv2.imshow("AURON - Hand Gesture Control", frame)
                 key = cv2.waitKey(1) & 0xFF
                 if key == ord('q') or key == 27:  # q or ESC
                     self._running = False

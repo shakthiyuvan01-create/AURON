@@ -1,7 +1,7 @@
-"""Live numbers IRA can look up: connection speed, coin and share prices, cricket.
+"""Live numbers AURON can look up: connection speed, coin and share prices, cricket.
 
 Every answer is a measurement or a quoted market figure. If a source can't be
-reached IRA says so; it never guesses a number.
+reached AURON says so; it never guesses a number.
 """
 from __future__ import annotations
 
@@ -12,7 +12,7 @@ from typing import Callable
 
 import requests
 
-_HEADERS = {"User-Agent": "IRA-desktop-assistant/1.0"}
+_HEADERS = {"User-Agent": "AURON-desktop-assistant/1.0"}
 _SPEED_HOST = "https://speed.cloudflare.com"
 _DOWNLOAD_BYTES = 25 * 1024 * 1024
 _UPLOAD_BYTES = 8 * 1024 * 1024

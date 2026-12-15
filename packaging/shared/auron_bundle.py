@@ -1,7 +1,7 @@
-"""What goes into a packaged IRA build — shared by the Windows and macOS specs.
+"""What goes into a packaged AURON build — shared by the Windows and macOS specs.
 
-Both PyInstaller specs (packaging/windows/ira.spec, packaging/macos/ira.spec)
-import this module, so the list of shipped files, IRA's own modules and the
+Both PyInstaller specs (packaging/windows/auron.spec, packaging/macos/auron.spec)
+import this module, so the list of shipped files, AURON's own modules and the
 third-party packages that need their data files lives in one place.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 APP = ROOT / "Application"
 
-# Folders that hold IRA's Python code. Everything under them is imported as a
+# Folders that hold AURON's Python code. Everything under them is imported as a
 # hidden import (so PyInstaller finds their dependencies) and copied as data.
 CODE_DIRS = ["core", "actions", "agents", "plugins", "smart_home",
              "memory", "dashboard"]
@@ -110,7 +110,7 @@ def app_files() -> list[tuple[str, str]]:
 
 
 def app_modules() -> list[str]:
-    """Dotted names of every IRA module, found by walking the source tree."""
+    """Dotted names of every AURON module, found by walking the source tree."""
     mods = list(TOP_LEVEL_MODULES)
     for top in CODE_DIRS:
         base = APP / top
@@ -139,7 +139,7 @@ def third_party() -> tuple[list, list, list]:
         try:
             d, b, h = collect_all(pkg)
         except Exception as exc:  # not installed on this build machine
-            print(f"[ira_bundle] skipping {pkg}: {exc}")
+            print(f"[auron_bundle] skipping {pkg}: {exc}")
             continue
         datas += d
         binaries += b
@@ -148,7 +148,7 @@ def third_party() -> tuple[list, list, list]:
         try:
             datas += copy_metadata(dist)
         except Exception as exc:
-            print(f"[ira_bundle] no metadata for {dist}: {exc}")
+            print(f"[auron_bundle] no metadata for {dist}: {exc}")
     return datas, binaries, hidden
 
 

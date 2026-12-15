@@ -1,10 +1,10 @@
 """
-slack_control.py — IRA ↔ Slack (like Hermes' Slack gateway).
+slack_control.py — AURON ↔ Slack (like Hermes' Slack gateway).
 
 - OUTBOUND (just a webhook URL): `slack_send` posts a message to Slack.
 - INBOUND remote control (optional): `start_slack_bot` uses Slack Socket Mode
   (needs slack_sdk + a bot token + an app-level token) so messages Yuvan sends
-  become commands for IRA.
+  become commands for AURON.
 
 Config (config/api_keys.json):
     "slack_webhook_url": "https://hooks.slack.com/services/...."   (outbound)
@@ -22,7 +22,7 @@ import requests
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 

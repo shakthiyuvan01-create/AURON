@@ -231,7 +231,7 @@ def sample_value(kind: str) -> str:
 
 
 def saved_detail(field: str) -> str:
-    """A detail the person told IRA about themselves (from long-term memory)."""
+    """A detail the person told AURON about themselves (from long-term memory)."""
     path = Path(__file__).resolve().parent.parent / "memory" / "long_term.json"
     try:
         identity = json.loads(path.read_text(encoding="utf-8")).get("identity", {})

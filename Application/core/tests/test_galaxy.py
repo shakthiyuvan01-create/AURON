@@ -72,11 +72,11 @@ class GalaxyTests(unittest.TestCase):
 
     def test_voice_commands(self):
         m = galaxy_intents.match
-        self.assertEqual(m("Ira, open knowledge galaxy"), {"action": "open"})
+        self.assertEqual(m("Auron, open knowledge galaxy"), {"action": "open"})
         self.assertEqual(m("ask my notes who is Maria?"), {"action": "ask", "question": "who is Maria?"})
-        self.assertEqual(m("Ira, butler mode on"), {"action": "butler", "on": True})
+        self.assertEqual(m("Auron, butler mode on"), {"action": "butler", "on": True})
         self.assertEqual(m("turn off butler mode"), {"action": "butler", "on": False})
-        self.assertIsNone(m("remember that milk is low"))                    # IRA's own memory keeps this
+        self.assertIsNone(m("remember that milk is low"))                    # AURON's own memory keeps this
         self.assertEqual(m("remember that milk is low", galaxy_open=True), {"action": "remember", "text": "milk is low"})
         self.assertEqual(m("who supplies beans", focused=True), {"action": "ask", "question": "who supplies beans"})
         for text in ("open chrome", "what's the weather", "open 3D studio"):

@@ -1,6 +1,6 @@
 # MEMORY
 
-Durable facts about Yuvan and ongoing work. IRA updates this during heartbeat passes.
+Durable facts about Yuvan and ongoing work. AURON updates this during heartbeat passes.
 
 ## About Yuvan
 (learned over time)

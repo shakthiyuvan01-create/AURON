@@ -21,7 +21,7 @@ def sandbox(tmp_path, monkeypatch):
     monkeypatch.setattr(ob, "API_FILE", tmp_path / "config" / "api_keys.json")
     monkeypatch.setattr(ob, "ENV_FILE", tmp_path / ".env")
     for k in ("GEMINI_API_KEY", "XKIRO_API_KEY", "GROQ_API_KEY", "HOME_CITY",
-              "IRA_SKIP_ONBOARDING"):
+              "AURON_SKIP_ONBOARDING"):
         monkeypatch.delenv(k, raising=False)
     up._load_cached.cache_clear()
     yield tmp_path
@@ -108,15 +108,15 @@ def test_personalize(sandbox):
 def test_owner_profile_without_new_fields_still_works(sandbox):
     up.save_profile({"name": "Yuvan", "address_as": "Yuvan",
                      "location": {"city": "Kothagudem", "state": "Telangana", "country": "India"},
-                     "hobbies": ["Developing AIs", "Improving IRA"]})
+                     "hobbies": ["Developing AIs", "Improving AURON"]})
     block = up.prompt_block()
     assert "Kothagudem, Telangana, India" in block
-    assert "IRA's own developer" in block
+    assert "AURON's own developer" in block
     assert up.personality() == "smart"
 
 
 def test_skip_env(sandbox, monkeypatch):
-    monkeypatch.setenv("IRA_SKIP_ONBOARDING", "1")
+    monkeypatch.setenv("AURON_SKIP_ONBOARDING", "1")
     assert not ob.needs_onboarding()
 
 

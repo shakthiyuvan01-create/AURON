@@ -1,13 +1,13 @@
-"""Knowledge Galaxy by voice: the tool behind IRA's 3D notes galaxy.
+"""Knowledge Galaxy by voice: the tool behind AURON's 3D notes galaxy.
 
-"Ira, open knowledge galaxy" → your markdown notes as a 3D galaxy.
-"Ira, ask my notes <question>" → answered from your notes, camera flies to the source.
+"Auron, open knowledge galaxy" → your markdown notes as a 3D galaxy.
+"Auron, ask my notes <question>" → answered from your notes, camera flies to the source.
 "remember that <fact>" (galaxy open) → a new note in captures/, born live in the galaxy.
-"Ira, butler mode on/off" → dry British butler for galaxy answers.
+"Auron, butler mode on/off" → dry British butler for galaxy answers.
 "use notes folder <path>", "rescan my notes", "close knowledge galaxy".
 
 The notes folder is remembered in Application/Data/Knowledge Galaxy/settings.json.
-Answers come from IRA's normal LLM fallback chain; no extra API key.
+Answers come from AURON's normal LLM fallback chain; no extra API key.
 """
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ from pathlib import Path
 
 from core import galaxy_intents, knowledge_notes
 
-# Set by IRA's main loop so typed questions and the mic button go through IRA's own
-# voice pipeline (logged, spoken with IRA's TTS). Without a host, the tool answers
+# Set by AURON's main loop so typed questions and the mic button go through AURON's own
+# voice pipeline (logged, spoken with AURON's TTS). Without a host, the tool answers
 # directly (used by tests and when the window is driven on its own).
 HOST: dict = {"submit": None, "listen": None, "speak": None}
 _pushed_root: str | None = None
@@ -46,7 +46,7 @@ def _on_submit(text: str) -> None:
 
 
 def _on_listen() -> None:
-    """The galaxy's mic button: IRA's own microphone hears the next sentence."""
+    """The galaxy's mic button: AURON's own microphone hears the next sentence."""
     galaxy_intents.set_focus(20)
     window = _window(create=False)
     if window:
@@ -174,7 +174,7 @@ def _run(action: str, p: dict) -> str:
 TOOL = {
     "name": "knowledge_galaxy",
     "description": (
-        "IRA Knowledge Galaxy: the user's markdown notes as a 3D galaxy in a separate window, with answers "
+        "AURON Knowledge Galaxy: the user's markdown notes as a 3D galaxy in a separate window, with answers "
         "drawn from those notes. Actions: open (optional path to a notes folder), close, ask (question: "
         "answer from the user's own notes and fly the camera to the source note), remember (text: save a "
         "new note to captures/), butler (on: true/false, dry British butler personality for galaxy answers), "

@@ -6,7 +6,7 @@ the case on a fresh install from GitHub. The owner's machine already has a
 profile, so it never runs there unless "Reset onboarding" is pressed in
 Settings → Profile.
 
-Where things are saved (the same places the rest of IRA already reads):
+Where things are saved (the same places the rest of AURON already reads):
   * Gemini key            -> core/config/api_keys.json ("gemini_api_key") + os.environ
   * Xkiro / other keys    -> Application/.env + os.environ
   * Profile & personality -> core/persona/user_profile.json
@@ -33,7 +33,7 @@ GEMINI_KEY_URL = "https://aistudio.google.com/apikey"
 XKIRO_KEY_URL = "https://xkiro.com"
 OLLAMA_DOWNLOAD_URL = "https://ollama.com/download/windows"
 
-# The third API slot: one of IRA's other supported providers.
+# The third API slot: one of AURON's other supported providers.
 OTHER_PROVIDERS: List[Dict[str, str]] = [
     {"id": "openrouter", "label": "OpenRouter (free models)", "env": "OPENROUTER_API_KEY",
      "url": "https://openrouter.ai/settings/keys"},
@@ -57,7 +57,7 @@ def ollama_pull_command() -> str:
 # ── Should onboarding run? ────────────────────────────────────────────────
 
 def needs_onboarding() -> bool:
-    if os.environ.get("IRA_SKIP_ONBOARDING", "").strip() == "1":
+    if os.environ.get("AURON_SKIP_ONBOARDING", "").strip() == "1":
         return False
     return not user_profile.profile_exists()
 
@@ -119,9 +119,9 @@ def validate_keys(gemini: str, xkiro: str, other: str) -> List[str]:
     elif not gemini.startswith("AIza") or len(gemini) < 30:
         warn.append("The Gemini key doesn't look right (it normally starts with 'AIza').")
     if not xkiro:
-        warn.append("No Xkiro key: IRA loses its cloud fallback brain.")
+        warn.append("No Xkiro key: AURON loses its cloud fallback brain.")
     if not (gemini or xkiro or other):
-        warn.append("With no keys at all, IRA can only use the local Ollama model (slow).")
+        warn.append("With no keys at all, AURON can only use the local Ollama model (slow).")
     for name, key in (("Gemini", gemini), ("Xkiro", xkiro), ("Other", other)):
         if key and any(c.isspace() for c in key):
             warn.append(f"The {name} key contains spaces; check you copied it exactly.")

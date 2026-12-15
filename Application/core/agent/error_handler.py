@@ -8,7 +8,7 @@ from enum import Enum
 
 def get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent.parent
 
 
@@ -23,7 +23,7 @@ class ErrorDecision(Enum):
     ABORT       = "abort"    
 
 
-ERROR_ANALYST_PROMPT = """You are the error recovery module of IRA AI assistant.
+ERROR_ANALYST_PROMPT = """You are the error recovery module of AURON AI assistant.
 
 A task step has failed. Analyze the error and decide what to do.
 

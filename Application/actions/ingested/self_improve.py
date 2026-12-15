@@ -1,5 +1,5 @@
 """Routes spoken or typed "improve ..." / "add a ... skill" requests to the
-Self Improve panel, where IRA shows the code change before applying it."""
+Self Improve panel, where AURON shows the code change before applying it."""
 from __future__ import annotations
 
 
@@ -17,8 +17,8 @@ def handler(parameters=None, player=None):
 TOOL = {
     "name": "self_improve",
     "description": (
-        "Change IRA's own code. Use when the user says 'improve ...' about IRA, or asks "
-        "IRA to add, create or learn a new skill, feature, ability or command (for example "
+        "Change AURON's own code. Use when the user says 'improve ...' about AURON, or asks "
+        "AURON to add, create or learn a new skill, feature, ability or command (for example "
         "'add a writing skill', 'add an opening skill'). Pass the user's request verbatim."
     ),
     "parameters": {

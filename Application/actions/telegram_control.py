@@ -1,9 +1,9 @@
 """
-telegram_control.py — IRA ↔ Telegram (like Hermes' Telegram gateway).
+telegram_control.py — AURON ↔ Telegram (like Hermes' Telegram gateway).
 
 - OUTBOUND: `telegram_send` posts a message to Yuvan's Telegram chat.
 - INBOUND remote control: `start_telegram_bot` long-polls the Bot API; messages
-  Yuvan sends to the bot become commands for IRA, with an acknowledgement reply.
+  Yuvan sends to the bot become commands for AURON, with an acknowledgement reply.
 
 No extra library needed — pure Telegram Bot HTTP API via requests.
 
@@ -24,7 +24,7 @@ import requests
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 

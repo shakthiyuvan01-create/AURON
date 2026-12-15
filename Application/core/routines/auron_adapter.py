@@ -1,4 +1,4 @@
-"""IRA host adapter for the Mark LVII routine engine."""
+"""AURON host adapter for the Mark LVII routine engine."""
 from __future__ import annotations
 
 import asyncio
@@ -40,7 +40,7 @@ class _Host:
     def builtin(self, name, options):
         loop = getattr(self.app, "_loop", None)
         if not loop or loop.is_closed():
-            raise RuntimeError("IRA's event loop is not available")
+            raise RuntimeError("AURON's event loop is not available")
         asyncio.run_coroutine_threadsafe(self.app._run_routine_builtin(name, options), loop)
 
     def log(self, text):

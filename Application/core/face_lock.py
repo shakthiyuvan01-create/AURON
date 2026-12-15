@@ -9,16 +9,16 @@ How it works
   Both ship with plain `opencv-python` (>= 4.8); only the two small ONNX model
   files are fetched once from the official OpenCV model zoo and cached locally.
 
-Everything is stored on this machine only, in the IRA app-data folder:
-  Windows : %APPDATA%\\IRA\\face_lock\\
-  macOS   : ~/Library/Application Support/IRA/face_lock/
-  Linux   : ~/.config/IRA/face_lock/
+Everything is stored on this machine only, in the AURON app-data folder:
+  Windows : %APPDATA%\\AURON\\face_lock\\
+  macOS   : ~/Library/Application Support/AURON/face_lock/
+  Linux   : ~/.config/AURON/face_lock/
 
   face.npz       enrolled face embeddings (numbers, not a photo)
   password.json  PBKDF2-SHA256 hash + salt of the fallback password
   models/        the two ONNX model files
 
-Maintenance from a terminal (run from the IRA folder):
+Maintenance from a terminal (run from the AURON folder):
   python -m core.face_lock --reset-face      forget the enrolled face (re-enroll next launch)
   python -m core.face_lock --set-password    change the fallback password
   python -m core.face_lock --where           print the data folder
@@ -38,7 +38,7 @@ try:
     import cv2
     import numpy as np
     _CV2 = True
-except Exception:  # pragma: no cover - IRA always ships opencv, but stay importable
+except Exception:  # pragma: no cover - AURON always ships opencv, but stay importable
     cv2 = None  # type: ignore[assignment]
     np = None   # type: ignore[assignment]
     _CV2 = False
@@ -47,18 +47,19 @@ except Exception:  # pragma: no cover - IRA always ships opencv, but stay import
 # ── Locations ────────────────────────────────────────────────────────────────
 
 def data_dir() -> Path:
-    override = os.environ.get("IRA_FACE_LOCK_DIR")
+    override = os.environ.get("AURON_FACE_LOCK_DIR")
     if override:
         base = Path(override)
     else:
         system = platform.system()
         if system == "Windows":
-            base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "IRA"
+            base = Path(os.environ.get("APPDATA") or Path.home() / "AppData" / "Roaming") / "AURON"
         elif system == "Darwin":
-            base = Path.home() / "Library" / "Application Support" / "IRA"
+            base = Path.home() / "Library" / "Application Support" / "AURON"
         else:
-            base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "IRA"
-        base = base / "face_lock"
+            base = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "AURON"
+        from core.legacy_name import adopt_legacy_dir
+        base = adopt_legacy_dir(base) / "face_lock"
     base.mkdir(parents=True, exist_ok=True)
     return base
 
@@ -228,7 +229,7 @@ def ensure_models(progress=None) -> dict:
                 progress(f"Downloading face model ({key})…")
             tmp = path.with_suffix(".part")
             try:
-                req = urllib.request.Request(spec["url"], headers={"User-Agent": "IRA-face-lock"})
+                req = urllib.request.Request(spec["url"], headers={"User-Agent": "AURON-face-lock"})
                 with urllib.request.urlopen(req, timeout=60) as resp, open(tmp, "wb") as fh:
                     while True:
                         chunk = resp.read(1 << 16)
@@ -316,7 +317,7 @@ def similarity(feat, enrolled) -> float:
 
 
 def camera_source():
-    """(index, backend) — reuses the camera IRA already detected for vision."""
+    """(index, backend) — reuses the camera AURON already detected for vision."""
     index, backend = 0, 0
     try:
         from actions.screen_processor import _get_camera_index, _cv2_backend
@@ -335,12 +336,12 @@ def _cli(argv: list[str]) -> int:
         print(data_dir())
         return 0
     if "--reset-face" in argv:
-        print("Enrolled face removed. IRA will enroll again next launch." if reset_face()
+        print("Enrolled face removed. AURON will enroll again next launch." if reset_face()
               else "No face was enrolled.")
         return 0
     if "--set-password" in argv:
         import getpass
-        p1 = getpass.getpass("New IRA password: ")
+        p1 = getpass.getpass("New AURON password: ")
         p2 = getpass.getpass("Repeat: ")
         if not p1 or p1 != p2:
             print("Passwords didn't match. Nothing changed.")

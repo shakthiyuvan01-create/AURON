@@ -1,4 +1,4 @@
-"""The `globe_view` tool: places, routes and live maps in IRA's globe window."""
+"""The `globe_view` tool: places, routes and live maps in AURON's globe window."""
 from __future__ import annotations
 
 from actions import geo_data as geo

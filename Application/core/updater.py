@@ -1,5 +1,5 @@
 """
-core/updater.py: keeps an installed IRA up to date with GitHub.
+core/updater.py: keeps an installed AURON up to date with GitHub.
 
 How it works
 ------------
@@ -7,22 +7,22 @@ How it works
    (``.github/workflows/build-windows.yml``) whose ``version.json`` asset names
    the version and commit.  If no release exists yet, the latest commit on
    ``main`` is used instead (GitHub serves a zip of any commit).
-2. On launch, and every few hours, IRA asks GitHub for the latest build and
+2. On launch, and every few hours, AURON asks GitHub for the latest build and
    compares it with the installed one (``Application/version.json``, then
    ``Runtime/ira_version.json``, then ``git HEAD``).
 3. A newer build is downloaded in the background and unpacked into
    ``Runtime/updates/``.  Nothing in the running install is touched.
-4. When IRA closes (or the user clicks "Restart now") a small helper,
+4. When AURON closes (or the user clicks "Restart now") a small helper,
    ``core/update_apply.py``, is copied out of the install and started.  It waits
-   for IRA to exit, swaps the files in place, installs new Python packages if
-   ``requirements.txt`` changed, and starts IRA again.
-   The packaged IRA.exe instead runs the new ``IRA-Setup.exe`` silently.
+   for AURON to exit, swaps the files in place, installs new Python packages if
+   ``requirements.txt`` changed, and starts AURON again.
+   The packaged AURON.exe instead runs the new ``AURON-Setup.exe`` silently.
 
 Only the standard library is used, so this module also runs on its own:
 
     Runtime\\.venv\\Scripts\\python.exe Application\\core\\updater.py --now
 
-which is what ``Update IRA.bat`` does.  Turn automatic updates off by putting
+which is what ``Update AURON.bat`` does.  Turn automatic updates off by putting
 ``"auto_update": false`` in ``Application/core/config/ui_settings.json``.
 """
 from __future__ import annotations
@@ -44,25 +44,32 @@ REPO   = "shakthiyuvan01-create/Ira-V1.0"
 BRANCH = "main"
 API    = f"https://api.github.com/repos/{REPO}"
 
-# Packaged build (IRA.exe from the Setup installer) vs. a source install
+# Packaged build (AURON.exe from the Setup installer) vs. a source install
 # (Application/ + Runtime/.venv).  The packaged app updates by running the new
-# IRA-Setup.exe; a source install swaps its files in place.
+# AURON-Setup.exe; a source install swaps its files in place.
 FROZEN      = bool(getattr(sys, "frozen", False))
 IS_MAC      = sys.platform == "darwin"
-# The packaged Mac app updates from IRA.dmg (built by build-macos.yml and
-# attached to the same release); Windows runs IRA-Setup.exe.
-SETUP_ASSET = "IRA.dmg" if IS_MAC else "IRA-Setup.exe"
+# The packaged Mac app updates from AURON.dmg (built by build-macos.yml and
+# attached to the same release); Windows runs AURON-Setup.exe.
+SETUP_ASSET = "AURON.dmg" if IS_MAC else "AURON-Setup.exe"
 
-APP_DIR     = Path(__file__).resolve().parent.parent       # .../IRA/Application
-ROOT_DIR    = APP_DIR.parent                               # .../IRA
+APP_DIR     = Path(__file__).resolve().parent.parent       # .../AURON/Application
+ROOT_DIR    = APP_DIR.parent                               # .../AURON
 if FROZEN:
-    # The Mac app runs IRA's code from a writable copy (IRA_APP_DIR); see
-    # packaging/macos/ira_mac_launcher.py.
-    _EXE_DIR    = Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).resolve().parent)
+    # The Mac app runs AURON's code from a writable copy (AURON_APP_DIR); see
+    # packaging/macos/auron_mac_launcher.py.
+    _EXE_DIR    = Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).resolve().parent)
     if IS_MAC:
-        RUNTIME_DIR = Path.home() / "Library" / "Application Support" / "IRA"
+        RUNTIME_DIR = Path.home() / "Library" / "Application Support" / "AURON"
     else:
-        RUNTIME_DIR = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "IRA"
+        RUNTIME_DIR = Path(os.getenv("LOCALAPPDATA") or Path.home()) / "AURON"
+    # AURON used to be called IRA: reuse the old "IRA" folder (same as
+    # core/legacy_name.py, inlined because "Update AURON.bat" runs this file alone).
+    if not RUNTIME_DIR.exists() and RUNTIME_DIR.with_name("IRA").is_dir():
+        try:
+            RUNTIME_DIR.with_name("IRA").rename(RUNTIME_DIR)
+        except OSError:
+            RUNTIME_DIR = RUNTIME_DIR.with_name("IRA")
     APP_VERSION_FILE = _EXE_DIR / "version.json"
 else:
     RUNTIME_DIR = ROOT_DIR / "Runtime"
@@ -71,9 +78,9 @@ UPDATES_DIR = RUNTIME_DIR / "updates"
 STATE_FILE  = RUNTIME_DIR / "ira_version.json"
 UI_SETTINGS = APP_DIR / "core" / "config" / "ui_settings.json"
 
-CHECK_EVERY_S = 3 * 60 * 60          # periodic re-check while IRA is open
+CHECK_EVERY_S = 3 * 60 * 60          # periodic re-check while AURON is open
 HTTP_TIMEOUT  = 20
-USER_AGENT    = "IRA-Updater"
+USER_AGENT    = "AURON-Updater"
 
 
 @dataclass
@@ -94,7 +101,7 @@ class UpdateInfo:
 # ── Settings / installed version ────────────────────────────────────────────
 
 def auto_update_enabled() -> bool:
-    if os.getenv("IRA_NO_AUTO_UPDATE"):
+    if os.getenv("AURON_NO_AUTO_UPDATE"):
         return False
     try:
         data = json.loads(UI_SETTINGS.read_text(encoding="utf-8"))
@@ -138,7 +145,7 @@ def is_git_checkout() -> bool:
     return not FROZEN and (ROOT_DIR / ".git").exists()
 
 
-GIT_CHECKOUT_NOTE = ("This IRA folder is a git checkout, so automatic updates are off; "
+GIT_CHECKOUT_NOTE = ("This AURON folder is a git checkout, so automatic updates are off; "
                      "update it with git instead.")
 
 
@@ -182,7 +189,7 @@ def latest_build() -> UpdateInfo | None:
     """Newest published build: the latest Release, else the head of main.
 
     Releases come from ``.github/workflows/build-windows.yml``: tag ``build-N``,
-    assets ``IRA-Setup.exe``, ``IRA-portable.zip`` and ``version.json``
+    assets ``AURON-Setup.exe``, ``AURON-portable.zip`` and ``version.json``
     (``{"version": "1.0.N", "commit": "<sha>"}``).
     """
     try:
@@ -222,7 +229,7 @@ def latest_build() -> UpdateInfo | None:
 
 
 def check_for_update() -> UpdateInfo | None:
-    """Return the newer build, or None when IRA is up to date."""
+    """Return the newer build, or None when AURON is up to date."""
     latest = latest_build()
     if latest is None:
         return None
@@ -240,7 +247,7 @@ def _find_install_root(extracted: Path) -> Path:
     for child in extracted.iterdir():
         if child.is_dir() and (child / "Application").is_dir():
             return child
-    raise RuntimeError("Downloaded update does not contain IRA's Application folder.")
+    raise RuntimeError("Downloaded update does not contain AURON's Application folder.")
 
 
 def _fetch(url: str, dest: Path, progress: Callable[[float], None] | None) -> None:
@@ -264,7 +271,7 @@ def download(info: UpdateInfo, progress: Callable[[float], None] | None = None) 
     """Download ``info`` into Runtime/updates/<sha>/ and return what to install.
 
     Source install: the unpacked folder that holds Application/.
-    Packaged app:   the folder holding IRA-Setup.exe.
+    Packaged app:   the folder holding AURON-Setup.exe.
     """
     UPDATES_DIR.mkdir(parents=True, exist_ok=True)
     target = UPDATES_DIR / info.sha[:12]
@@ -350,7 +357,7 @@ def _python_for_helper() -> str:
 
 
 def _mac_app_bundle() -> Path | None:
-    """The IRA.app this process runs from, or None."""
+    """The AURON.app this process runs from, or None."""
     for parent in Path(sys.executable).resolve().parents:
         if parent.suffix == ".app":
             return parent
@@ -358,12 +365,12 @@ def _mac_app_bundle() -> Path | None:
 
 
 def _launch_mac_dmg_install(dmg: Path, wait_pid: int, relaunch: bool) -> None:
-    """Swap the running IRA.app for the one inside ``dmg`` once IRA has quit.
+    """Swap the running AURON.app for the one inside ``dmg`` once AURON has quit.
 
-    A detached shell script waits for IRA to exit, mounts the dmg, replaces the
+    A detached shell script waits for AURON to exit, mounts the dmg, replaces the
     app bundle with ``ditto`` (keeps permissions and the code signature), and
     opens it again. If anything fails it opens the dmg in Finder instead, so
-    the user can drag IRA to Applications by hand.
+    the user can drag AURON to Applications by hand.
     """
     app = _mac_app_bundle()
     if app is None:
@@ -373,11 +380,11 @@ def _launch_mac_dmg_install(dmg: Path, wait_pid: int, relaunch: bool) -> None:
     q = shlex.quote
     script = f"""
 while kill -0 {int(wait_pid)} 2>/dev/null; do sleep 0.5; done
-mnt=$(mktemp -d /tmp/ira-update.XXXXXX)
+mnt=$(mktemp -d /tmp/auron-update.XXXXXX)
 if hdiutil attach -nobrowse -readonly -mountpoint "$mnt" {q(str(dmg))} >/dev/null \
-   && [ -d "$mnt/IRA.app" ] \
+   && [ -d "$mnt/AURON.app" ] \
    && rm -rf {q(str(app))}.old && mv {q(str(app))} {q(str(app))}.old \
-   && ditto "$mnt/IRA.app" {q(str(app))}; then
+   && ditto "$mnt/AURON.app" {q(str(app))}; then
   rm -rf {q(str(app))}.old
   xattr -dr com.apple.quarantine {q(str(app))} 2>/dev/null
   hdiutil detach "$mnt" -quiet
@@ -395,7 +402,7 @@ rmdir "$mnt" 2>/dev/null
 
 
 def launch_apply(info: UpdateInfo, relaunch: bool = True, wait_pid: int | None = None) -> None:
-    """Start the helper that installs ``info`` once IRA (``wait_pid``) has exited."""
+    """Start the helper that installs ``info`` once AURON (``wait_pid``) has exited."""
     if not info.staged_dir:
         raise RuntimeError("Update has not been downloaded yet.")
     if FROZEN and IS_MAC:
@@ -403,7 +410,7 @@ def launch_apply(info: UpdateInfo, relaunch: bool = True, wait_pid: int | None =
                                 wait_pid if wait_pid is not None else os.getpid(), relaunch)
         return
     if FROZEN:
-        # Inno Setup waits for / closes IRA itself and restarts it afterwards.
+        # Inno Setup waits for / closes AURON itself and restarts it afterwards.
         subprocess.Popen([str(info.staged_dir / SETUP_ASSET), "/SILENT",
                           "/SUPPRESSMSGBOXES", "/NOCANCEL"],
                          creationflags=subprocess.DETACHED_PROCESS, close_fds=True)
@@ -460,14 +467,14 @@ class UpdateService:
 
     def start(self, first_delay: float = 20.0) -> None:
         threading.Thread(target=self._loop, args=(first_delay,), daemon=True,
-                         name="IRA-Updater").start()
+                         name="AURON-Updater").start()
 
     def stop(self) -> None:
         self._stop.set()
 
     def check_now(self, manual: bool = False) -> None:
         threading.Thread(target=self._check, args=(manual,), daemon=True,
-                         name="IRA-UpdateCheck").start()
+                         name="AURON-UpdateCheck").start()
 
     def _loop(self, first_delay: float) -> None:
         if self._stop.wait(first_delay):
@@ -510,7 +517,7 @@ class UpdateService:
             self._lock.release()
 
     def apply_on_exit(self) -> None:
-        """Install a downloaded update after IRA closes, without relaunching."""
+        """Install a downloaded update after AURON closes, without relaunching."""
         if self.ready and auto_update_enabled() and not is_git_checkout():
             try:
                 launch_apply(self.ready, relaunch=False)
@@ -518,10 +525,10 @@ class UpdateService:
                 print(f"[Updater] could not hand off update: {e}")
 
 
-# ── Command line: "Update IRA.bat" ──────────────────────────────────────────
+# ── Command line: "Update AURON.bat" ──────────────────────────────────────────
 
 def _cli(argv: list[str]) -> int:
-    print(f"IRA updater  (installed: {installed_label()})")
+    print(f"AURON updater  (installed: {installed_label()})")
     if is_git_checkout() and "--force" not in argv:
         print(GIT_CHECKOUT_NOTE)
         print("To replace this folder with the newest build anyway, add --force.")
@@ -532,7 +539,7 @@ def _cli(argv: list[str]) -> int:
         print(f"Could not reach GitHub: {e}")
         return 1
     if info is None:
-        print("IRA is already up to date.")
+        print("AURON is already up to date.")
         return 0
     print(f"New {info.label} found. Downloading...")
     last = [-1]
@@ -546,7 +553,7 @@ def _cli(argv: list[str]) -> int:
     relaunch = "--no-relaunch" not in argv
     # Nothing to wait for: pass our own pid, which exits right after this.
     launch_apply(info, relaunch=relaunch, wait_pid=os.getpid())
-    print("Installing the update now. IRA will start when it is done"
+    print("Installing the update now. AURON will start when it is done"
           if relaunch else "Installing the update now.")
     return 0
 

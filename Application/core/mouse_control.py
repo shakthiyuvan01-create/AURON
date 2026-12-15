@@ -1,12 +1,12 @@
-"""Safe mouse control for IRA.
+"""Safe mouse control for AURON.
 
-Every mouse action IRA takes on the user's behalf goes through this module, so
+Every mouse action AURON takes on the user's behalf goes through this module, so
 one switch can stop all of it:
 
-  * Mouse control is OFF every time IRA starts. Only the user at the PC can turn
+  * Mouse control is OFF every time AURON starts. Only the user at the PC can turn
     it on, with the COMPUTER CONTROL button or Ctrl+Shift+M. Voice or chat can only
     turn it off, because commands also arrive from Discord, Slack and the web.
-  * Turning it off releases any button IRA is holding down.
+  * Turning it off releases any button AURON is holding down.
   * PyAutoGUI's failsafe stays on: slam the cursor into a corner of the main
     screen and the next action is refused, and mouse control turns itself off.
 
@@ -43,7 +43,7 @@ class MouseControlOff(RuntimeError):
 
 
 OFF_MESSAGE = ("Computer control is off. Turn it on with the Computer control switch "
-               "in IRA's right panel, or press Ctrl+Shift+M.")
+               "in AURON's right panel, or press Ctrl+Shift+M.")
 
 
 # ── Backend ─────────────────────────────────────────────────────────────────

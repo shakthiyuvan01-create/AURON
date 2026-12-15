@@ -1,6 +1,6 @@
-"""3D design by voice: the tool behind IRA 3D Studio.
+"""3D design by voice: the tool behind AURON 3D Studio.
 
-"Ira, open 3D studio", then "add a red sphere", "move it up 2", "rotate the cube 45
+"Auron, open 3D studio", then "add a red sphere", "move it up 2", "rotate the cube 45
 degrees", "make it metallic", "duplicate it", "delete the sphere", "undo",
 "save the scene as robot", "export as GLB", "import C:\\models\\chair.glb",
 "gesture mode on" (move objects with your hands through the webcam).
@@ -65,7 +65,7 @@ def design_3d(parameters: dict | None = None, player=None) -> str:
         studio = _studio()
         if action == "open":
             studio.open()
-            return "Opened IRA 3D Studio. Tell me what to add."
+            return "Opened AURON 3D Studio. Tell me what to add."
         if action == "close":
             studio.close_studio()
             return "Closed the 3D studio."
@@ -126,7 +126,7 @@ def design_3d(parameters: dict | None = None, player=None) -> str:
 TOOL = {
     "name": "design_3d",
     "description": (
-        "IRA 3D Studio, a separate window for designing 3D scenes by voice. Actions: open, close, "
+        "AURON 3D Studio, a separate window for designing 3D scenes by voice. Actions: open, close, "
         "add (type: cube, sphere, cylinder, cone, plane, torus, light, or a ready-made object: pencil, "
         "eraser, mug, chair, table, car, rocket, tree; optional color, count, name), "
         "import (path to a .glb, .gltf, .obj or .fbx file: brings any other 3D object into the scene), "

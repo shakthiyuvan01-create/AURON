@@ -1,5 +1,5 @@
 """
-Text-to-Speech engines for IRA V1.0.
+Text-to-Speech engines for AURON V1.0.
 
 EdgeTTS     – free Microsoft TTS (internet required, no API key)
 Kokoro      – fully offline neural TTS (~330 MB model)
@@ -84,7 +84,7 @@ _level_hook: Optional[Callable[[float], None]] = None
 
 
 def set_level_hook(hook: Optional[Callable[[float], None]]) -> None:
-    """Receive IRA's speech loudness (0..1) while audio plays, e.g. to animate the orb."""
+    """Receive AURON's speech loudness (0..1) while audio plays, e.g. to animate the orb."""
     global _level_hook
     _level_hook = hook
 
@@ -122,7 +122,7 @@ _state_lock = threading.Lock()
 _audio_lock = threading.Lock()
 _stop_serial = 0
 _closed = False
-_resume = threading.Event()        # cleared while the user is talking over IRA
+_resume = threading.Event()        # cleared while the user is talking over AURON
 _resume.set()
 _playing = threading.Event()       # set while a sound is actually coming out
 _local = threading.local()
@@ -164,7 +164,7 @@ def stop_playback() -> None:
 
 
 def pause_playback() -> None:
-    """Hold IRA's voice (user started talking). Speech already playing waits where it is."""
+    """Hold AURON's voice (user started talking). Speech already playing waits where it is."""
     _resume.clear()
     _emit_level(0.0)
 
@@ -186,9 +186,9 @@ _out_history: "deque[tuple[float, float]]" = deque(maxlen=64)
 
 
 def recent_output_rms(window: float = 0.7) -> float:
-    """IRA's loudest output over the last `window` seconds, RMS in int16 units.
+    """AURON's loudest output over the last `window` seconds, RMS in int16 units.
 
-    The voice detector uses it as the echo reference: a phone mic hears IRA
+    The voice detector uses it as the echo reference: a phone mic hears AURON
     with a delay of a few hundred milliseconds, so the latest block alone is not enough.
     """
     cutoff = time.monotonic() - window
@@ -196,13 +196,13 @@ def recent_output_rms(window: float = 0.7) -> float:
 
 
 def note_output(rms: float = 3000.0) -> None:
-    """For voices played outside play() (Windows SAPI): record that IRA is audible now."""
+    """For voices played outside play() (Windows SAPI): record that AURON is audible now."""
     _out_history.append((time.monotonic(), float(rms)))
     _emit_level(0.55)              # keeps the orb moving with this voice too
 
 
 def shutdown(timeout: float = 1.5) -> None:
-    """Silence IRA for good: stop everything and refuse any later playback."""
+    """Silence AURON for good: stop everything and refuse any later playback."""
     global _closed
     with _state_lock:
         _closed = True
@@ -227,7 +227,7 @@ def _as_float32(samples) -> np.ndarray:
 
 
 # Opening a Windows (MME) output stream takes 0.4-0.6 s, and sd.play() opened
-# a new one for every sentence: that was the pause between IRA's sentences.
+# a new one for every sentence: that was the pause between AURON's sentences.
 # One stream is kept open and reused while the format stays the same, and is
 # closed after a short idle spell so a newly plugged-in headset is picked up.
 _stream: Optional[sd.OutputStream] = None
@@ -322,7 +322,7 @@ def play(
                     stream.abort()
                     return False
                 if not _resume.is_set():
-                    # Barge-in: drop what is buffered so IRA goes quiet at once,
+                    # Barge-in: drop what is buffered so AURON goes quiet at once,
                     # then wait, still listening for STOP, until resumed. The
                     # dropped buffer is replayed, so no words are lost.
                     stream.abort()
@@ -454,7 +454,7 @@ def speech_chunks(text: str, first_words: int = 4) -> list[str]:
 
 
 # ---------------------------------------------------------------------------
-# What IRA said recently: lets the microphone ignore her own voice
+# What AURON said recently: lets the microphone ignore her own voice
 # ---------------------------------------------------------------------------
 
 _spoken_log: "deque[tuple[float, str]]" = deque(maxlen=200)
@@ -469,10 +469,10 @@ def note_spoken(text: str) -> None:
 
 
 def is_own_echo(transcript: str, window: float = 60.0) -> bool:
-    """True when a microphone transcript is just IRA's own recent speech.
+    """True when a microphone transcript is just AURON's own recent speech.
 
-    Laptop speakers feed IRA's voice back into the mic. Without this check
-    a fragment such as "You bet." was taken as a new request: IRA cut her
+    Laptop speakers feed AURON's voice back into the mic. Without this check
+    a fragment such as "You bet." was taken as a new request: AURON cut her
     own reply short and then answered herself.
     """
     heard = _WORD.findall(str(transcript or "").lower())
@@ -784,7 +784,7 @@ class EdgeTTSEngine:
                 loop.close()
                 audio_q.put(None)
 
-        synth_thread = threading.Thread(target=_synth, daemon=True, name="IRA-Edge-Synth")
+        synth_thread = threading.Thread(target=_synth, daemon=True, name="AURON-Edge-Synth")
         synth_thread.start()
         _play_queue(audio_q, lambda item: play(item[0], item[1], token=token), _cancelled)
         synth_thread.join(timeout=2.0)
@@ -870,7 +870,7 @@ def _import_kokoro_pipeline():
 
 
 # Timed at warmup: a typical opening phrase. On a slow CPU Kokoro takes several
-# seconds for it, and IRA then uses a faster voice when Gemini is unavailable.
+# seconds for it, and AURON then uses a faster voice when Gemini is unavailable.
 KOKORO_SPEED_PROBE = "Sure, here is what I found."
 
 # Kokoro voice prefix → KPipeline lang_code mapping

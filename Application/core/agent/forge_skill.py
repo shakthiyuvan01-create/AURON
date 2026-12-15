@@ -2,8 +2,8 @@
 
 Given a natural-language capability request, uses the Gemini brain to WRITE a
 new action module under actions/, py_compile-test it (one self-fix retry),
-then register it with IRA's dynamic tool registry so the brain can call it
-immediately. No LiteLLM sidecar, no new API keys — the same key IRA already
+then register it with AURON's dynamic tool registry so the brain can call it
+immediately. No LiteLLM sidecar, no new API keys — the same key AURON already
 uses. Pure Python; safe-by-construction (compiles or it doesn't ship).
 
 The heavier dashboard Forge (dashboard/forge/*, Ada-SI port) remains available
@@ -23,7 +23,7 @@ PROJECT_ROOT = pathlib.Path(__file__).resolve().parents[2]   # repo root
 ACTIONS_DIR  = PROJECT_ROOT / "actions"
 
 _SYSTEM_PROMPT = """\
-You are the Forge inside IRA, a PyQt6 desktop AI assistant by Yuvan.
+You are the Forge inside AURON, a PyQt6 desktop AI assistant by Yuvan.
 Write a single new Python ACTION MODULE that implements the requested capability.
 
 RULES:
@@ -31,7 +31,7 @@ RULES:
   function named exactly:  run(args: dict) -> str
   It receives a JSON-ish dict of arguments and returns a short human-readable
   result string (the assistant repeats this to the user).
-- The module must be SELF-CONTAINED: standard library only, no IRA imports, no
+- The module must be SELF-CONTAINED: standard library only, no AURON imports, no
   project imports. Import heavy third-party libs lazily inside the function.
 - It must be safe and defensive: wrap risky parts in try/except and return a
   clear message instead of raising.
@@ -100,7 +100,7 @@ def _validate_and_compile(module_name: str, source: str) -> None:
 
 def forge_skill(request: str, registry: dict[str, Any] | None = None,
                 declarations: list[dict[str, Any]] | None = None) -> str:
-    """Create a new IRA action from a natural-language request.
+    """Create a new AURON action from a natural-language request.
 
     registry:      main.py's self._dynamic_tools (name -> run function) — if
                    provided, the forged module is registered for dispatch.
@@ -117,7 +117,7 @@ def forge_skill(request: str, registry: dict[str, Any] | None = None,
     for attempt in range(2):                      # one self-fix retry
         try:
             spec = _ask_gemini(
-                f"Create an IRA action for: {request}",
+                f"Create an AURON action for: {request}",
                 fix_note=last_err,
             )
             name = _safe_name(spec.get("name", "forged_tool"))

@@ -38,7 +38,7 @@ dashboard/staging/
 
 # ---- Logs ----
 *.log
-ira_startup.log
+auron_startup.log
 
 # ---- Local dev scratch (preview renders, QA scratch, archive) ----
 _scratch/
@@ -81,12 +81,12 @@ node_modules/
 !assets/globe/*.png
 
 # ---- Per-user profile (created by first-run onboarding; never shipped) ----
-# A fresh clone has no profile, so IRA runs onboarding. See user_profile.example.json.
+# A fresh clone has no profile, so AURON runs onboarding. See user_profile.example.json.
 core/persona/user_profile.json
 core/persona/user_profile.backup.json
 core/persona/user_profile.json.tmp
 core/persona/contacts.json
-# IRA's logo ships with the app
+# AURON's logo ships with the app
 !assets/logo/*.png
 !assets/logo/*.ico
 

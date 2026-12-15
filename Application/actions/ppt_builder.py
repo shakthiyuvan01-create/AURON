@@ -1,5 +1,5 @@
 """
-ppt_builder.py — IRA generates a PowerPoint (.pptx) from a topic.
+ppt_builder.py — AURON generates a PowerPoint (.pptx) from a topic.
 
 Content is written by Gemini (a general task → Gemini), then rendered into
 slides with python-pptx and saved to Yuvan's Desktop.
@@ -14,7 +14,7 @@ from pathlib import Path
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 
@@ -68,7 +68,7 @@ def _generate_outline(topic: str, n: int) -> dict:
 def _fallback_outline(topic: str, n: int) -> dict:
     return {
         "title": topic.title(),
-        "subtitle": "Prepared by IRA",
+        "subtitle": "Prepared by AURON",
         "slides": [
             {"title": f"{topic.title()} — Overview", "bullets": ["Key point 1", "Key point 2", "Key point 3"]}
             for _ in range(max(1, n - 1))
@@ -103,7 +103,7 @@ def create_presentation(parameters=None, response=None, player=None, session_mem
         print(f"[PPT] outline generation failed ({e}); using fallback.")
         data = _fallback_outline(topic, n)
 
-    BLUE = RGBColor(0x0E, 0x86, 0xC9)   # IRA blue accent
+    BLUE = RGBColor(0x0E, 0x86, 0xC9)   # AURON blue accent
 
     # 2) build deck
     try:
@@ -113,7 +113,7 @@ def create_presentation(parameters=None, response=None, player=None, session_mem
         s = prs.slides.add_slide(prs.slide_layouts[0])
         s.shapes.title.text = data.get("title", topic.title())
         try:
-            s.placeholders[1].text = data.get("subtitle", "Prepared by IRA")
+            s.placeholders[1].text = data.get("subtitle", "Prepared by AURON")
         except Exception:
             pass
         try:
@@ -146,7 +146,7 @@ def create_presentation(parameters=None, response=None, player=None, session_mem
         ts    = datetime.now().strftime("%Y%m%d_%H%M%S")
         dest  = _desktop()
         dest.mkdir(parents=True, exist_ok=True)
-        path  = dest / f"IRA_{safe}_{ts}.pptx"
+        path  = dest / f"AURON_{safe}_{ts}.pptx"
         n_slides = len(prs.slides._sldIdLst)
         prs.save(str(path))
         return (f"Your presentation on '{topic}' is ready, Yuvan — "

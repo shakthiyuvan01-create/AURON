@@ -14,7 +14,7 @@ from core.agent.error_handler import analyze_error, generate_fix, ErrorDecision
 
 def get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent.parent
 
 
@@ -312,9 +312,9 @@ def _call_tool(tool: str, parameters: dict, speak: Callable | None) -> str:
             return detail
         return desktop_control(parameters=parameters, player=None) or "Done."
 
-    elif tool == "ira_plugins":
-        from actions.ira_plugins import ira_plugins
-        return ira_plugins(parameters=parameters, player=None) or "Done."
+    elif tool == "auron_plugins":
+        from actions.auron_plugins import auron_plugins
+        return auron_plugins(parameters=parameters, player=None) or "Done."
 
     elif tool == "routines":
         from actions.routines import routines

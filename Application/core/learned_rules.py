@@ -1,7 +1,7 @@
-"""Standing instructions the user teaches IRA ("from now on, ...").
+"""Standing instructions the user teaches AURON ("from now on, ...").
 
 Rules live in core/config/learned_rules.json (ignored by Git) and the active
-ones are appended to every system prompt. IRA only picks a rule up on its own
+ones are appended to every system prompt. AURON only picks a rule up on its own
 when the user states it outright; anything else goes through the
 `learned_rules` tool so the model decides.
 """
@@ -154,7 +154,7 @@ def learned_rules(parameters: dict | None = None) -> str:
 TOOL = {
     "name": "learned_rules",
     "description": (
-        "Manage standing instructions the user wants IRA to always follow "
+        "Manage standing instructions the user wants AURON to always follow "
         "(for example 'always reply in English', 'never open Edge'). "
         "Use add when the user states a lasting preference; list, delete, enable or disable otherwise."
     ),

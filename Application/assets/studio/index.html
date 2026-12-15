@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>IRA 3D Studio</title>
+<title>AURON 3D Studio</title>
 <style>
   :root { --bg:#0b0d12; --panel:rgba(18,21,28,0.86); --border:rgba(255,255,255,0.08); --text:#e8eaf0;
           --muted:#9aa3b2; --accent:#7c9cff; --radius:12px; --font:"Segoe UI Variable","Segoe UI",system-ui,sans-serif; }
@@ -664,7 +664,7 @@
       const used = new Set(specs.filter(s => s.type === "import").map(s => s.asset));
       const assets = {};
       for (const id of used) if (ASSETS[id]) { const a = ASSETS[id]; assets[id] = { name: a.name, format: a.format, main: a.main, files: a.files }; }
-      return { ok: true, message: "Scene saved.", data: JSON.stringify({ version: 2, app: "IRA 3D Studio", specs, assets }) };
+      return { ok: true, message: "Scene saved.", data: JSON.stringify({ version: 2, app: "AURON 3D Studio", specs, assets }) };
     },
     load(c) {
       const d = typeof c.data === "string" ? JSON.parse(c.data) : c.data;
@@ -678,7 +678,7 @@
       const pending = Object.values(ASSETS).filter(a => !a.template && !a.error).length;
       return { ok: true, message: say(`Loaded ${specs.length} objects${pending ? ", models still loading…" : "."}`) };
     },
-    // Import a model from IRA (voice / tool): {files: {"chair.glb": base64}, main: "chair.glb"}
+    // Import a model from AURON (voice / tool): {files: {"chair.glb": base64}, main: "chair.glb"}
     import(c) {
       const files = c.files || {};
       const main = c.main || Object.keys(files).find(f => MODEL_EXT.test(f));
@@ -859,12 +859,12 @@
   }
 
   // ── Saving and opening scenes ────────────────────────────────────────────
-  // Inside IRA a Python bridge writes to Application/assets/studio_scenes/.
+  // Inside AURON a Python bridge writes to Application/assets/studio_scenes/.
   // Opened straight in a browser, Save downloads the file and Open reads one.
   // One QWebChannel for the whole page (a second one would take over the
-  // transport): `studio` for scenes here, `ira` for gesture.js.
+  // transport): `studio` for scenes here, `auron` for gesture.js.
   let bridge = null;
-  window.iraChannel = new Promise(resolve => {
+  window.auronChannel = new Promise(resolve => {
     if (!(window.qt && window.qt.webChannelTransport)) { resolve(null); return; }
     const tag = document.createElement("script");
     tag.src = "qrc:///qtwebchannel/qwebchannel.js";
@@ -872,7 +872,7 @@
     tag.onerror = () => resolve(null);
     document.head.appendChild(tag);
   });
-  window.iraChannel.then(ch => { bridge = (ch && ch.objects.studio) || null; });
+  window.auronChannel.then(ch => { bridge = (ch && ch.objects.studio) || null; });
   function sceneName() { return $("scene-name").value.trim() || "scene-" + new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-"); }
   $("scene-name").addEventListener("keydown", e => { if (e.key === "Enter") $("save-btn").click(); e.stopPropagation(); });
   $("save-btn").onclick = () => {

@@ -1,5 +1,5 @@
 """
-services/self_eval.py — Post-response self-evaluation for IRA.
+services/self_eval.py — Post-response self-evaluation for AURON.
 
 After key responses the AI scores itself for accuracy, completeness, and
 helpfulness. Low scores are logged and can be surfaced as hints.
@@ -28,7 +28,7 @@ Respond with ONLY valid JSON — no markdown:
 
 
 def evaluate(question: str, response: str) -> dict:
-    """Call a fast model to score the response. Uses IRA's provider chain."""
+    """Call a fast model to score the response. Uses AURON's provider chain."""
     if not question or not response or len(response) < 20:
         return _skip()
 

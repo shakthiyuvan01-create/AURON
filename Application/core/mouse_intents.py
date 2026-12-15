@@ -104,7 +104,7 @@ RELEASE_RE = re.compile(
 
 def _clean(text: str) -> str:
     text = re.sub(r"\s+", " ", str(text or "")).strip()
-    text = re.sub(r"^(?:(?:hey|hi|ok|okay)\s+)?ira\s*[,:;]?\s+", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:auron|aaron|aron|arun|ira)\s*[,:;]?\s+", "", text, flags=re.IGNORECASE)
     text = re.sub(r"^(?:please|can you|could you|would you)\s+", "", text, flags=re.IGNORECASE)
     return text.strip()
 
@@ -222,7 +222,7 @@ def handle(params: dict) -> str:
         # Commands also arrive from Discord, Slack, Telegram and the web dashboard,
         # so only someone at the PC can switch mouse control on.
         return ("For safety, computer control can only be switched on at your PC: click "
-                "Computer control in IRA's right panel or press Ctrl+Shift+M.")
+                "Computer control in AURON's right panel or press Ctrl+Shift+M.")
     try:
         if action == "where":
             if not mouse_control.is_enabled():

@@ -22,7 +22,7 @@ class CheckTests(unittest.TestCase):
 
     def test_english_commands_pass(self):
         for text in [
-            "Hello IRA, how are you?",
+            "Hello AURON, how are you?",
             "open spotify",
             "What's the weather in Kothagudem today?",
             "play arijit singh",
@@ -45,7 +45,7 @@ class CheckTests(unittest.TestCase):
         self.assertDropped("ela unnavu")
         self.assertDropped("Ela unnavu ra?")
         self.assertDropped("nuvvu em chestunnav")
-        self.assertDropped("Hey IRA, ela unnavu")
+        self.assertDropped("Hey AURON, ela unnavu")
 
     def test_romanized_hindi_dropped(self):
         self.assertDropped("kya haal hai")

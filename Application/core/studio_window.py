@@ -1,7 +1,7 @@
-"""IRA 3D Studio: a separate window for designing 3D scenes by voice.
+"""AURON 3D Studio: a separate window for designing 3D scenes by voice.
 
 The scene runs in Three.js (assets/studio/index.html) inside a QWebEngineView.
-IRA's tools and voice commands call StudioWindow.run({...}) from any thread; the
+AURON's tools and voice commands call StudioWindow.run({...}) from any thread; the
 call is marshalled to the Qt thread and waits for the scene's answer. The orb
 HUD and the microphone are not touched.
 
@@ -72,7 +72,7 @@ def _get_dispatcher() -> _Dispatcher:
 
 
 class _PageBridge(QObject):
-    """Exposed to the page as `ira`: lets the Gesture button switch the camera."""
+    """Exposed to the page as `auron`: lets the Gesture button switch the camera."""
 
     def __init__(self, window: "StudioWindow"):
         super().__init__(window)
@@ -105,7 +105,7 @@ class _SceneBridge(QObject):
 
 class StudioWindow(QWidget):
     _instance: "StudioWindow | None" = None
-    # Set by IRA: frees the webcam from other features before gesture mode starts.
+    # Set by AURON: frees the webcam from other features before gesture mode starts.
     before_gesture_start = None
     show_sig = pyqtSignal(bool)
 
@@ -113,7 +113,7 @@ class StudioWindow(QWidget):
         super().__init__(None)
         from PyQt6.QtWebEngineWidgets import QWebEngineView
 
-        self.setWindowTitle("IRA 3D Studio")
+        self.setWindowTitle("AURON 3D Studio")
         self.resize(1180, 760)
         self.setMinimumSize(640, 420)
         self.loaded = threading.Event()
@@ -125,16 +125,16 @@ class StudioWindow(QWidget):
         self._gesture = None
         self._gesture_lock = threading.Lock()
         self._push_pending = threading.Event()
-        self.on_gesture_status = None  # optional callback(str), e.g. IRA's log
+        self.on_gesture_status = None  # optional callback(str), e.g. AURON's log
         # One web channel for the page: `studio` (Save / Open buttons; the page
-        # falls back to download/upload without it) and `ira` (Gesture button).
+        # falls back to download/upload without it) and `auron` (Gesture button).
         try:
             from PyQt6.QtWebChannel import QWebChannel
             self._bridge = _SceneBridge(self)
             self._page_bridge = _PageBridge(self)
             self._channel = QWebChannel(self.view.page())
             self._channel.registerObject("studio", self._bridge)
-            self._channel.registerObject("ira", self._page_bridge)
+            self._channel.registerObject("auron", self._page_bridge)
             self.view.page().setWebChannel(self._channel)
         except Exception as exc:
             print(f"[Studio] page bridge unavailable: {exc}")

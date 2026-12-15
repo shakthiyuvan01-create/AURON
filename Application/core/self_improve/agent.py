@@ -1,4 +1,4 @@
-"""Plans a change to IRA's own code from a plain-language request.
+"""Plans a change to AURON's own code from a plain-language request.
 
 The agent never writes to disk. It returns a Proposal (the files it would
 create or edit, and a unified diff); core/self_improve/journal.py applies it
@@ -6,7 +6,7 @@ once the person approves it in the Self Improve panel.
 
 Two kinds of request:
   * a new skill ("add a writing skill")  -> a new tool in actions/ingested/,
-    which IRA can load without a restart
+    which AURON can load without a restart
   * an improvement ("improve the weather report") -> edits to existing files,
     which take effect after a restart
 
@@ -81,7 +81,7 @@ class Proposal:
 
     @property
     def hot_loadable(self) -> bool:
-        """New or changed skills only: IRA can load them without a restart."""
+        """New or changed skills only: AURON can load them without a restart."""
         return all(c.path.startswith("actions/ingested/") and c.path.endswith(".py")
                    for c in self.changes)
 
@@ -169,7 +169,7 @@ def codebase_index() -> str:
 
 def _keywords(text: str) -> list[str]:
     stop = {"improve", "add", "the", "a", "an", "to", "skill", "feature", "make", "it",
-            "and", "for", "of", "with", "ira", "please", "new", "better", "so", "that",
+            "and", "for", "of", "with", "auron", "please", "new", "better", "so", "that",
             "can", "my", "me", "in", "on", "is", "be", "should", "when", "create"}
     return [w for w in re.findall(r"[a-z_]{3,}", text.lower()) if w not in stop][:8]
 
@@ -212,7 +212,7 @@ def check_path(rel: str) -> str:
         rel = rel[len("Application/"):]
     target = (APP_ROOT / rel).resolve()
     if APP_ROOT.resolve() not in target.parents:
-        raise PlanError(f"{rel} is outside IRA's folder.")
+        raise PlanError(f"{rel} is outside AURON's folder.")
     if is_blocked(rel):
         raise PlanError(f"{rel} is protected (settings, secrets or the self-improve gate).")
     if target.suffix.lower() not in _ALLOWED_EXT:
@@ -231,16 +231,16 @@ from __future__ import annotations
 def handler(parameters=None, player=None):
     parameters = parameters or {}
     topic = str(parameters.get("topic", "")).strip()
-    # ... do the work with the standard library or packages IRA already uses ...
+    # ... do the work with the standard library or packages AURON already uses ...
     result = f"..."
     if player is not None and hasattr(player, "show_content"):
         player.show_content("TITLE", result)      # optional: show long output on screen
-    return result                                  # what IRA says back
+    return result                                  # what AURON says back
 
 
 TOOL = {
     "name": "snake_case_name",
-    "description": "When IRA should use this tool, in one or two sentences.",
+    "description": "When AURON should use this tool, in one or two sentences.",
     "parameters": {
         "type": "OBJECT",
         "properties": {"topic": {"type": "STRING", "description": "..."}},
@@ -250,22 +250,22 @@ TOOL = {
 }
 '''
 
-_SYSTEM = f"""You are IRA's self-improvement engineer. IRA is a Windows desktop voice
-assistant written in Python 3.12 with PyQt6. You change IRA's own source code to do
+_SYSTEM = f"""You are AURON's self-improvement engineer. AURON is a Windows desktop voice
+assistant written in Python 3.12 with PyQt6. You change AURON's own source code to do
 what the person asks. Write complete, working, production-quality code. No
 placeholders, no TODOs, no emojis.
 
-HOW IRA IS BUILT
+HOW AURON IS BUILT
 - The app root contains actions/ (tools), core/ (engine, UI in core/ui.py, entry
   core/main.py), agents/.
 - A NEW SKILL is one new file in actions/ingested/<snake_name>.py with a
-  module-level TOOL dict. IRA loads it as a tool the model can call, without a
+  module-level TOOL dict. AURON loads it as a tool the model can call, without a
   restart. Template:
 {_SKILL_TEMPLATE}
 - Text generation inside a skill: `from core.providers.manager import ProviderManager`
   then `ProviderManager().generate(prompt, system="...", max_tokens=1500)` returns a str.
 - Opening apps/files on Windows: os.startfile or subprocess. Prefer the standard
-  library and packages already imported elsewhere in IRA. Never install packages.
+  library and packages already imported elsewhere in AURON. Never install packages.
 - Never touch .env, core/config/, core/self_improve/, Data/, memory/.
 - When the person asks to ADD a skill, feature or ability, CREATE one new file in
   actions/ingested/ and do not edit existing files: import and reuse existing
@@ -435,7 +435,7 @@ def plan(request: str, progress: Progress = print) -> Proposal:
     if not request:
         raise PlanError("Tell me what to improve or which skill to add.")
 
-    progress("Reading IRA's source layout…")
+    progress("Reading AURON's source layout…")
     index = codebase_index()
     files = _pick_files(request, index)
     if files:

@@ -1,13 +1,13 @@
 """
-core/user_profile.py — who IRA is talking to, read by IRA at runtime.
+core/user_profile.py — who AURON is talking to, read by AURON at runtime.
 
 The profile lives in core/persona/user_profile.json. On a fresh install that
-file does not exist yet: IRA's first-run onboarding (core/onboarding_ui.py)
+file does not exist yet: AURON's first-run onboarding (core/onboarding_ui.py)
 asks the new user for their name, location, hobbies, news interests and the
 personality they want, then writes it here. The owner's own file is never
 shipped in the repo (see user_profile.example.json).
 
-Everything that needs to know who IRA is talking to goes through here:
+Everything that needs to know who AURON is talking to goes through here:
 the system prompt, spoken status lines, greetings and the HUD.
 """
 from __future__ import annotations
@@ -23,7 +23,7 @@ PERSONA_DIR = Path(__file__).resolve().parent / "persona"
 PROFILE_PATH = PERSONA_DIR / "user_profile.json"
 BACKUP_PATH = PERSONA_DIR / "user_profile.backup.json"
 
-# The built-in persona files and action replies were written for IRA's
+# The built-in persona files and action replies were written for AURON's
 # original owner. personalize() swaps this name for the current user's name.
 ORIGINAL_OWNER = "Yuvan"
 
@@ -127,7 +127,7 @@ def _as_list(value: Any) -> list[str]:
 
 
 def address_name() -> str:
-    """The name IRA uses when speaking to the user."""
+    """The name AURON uses when speaking to the user."""
     p = load_profile()
     return str(p.get("address_as") or p.get("name") or "Friend").strip() or "Friend"
 
@@ -188,16 +188,16 @@ def personalize_in_place(obj: Any) -> Any:
 
 
 def greeting() -> str:
-    """First words IRA says after onboarding, in the chosen personality."""
+    """First words AURON says after onboarding, in the chosen personality."""
     name = address_name()
     if personality() == "conversational":
         extra = ""
         h = hobbies()
         if h:
             extra = f" I hear you're into {h[0].lower()}. I'd love to hear about it sometime."
-        return (f"Hi {name}! I'm IRA, and I'm so glad to meet you.{extra} "
+        return (f"Hi {name}! I'm AURON, and I'm so glad to meet you.{extra} "
                 "Just talk to me whenever you need anything.")
-    return f"Hello {name}. IRA is online and ready."
+    return f"Hello {name}. AURON is online and ready."
 
 
 def prompt_block() -> str:
@@ -235,6 +235,6 @@ def prompt_block() -> str:
             + ", ".join(news) + "."
         )
     if name == ORIGINAL_OWNER:
-        lines.append(f"- {name} builds AI systems and is IRA's own developer, so technical depth is welcome.")
+        lines.append(f"- {name} builds AI systems and is AURON's own developer, so technical depth is welcome.")
     lines.append(PERSONALITIES[personality()]["prompt"].format(name=name))
     return "\n".join(lines)

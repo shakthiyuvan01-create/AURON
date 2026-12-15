@@ -1,9 +1,9 @@
-r"""startup.py — make IRA launch automatically when Windows logs in.
+r"""startup.py — make AURON launch automatically when Windows logs in.
 
 Run ONCE (double-click, or:  .venv\Scripts\python.exe startup.py):
-    - writes an HKCU "Run" entry that starts launch_ira.pyw with the venv's
+    - writes an HKCU "Run" entry that starts launch_auron.pyw with the venv's
       pythonw.exe (headless boot, no console window)
-    - that entry fires every time THIS user logs in, so IRA is up 24/7
+    - that entry fires every time THIS user logs in, so AURON is up 24/7
 
 Disable later with:  python startup.py --disable
 Status:              python startup.py --status
@@ -11,7 +11,7 @@ Status:              python startup.py --status
 Why HKCU\...\Run and not the Startup folder / Task Scheduler:
     - HKCU Run runs at logon for the current user with zero elevation prompts.
     - pythonw.exe is signed, so Smart App Control allows it (it blocks the old
-      Launch IRA.vbs), and IRA boots quietly in the background.
+      Launch AURON.vbs), and AURON boots quietly in the background.
 """
 from __future__ import annotations
 
@@ -21,9 +21,9 @@ import sys
 from pathlib import Path
 
 BASE = Path(__file__).resolve().parent
-LAUNCHER = BASE / "launch_ira.pyw"
+LAUNCHER = BASE / "launch_auron.pyw"
 KEY  = r"Software\Microsoft\Windows\CurrentVersion\Run"
-NAME = "IRA"
+NAME = "AURON"
 
 
 def _pythonw() -> Path:
@@ -41,7 +41,7 @@ def enable() -> None:
     with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY, 0,
                         winreg.KEY_SET_VALUE) as k:
         winreg.SetValueEx(k, NAME, 0, winreg.REG_SZ, target)
-    print(f"[startup] IRA will launch at next logon ({target}).")
+    print(f"[startup] AURON will launch at next logon ({target}).")
 
 
 def disable() -> None:
@@ -50,9 +50,9 @@ def disable() -> None:
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY, 0,
                             winreg.KEY_SET_VALUE) as k:
             winreg.DeleteValue(k, NAME)
-        print("[startup] IRA autostart removed.")
+        print("[startup] AURON autostart removed.")
     except FileNotFoundError:
-        print("[startup] IRA autostart was not set.")
+        print("[startup] AURON autostart was not set.")
 
 
 def status() -> None:
@@ -80,7 +80,7 @@ def main() -> None:
                 [str(_pythonw()), str(LAUNCHER)],
                 creationflags=0x08000000,  # no console window
             )
-            print("[startup] IRA launching now (minimized).")
+            print("[startup] AURON launching now (minimized).")
         except Exception as e:
             print(f"[startup] enable OK; could not auto-launch now: {e}")
 

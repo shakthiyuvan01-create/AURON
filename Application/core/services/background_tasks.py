@@ -1,5 +1,5 @@
 """
-services/background_tasks.py — Background task orchestrator for IRA.
+services/background_tasks.py — Background task orchestrator for AURON.
 
 Manages periodic self-improvement tasks:
   - Heartbeat: maintenance loop (30 min default)
@@ -23,7 +23,7 @@ log = logging.getLogger("background_tasks")
 
 
 class BackgroundTaskManager:
-    """Orchestrates periodic self-improvement tasks for IRA."""
+    """Orchestrates periodic self-improvement tasks for AURON."""
 
     def __init__(self, jarvis=None, ui=None):
         self.jarvis = jarvis
