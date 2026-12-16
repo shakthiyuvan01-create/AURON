@@ -1,7 +1,7 @@
 """YouTube: play the best match, search, summarise a video, video details,
 and what's popular this week.
 
-YouTube's pages carry their results as a JSON blob (``ytInitialData``); IRA
+YouTube's pages carry their results as a JSON blob (``ytInitialData``); AURON
 reads videos from it instead of matching raw HTML. Summaries use the
 video's captions when ``youtube_transcript_api`` can fetch them, otherwise
 Gemini watches the video from its URL.
@@ -129,7 +129,7 @@ def search_page(a: dict) -> str:
 
 
 def _which_video(a: dict) -> str | None:
-    """The video the user means: the url given, else the last YouTube page IRA opened, else the clipboard."""
+    """The video the user means: the url given, else the last YouTube page AURON opened, else the clipboard."""
     candidates = [str(a.get("url") or "")]
     try:
         from actions.browser_control import browsers

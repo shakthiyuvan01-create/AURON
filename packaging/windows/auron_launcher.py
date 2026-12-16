@@ -1,24 +1,24 @@
-"""Entry point for the packaged IRA.exe (PyInstaller one-folder build).
+"""Entry point for the packaged AURON.exe (PyInstaller one-folder build).
 
 Why this file exists instead of pointing PyInstaller at core/main.py:
 
-* IRA's modules locate their files with ``Path(__file__).parent.parent``.
+* AURON's modules locate their files with ``Path(__file__).parent.parent``.
   Running ``core.main`` as a module (not as a loose script) keeps ``__file__``
   at ``<install dir>/core/main.pyc``, so those paths resolve to the install
   folder exactly as they resolve to ``Application/`` in a source checkout.
 
-* IRA starts helper processes with ``sys.executable`` (``-c code``,
+* AURON starts helper processes with ``sys.executable`` (``-c code``,
   ``-m playwright install``, ``some_script.py``, ``-m http.server`` ...).
-  In the packaged app ``sys.executable`` is IRA.exe, so without help each of
-  those calls would open a second copy of IRA. This launcher recognises the
+  In the packaged app ``sys.executable`` is AURON.exe, so without help each of
+  those calls would open a second copy of AURON. This launcher recognises the
   usual interpreter command lines and behaves like ``python`` for them.
 
 Extra switches handled here:
-    IRA.exe --console        show a console window with IRA's log output
-    IRA.exe --selftest FILE  import IRA and its heavy packages, write a report
+    AURON.exe --console        show a console window with AURON's log output
+    AURON.exe --selftest FILE  import AURON and its heavy packages, write a report
                              to FILE and exit (used by CI)
-    IRA.exe --setup-voice    download the offline Kokoro voice, then exit
-    IRA.exe --version        write the version to stdout (or a message box)
+    AURON.exe --setup-voice    download the offline Kokoro voice, then exit
+    AURON.exe --version        write the version to stdout (or a message box)
 """
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ def _hide_child_consoles() -> bool:
 
 
 def _attach_console() -> None:
-    """Open a console window and route output to it (IRA.exe --console)."""
+    """Open a console window and route output to it (AURON.exe --console)."""
     if os.name != "nt":
         return
     try:
@@ -164,8 +164,8 @@ def _python_shim(args: list[str]) -> bool:
         module = rest[1]
         if module in ("pip", "ensurepip", "venv"):
             print(
-                f"IRA.exe: '{module}' is not available in the installed app. "
-                "Every package IRA needs is already bundled.",
+                f"AURON.exe: '{module}' is not available in the installed app. "
+                "Every package AURON needs is already bundled.",
                 file=sys.stderr,
             )
             raise SystemExit(1)
@@ -194,7 +194,7 @@ def _read_version(app_dir: str) -> str:
 
 
 def _selftest(report_path: str) -> int:
-    """Import IRA and the packages most likely to break when frozen."""
+    """Import AURON and the packages most likely to break when frozen."""
     import importlib
     import traceback
 

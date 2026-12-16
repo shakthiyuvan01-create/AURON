@@ -1,6 +1,6 @@
 """The Self Improve chat panel: it sits beside the Activity Log and looks like it.
 
-The person types (or says) "improve ..." or "add a ... skill". IRA plans the
+The person types (or says) "improve ..." or "add a ... skill". AURON plans the
 change, shows the diff here, and writes nothing until Apply is pressed. Every
 applied change is journaled and can be undone from this panel ("undo").
 
@@ -36,8 +36,8 @@ def submit(text: str) -> bool:
     return True
 
 
-def _restart_ira() -> None:
-    """Start a fresh IRA once this one has exited, then close this window."""
+def _restart_auron() -> None:
+    """Start a fresh AURON once this one has exited, then close this window."""
     from PyQt6.QtWidgets import QApplication
     relaunch = ("import time, subprocess, sys; time.sleep(3); "
                 "subprocess.Popen(sys.argv[1:], cwd=%r)" % os.getcwd())
@@ -106,7 +106,7 @@ class _ChatView(QTextEdit):
         self.ensureCursorVisible()
 
     def message(self, role: str, text: str):
-        """role: you | ira | sys | err | ok"""
+        """role: you | auron | sys | err | ok"""
         ui = self._ui
         if role in ("sys", "err", "ok"):
             color = {"sys": "#8A8F96", "err": ui.C.ERROR, "ok": ui.C.GREEN}[role]
@@ -182,9 +182,9 @@ class SelfImprovePanel(QWidget):
         self._actions.hide()
         lay.addWidget(self._actions)
 
-        self._restart_btn = _ui._IconButton("RESTART IRA", "zap",
+        self._restart_btn = _ui._IconButton("RESTART AURON", "zap",
                                             color=_ui.C.BLUE, fixed_h=30)
-        self._restart_btn.clicked.connect(_restart_ira)
+        self._restart_btn.clicked.connect(_restart_auron)
         self._restart_btn.hide()
         lay.addWidget(self._restart_btn)
 
@@ -193,7 +193,7 @@ class SelfImprovePanel(QWidget):
         self._progress_sig.connect(lambda t: self._view.message("sys", t))
         self._done_sig.connect(self._on_planned)
 
-        self._view.message("ira", "Tell me what to improve, or which skill to add. "
+        self._view.message("auron", "Tell me what to improve, or which skill to add. "
                                   "I'll show you the exact code change first, and nothing "
                                   "is written until you press Apply. Type in Command Input "
                                   "below, or just say it.\n\n"
@@ -236,7 +236,7 @@ class SelfImprovePanel(QWidget):
         if low == "history":
             return self._history()
         if low == "restart":
-            return _restart_ira()
+            return _restart_auron()
         if low == "status":
             return self._status()
         if low.startswith("undo"):
@@ -244,7 +244,7 @@ class SelfImprovePanel(QWidget):
         # Rules commands (list / learn / rule add / rule off / rule on / rule delete)
         rules_reply = directives.handle(text)
         if rules_reply is not None:
-            return self._view.message("ira", rules_reply)
+            return self._view.message("auron", rules_reply)
         # Self-repair commands
         if low == "heal" or low.startswith("heal ") or low == "heal last":
             return self._heal(text[4:].strip() or None, apply_now=True)
@@ -279,7 +279,7 @@ class SelfImprovePanel(QWidget):
             p = result[1]
             added, removed = p.stats
             files = ", ".join(c.path for c in p.changes)
-            self._view.message("ira", f"{p.summary}\n\n{files}\n+{added} / -{removed} lines. "
+            self._view.message("auron", f"{p.summary}\n\n{files}\n+{added} / -{removed} lines. "
                                       f"Applying and verifying with the compiler…")
             self._view.diff(p.diff)
             try:
@@ -288,22 +288,22 @@ class SelfImprovePanel(QWidget):
                 return self._view.message("err", f"Apply failed, nothing was changed: {exc}")
             if res.get("ok"):
                 self._view.message("ok", res["message"])
-                self._view.message("ira", "Say \"undo\" if the fix made things worse.")
+                self._view.message("auron", "Say \"undo\" if the fix made things worse.")
                 self._restart_btn.show()
             else:
                 self._view.message("err", res["message"])
             return
         if isinstance(result, Exception):
             self._view.message("err", "Could not build a safe change.")
-            self._view.message("ira", f"{result}\n\nTry rephrasing, or name the file or "
+            self._view.message("auron", f"{result}\n\nTry rephrasing, or name the file or "
                                       f"feature to change.")
             return
         p: agent.Proposal = result
         added, removed = p.stats
         files = "\n".join(f"  {'new  ' if c.is_new else 'edit '} {c.path}" for c in p.changes)
         when = ("It loads straight away." if p.hot_loadable
-                else "IRA needs a restart to pick it up.")
-        self._view.message("ira", f"{p.summary}\n\n{files}\n+{added} / -{removed} lines. "
+                else "AURON needs a restart to pick it up.")
+        self._view.message("auron", f"{p.summary}\n\n{files}\n+{added} / -{removed} lines. "
                                   f"{when} Review the diff, then Apply or Discard.")
         self._view.diff(p.diff)
         self._set_pending(p)
@@ -329,14 +329,14 @@ class SelfImprovePanel(QWidget):
             if errors:
                 self._view.message("err", "Loading failed: " + "; ".join(
                     f"{k}: {v}" for k, v in errors.items()))
-                self._view.message("ira", "Say \"undo\" to roll it back, or describe the fix.")
+                self._view.message("auron", "Say \"undo\" to roll it back, or describe the fix.")
             else:
                 names = ", ".join(loaded) or "the skill"
-                self._view.message("ira", f"Done. {names} is live: ask me to use it in chat. "
+                self._view.message("auron", f"Done. {names} is live: ask me to use it in chat. "
                                           f"Voice picks it up after a restart.")
                 self._restart_btn.show()
         else:
-            self._view.message("ira", "Done. Restart IRA to run the new code. "
+            self._view.message("auron", "Done. Restart AURON to run the new code. "
                                       "Say \"undo\" here if anything breaks.")
             self._restart_btn.show()
         print(f"[SelfImprove] applied {p.id} -> {folder}")
@@ -358,7 +358,7 @@ class SelfImprovePanel(QWidget):
                 journal.hot_load([])
             except Exception:
                 pass
-        self._view.message("ira", "Restored. Restart IRA so the running copy matches.")
+        self._view.message("auron", "Restored. Restart AURON so the running copy matches.")
         self._restart_btn.show()
 
     def _status(self):
@@ -372,7 +372,7 @@ class SelfImprovePanel(QWidget):
         if last:
             lines.append(f"  Last change: {last['id']} - {last.get('summary', last.get('request', ''))[:70]}")
         lines.append(f"  {directives.summary()}")
-        self._view.message("ira", "\n".join(lines))
+        self._view.message("auron", "\n".join(lines))
 
     def _heal(self, source, apply_now: bool):
         if self._busy:
@@ -387,7 +387,7 @@ class SelfImprovePanel(QWidget):
                 crash = agent.APP_ROOT / "FATAL_CRASH.log"
                 traceback_text = crash.read_text(encoding="utf-8", errors="replace") if crash.is_file() else ""
             if not traceback_text:
-                return self._view.message("ira", "No recent traceback to work on. "
+                return self._view.message("auron", "No recent traceback to work on. "
                                           "Paste one after 'heal' and I'll look at it.")
         else:
             traceback_text = arg
@@ -412,9 +412,9 @@ class SelfImprovePanel(QWidget):
     def _history(self):
         items = journal.history(8)
         if not items:
-            return self._view.message("ira", "No self-improvements yet.")
+            return self._view.message("auron", "No self-improvements yet.")
         lines = [f"{h['id']}  [{h['status']}]  {h['request'][:60]}" for h in items]
-        self._view.message("ira", "Recent changes (say \"undo <id>\" to revert one):\n"
+        self._view.message("auron", "Recent changes (say \"undo <id>\" to revert one):\n"
                                   + "\n".join(lines))
 
 

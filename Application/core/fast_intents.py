@@ -1,7 +1,7 @@
 """Fast intents: direct routes for short, unambiguous desktop commands.
 
 Common voice commands such as "volume up" or "play lo-fi on YouTube" need no
-reasoning, so they skip the language model and run IRA's existing tools at
+reasoning, so they skip the language model and run AURON's existing tools at
 once. This keeps them instant even when the answering model is a local one
 running on the CPU. Anything that does not match exactly falls through to the
 normal tool-enabled chat.
@@ -30,7 +30,7 @@ def _clean(command: str) -> str:
 
 
 _ADDRESS = re.compile(r"^\s*(?:hey\s+|ok\s+|okay\s+)?[a-z][\w'-]*\s*[,:]\s+", re.IGNORECASE)
-_PROTOCOL = re.compile(r"\b(?:iris|irish|iras|ira's|ira)\s+protocol\b", re.IGNORECASE)
+_PROTOCOL = re.compile(r"\b(?:iris|irish|iras|ira's|ira|auron's|auron|aaron's|aaron|aron|arun)\s+protocol\b", re.IGNORECASE)
 _FOLDER_GIVE = re.compile(
     r"\b(?:giv(?:e|ing)\s+(?:you\s+)?(?:a|the|this|my)?\s*folder|here(?:'s| is)\s+(?:a|the|my)\s+folder"
     r"|(?:take|use)\s+(?:this|the|my)\s+folder"
@@ -44,7 +44,7 @@ def match(command: str) -> list[Step] | None:
     text = _clean(command)
     if not text:
         return None
-    # "Xkiro, see the folder..." - drop a leading name the user addressed IRA by.
+    # "Xkiro, see the folder..." - drop a leading name the user addressed AURON by.
     text = _ADDRESS.sub("", text, count=1) if _ADDRESS.match(text) else text
     low = text.lower()
 

@@ -1,8 +1,8 @@
-# Builds IRA.app and IRA.dmg (PyInstaller) on macOS (Apple Silicon).
+# Builds AURON.app and AURON.dmg (PyInstaller) on macOS (Apple Silicon).
 #
 # - After "Build Windows app" publishes a release from main: build, self-test,
-#   and attach IRA.dmg to that same release, so
-#   releases/latest/download/IRA.dmg always matches the Windows build and the
+#   and attach AURON.dmg to that same release, so
+#   releases/latest/download/AURON.dmg always matches the Windows build and the
 #   Mac auto-updater reads the same version.json.
 # - Pull requests that touch Mac packaging or the shared bundle list: build +
 #   self-test + workflow artifact, no release.
@@ -40,7 +40,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 150
     env:
-      IRA_COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
+      AURON_COMMIT: ${{ github.event.workflow_run.head_sha || github.sha }}
       PYTHONUTF8: "1"
       # Optional signing + notarization: add these repository secrets to turn it on.
       MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
@@ -52,7 +52,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ env.IRA_COMMIT }}
+          ref: ${{ env.AURON_COMMIT }}
 
       - name: Find the release to attach to
         id: rel
@@ -65,14 +65,14 @@ jobs:
             tag=$(gh release list --repo "$GITHUB_REPOSITORY" --limit 20 --json tagName \
                     --jq '.[].tagName' | while read -r t; do
                       sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/$t" --jq .sha 2>/dev/null || true)
-                      [ "$sha" = "$IRA_COMMIT" ] && { echo "$t"; break; }
+                      [ "$sha" = "$AURON_COMMIT" ] && { echo "$t"; break; }
                     done)
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
           if [ -n "$tag" ]; then
-            echo "IRA_VERSION=1.0.${tag#build-}" >> "$GITHUB_ENV"
+            echo "AURON_VERSION=1.0.${tag#build-}" >> "$GITHUB_ENV"
           else
-            echo "IRA_VERSION=1.0.0-mac.${{ github.run_number }}" >> "$GITHUB_ENV"
+            echo "AURON_VERSION=1.0.0-mac.${{ github.run_number }}" >> "$GITHUB_ENV"
           fi
           echo "Release: ${tag:-none (build only)}"
 
@@ -84,7 +84,7 @@ jobs:
             Application/requirements.txt
             packaging/windows/requirements-build.txt
 
-      - name: Install IRA's packages
+      - name: Install AURON's packages
         run: |
           python -m pip install --upgrade pip wheel
           python -m pip install -r Application/requirements.txt
@@ -96,18 +96,18 @@ jobs:
           python -m pip install pytest
           python -m pytest -q -p no:cacheprovider core/tests/test_mac_support.py core/tests/test_updater.py
 
-      - name: Build IRA.app
-        run: pyinstaller --noconfirm --clean --distpath dist --workpath build/pyinstaller packaging/macos/ira.spec
+      - name: Build AURON.app
+        run: pyinstaller --noconfirm --clean --distpath dist --workpath build/pyinstaller packaging/macos/auron.spec
 
       - name: Self-test the packaged app
         run: |
           report="$PWD/build/selftest.txt"
           set +e
-          HOME="$RUNNER_TEMP/selftest-home" dist/IRA.app/Contents/MacOS/IRA --selftest "$report"
+          HOME="$RUNNER_TEMP/selftest-home" dist/AURON.app/Contents/MacOS/AURON --selftest "$report"
           code=$?
           set -e
           cat "$report" 2>/dev/null || echo "No report written"
-          du -sh dist/IRA.app
+          du -sh dist/AURON.app
           exit $code
 
       - name: Import signing certificate
@@ -115,26 +115,30 @@ jobs:
         run: |
           kc="$RUNNER_TEMP/sign.keychain-db"
           echo "$MACOS_CERT_P12" | base64 --decode > "$RUNNER_TEMP/cert.p12"
-          security create-keychain -p ira "$kc"
+          security create-keychain -p auron "$kc"
           security set-keychain-settings -lut 21600 "$kc"
-          security unlock-keychain -p ira "$kc"
+          security unlock-keychain -p auron "$kc"
           security import "$RUNNER_TEMP/cert.p12" -k "$kc" -P "$MACOS_CERT_PASSWORD" -T /usr/bin/codesign
-          security set-key-partition-list -S apple-tool:,apple: -s -k ira "$kc"
+          security set-key-partition-list -S apple-tool:,apple: -s -k auron "$kc"
           security list-keychains -d user -s "$kc"
 
-      - name: Build IRA.dmg
+      - name: Build AURON.dmg
         run: packaging/macos/build_dmg.sh
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: IRA-macos-${{ env.IRA_VERSION }}
-          path: dist/IRA.dmg
+          name: AURON-macos-${{ env.AURON_VERSION }}
+          path: dist/AURON.dmg
           retention-days: 14
           compression-level: 0
 
-      - name: Attach IRA.dmg to the release
+      - name: Attach AURON.dmg to the release
         if: steps.rel.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ steps.rel.outputs.tag }}" dist/IRA.dmg --clobber --repo "$GITHUB_REPOSITORY"
+        # IRA.dmg: the same file under the old name, which installed builds from
+        # before the rename look for.
+        run: |
+          cp dist/AURON.dmg dist/IRA.dmg
+          gh release upload "${{ steps.rel.outputs.tag }}" dist/AURON.dmg dist/IRA.dmg --clobber --repo "$GITHUB_REPOSITORY"

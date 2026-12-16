@@ -1,4 +1,4 @@
-"""Local ready-to-use IRA tools: shopping lists, quizzes, guides and disk maps."""
+"""Local ready-to-use AURON tools: shopping lists, quizzes, guides and disk maps."""
 from __future__ import annotations
 
 import html
@@ -249,13 +249,13 @@ def _disk_map(params: dict) -> str:
     report.parent.mkdir(parents=True, exist_ok=True)
     report.write_text(
         "<!doctype html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width'>"
-        "<title>IRA Disk Map</title><style>body{font:15px Segoe UI,Arial;background:#071014;color:#e6f0f2;margin:40px}"
+        "<title>AURON Disk Map</title><style>body{font:15px Segoe UI,Arial;background:#071014;color:#e6f0f2;margin:40px}"
         "h1{font-size:24px}small,.muted{color:#96aab2}table{width:100%;border-collapse:collapse;margin-top:22px}"
         "th,td{text-align:left;padding:12px;border-bottom:1px solid #20343a}th{color:#52c8ee}.bar{height:9px;"
         "background:linear-gradient(90deg,#08c984,#19b8df);border-radius:8px;min-width:3px}"
         ".stats{display:flex;gap:24px;margin-top:18px}.card{padding:16px;border:1px solid #20343a;"
         "border-radius:12px;background:#101b20}</style></head><body>"
-        f"<h1>IRA Disk Map</h1><div class='muted'>{html.escape(str(target))}</div>"
+        f"<h1>AURON Disk Map</h1><div class='muted'>{html.escape(str(target))}</div>"
         f"<div class='stats'><div class='card'>Drive used<br><b>{used / (1024 ** 3):.1f} GB</b></div>"
         f"<div class='card'>Free space<br><b>{free / (1024 ** 3):.1f} GB</b></div>"
         f"<div class='card'>Mapped items<br><b>{len(rows)} · {total / (1024 ** 3):.1f} GB</b></div></div>"
@@ -273,7 +273,7 @@ def _disk_map(params: dict) -> str:
     return note
 
 
-def ira_plugins(parameters=None, player=None, **_kwargs) -> str:
+def auron_plugins(parameters=None, player=None, **_kwargs) -> str:
     params = parameters or {}
     action = str(params.get("action", "")).strip().lower()
     if action.startswith("shopping_"):
@@ -290,8 +290,8 @@ def ira_plugins(parameters=None, player=None, **_kwargs) -> str:
 
 
 TOOL = {
-    "name": "ira_plugins",
-    "description": "Ready-to-use IRA tools: persistent shopping lists, interactive quizzes, generated build guides, and a visual local disk map.",
+    "name": "auron_plugins",
+    "description": "Ready-to-use AURON tools: persistent shopping lists, interactive quizzes, generated build guides, and a visual local disk map.",
     "parameters": {
         "type": "OBJECT",
         "properties": {
@@ -306,5 +306,5 @@ TOOL = {
         },
         "required": ["action"],
     },
-    "handler": ira_plugins,
+    "handler": auron_plugins,
 }

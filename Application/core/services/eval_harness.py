@@ -1,5 +1,5 @@
 """
-services/eval_harness.py — Continuous quality regression testing for IRA.
+services/eval_harness.py — Continuous quality regression testing for AURON.
 
 A golden set of prompts runs periodically against the provider chain; each
 answer is scored. If the aggregate score drops >15% vs the previous run,

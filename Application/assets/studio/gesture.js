@@ -1,4 +1,4 @@
-/* IRA 3D Studio: hand-gesture control.
+/* AURON 3D Studio: hand-gesture control.
  *
  * Python (core/studio_gesture.py) tracks hands with MediaPipe and calls
  * StudioGesture.feed({t, hands:[{x, y, size, angle, grab, open, pts}]}) about
@@ -32,9 +32,9 @@
   const RELEASE_FRAMES = 2; // camera frames without a grab before letting go
   const TWIST_DEADZONE = 6; // degrees of wrist roll ignored, so moving doesn't spin
 
-  // ── Bridge to IRA (Python) ─────────────────────────────────────────────
+  // ── Bridge to AURON (Python) ─────────────────────────────────────────────
   let bridge = null;
-  if (window.iraChannel) window.iraChannel.then(ch => { bridge = (ch && ch.objects.ira) || null; });
+  if (window.auronChannel) window.auronChannel.then(ch => { bridge = (ch && ch.objects.auron) || null; });
 
   let active = false, starting = false;
   function paintButton() {
@@ -44,12 +44,12 @@
     panel.classList.toggle("on", active);
   }
   // The channel loads asynchronously, so a click right after the page opens
-  // waits for it instead of reporting that IRA is missing.
+  // waits for it instead of reporting that AURON is missing.
   function getBridge() {
     if (bridge) return Promise.resolve(bridge);
-    const ch = window.iraChannel || Promise.resolve(null);
+    const ch = window.auronChannel || Promise.resolve(null);
     return Promise.race([ch, new Promise(r => setTimeout(() => r(null), 3000))])
-      .then(c => (bridge = (c && c.objects && c.objects.ira) || null));
+      .then(c => (bridge = (c && c.objects && c.objects.auron) || null));
   }
   btn.addEventListener("click", () => {
     const turnOn = !active;
@@ -57,7 +57,7 @@
     getBridge().then(b => {
       if (!b) {
         starting = false; paintButton();
-        S.say("Gesture mode needs the IRA app, which reads your webcam.");
+        S.say("Gesture mode needs the AURON app, which reads your webcam.");
         return;
       }
       b.setGestureMode(turnOn);
@@ -331,7 +331,7 @@
   }
   requestAnimationFrame(tick);
 
-  // ── API for IRA ────────────────────────────────────────────────────────
+  // ── API for AURON ────────────────────────────────────────────────────────
   window.StudioGesture = {
     feed,
     setActive(on, message) {

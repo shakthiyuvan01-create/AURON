@@ -24,7 +24,7 @@ _FRESH_FOR = 30 * 60
 _CONFIG = get_user_data_dir() / "config"
 _CACHE = _CONFIG / "device_location_cache.json"
 _SETTINGS = _CONFIG / "app_settings.json"
-_HEADERS = {"User-Agent": "IRA-desktop-assistant"}
+_HEADERS = {"User-Agent": "AURON-desktop-assistant"}
 _NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 _remembered: dict | None = None

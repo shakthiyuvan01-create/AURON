@@ -1,5 +1,5 @@
 """
-core/user_paths.py — Resolve where IRA saves user-facing files (Desktop, etc.).
+core/user_paths.py — Resolve where AURON saves user-facing files (Desktop, etc.).
 
 Priority for the Desktop folder:
   1. "desktop_path" in config/api_keys.json  (explicit override — highest priority)
@@ -13,22 +13,24 @@ from pathlib import Path
 
 
 def get_user_data_dir() -> Path:
-    """Returns IRA's per-user data directory.
+    """Returns AURON's per-user data directory.
 
-    %LOCALAPPDATA%\\IRA on Windows, ~/Library/Application Support/IRA on macOS.
+    %LOCALAPPDATA%\\AURON on Windows, ~/Library/Application Support/AURON on macOS.
     """
     if sys.platform == "darwin":
-        d = Path.home() / "Library" / "Application Support" / "IRA"
+        d = Path.home() / "Library" / "Application Support" / "AURON"
     else:
         app_data = os.getenv('LOCALAPPDATA', os.path.expanduser('~'))
-        d = Path(app_data) / 'IRA'
+        d = Path(app_data) / 'AURON'
+    from core.legacy_name import adopt_legacy_dir
+    d = adopt_legacy_dir(d)
     d.mkdir(parents=True, exist_ok=True)
     return d
 
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 

@@ -1,4 +1,4 @@
-"""IRA Player: a small video window IRA can open, pause, seek and close by voice.
+"""AURON Player: a small video window AURON can open, pause, seek and close by voice.
 
 Plays local files, direct media links and YouTube streams (resolved by
 actions/video_player.py). YouTube serves picture and sound as separate streams,
@@ -73,7 +73,7 @@ class VideoWindow(QWidget):
         from PyQt6.QtMultimedia import QAudioOutput, QMediaPlayer
         from PyQt6.QtMultimediaWidgets import QVideoWidget
 
-        self.setWindowTitle("IRA Player")
+        self.setWindowTitle("AURON Player")
         self.resize(960, 600)
         self.setMinimumSize(480, 300)
         self.setStyleSheet(f"background: {C.BG}; color: {C.TEXT};")
@@ -170,7 +170,7 @@ class VideoWindow(QWidget):
         self._stop_players()
         self.state.update(title=title, position_ms=0, duration_ms=0)
         self._title.setText(title or "Video")
-        self.setWindowTitle(f"{title} — IRA Player" if title else "IRA Player")
+        self.setWindowTitle(f"{title} — AURON Player" if title else "AURON Player")
         self._split_sound = bool(sound)
         self._player.setSource(QUrl.fromUserInput(video))
         if self._split_sound:

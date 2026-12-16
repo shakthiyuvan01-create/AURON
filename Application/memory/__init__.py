@@ -1,3 +1,3 @@
 """
-Memory module for IRA.
+Memory module for AURON.
 """

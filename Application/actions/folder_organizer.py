@@ -1,7 +1,7 @@
 """Tidy a folder (the Desktop by default) into Images, Documents, Videos and so on.
 
-IRA's own implementation. "preview" only reports what would move; "apply" moves the
-files and can be undone with IRA's undo ("undo that"). Shortcuts, folders, hidden
+AURON's own implementation. "preview" only reports what would move; "apply" moves the
+files and can be undone with AURON's undo ("undo that"). Shortcuts, folders, hidden
 files and anything already sorted are left where they are, and nothing is deleted.
 """
 from __future__ import annotations

@@ -9,7 +9,7 @@ from core import face_lock as fl
 
 @pytest.fixture(autouse=True)
 def _tmp_store(tmp_path, monkeypatch):
-    monkeypatch.setenv("IRA_FACE_LOCK_DIR", str(tmp_path))
+    monkeypatch.setenv("AURON_FACE_LOCK_DIR", str(tmp_path))
 
 
 def test_password_seeded_as_hash_only():

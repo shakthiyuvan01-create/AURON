@@ -1,7 +1,7 @@
-"""Music for IRA: play a song by name, and control whatever is playing.
+"""Music for AURON: play a song by name, and control whatever is playing.
 
-Playing a song: if the Spotify app is installed IRA hands it a search, then
-starts playback. Without it, IRA finds the song on YouTube and opens it in the
+Playing a song: if the Spotify app is installed AURON hands it a search, then
+starts playback. Without it, AURON finds the song on YouTube and opens it in the
 browser. Pause, skip, previous and volume use Windows' media keys, so they work
 for any player that is running (Spotify, YouTube in Chrome, VLC...).
 """
@@ -137,7 +137,7 @@ def play_song(song: str, player=None) -> str:
         open_in_browser(link)
         if player is not None and hasattr(player, "write_log"):
             try:
-                player.write_log(f"IRA: Playing '{song}' in the browser")
+                player.write_log(f"AURON: Playing '{song}' in the browser")
             except Exception:
                 pass
         return f"Playing '{song}' in your browser."

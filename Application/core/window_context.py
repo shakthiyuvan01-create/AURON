@@ -1,6 +1,6 @@
 """What window is the user looking at?
 
-IRA uses this to resolve "this", "here" and "what I'm reading": the system
+AURON uses this to resolve "this", "here" and "what I'm reading": the system
 prompt gets one line naming the front window, and the focus timer glances at
 it. Windows, and macOS through System Events (the title needs Accessibility
 permission there); on other systems every function returns an empty result.
@@ -20,7 +20,7 @@ if sys.platform == "win32":
     _u32.GetWindowTextW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
     _u32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.DWORD)]
     _u32.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
-else:  # pragma: no cover - IRA's desktop app is Windows-only
+else:  # pragma: no cover - AURON's desktop app is Windows-only
     _u32 = None
 
 _MIN_CAPTURE_SIDE = 10

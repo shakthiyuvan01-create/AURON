@@ -1,4 +1,4 @@
-// IRA install guide: theme toggle, copy buttons, step progress, active step in sidebar, image zoom.
+// AURON install guide: theme toggle, copy buttons, step progress, active step in sidebar, image zoom.
 (function () {
   "use strict";
   var root = document.documentElement;
@@ -17,7 +17,7 @@
   setTheme(root.dataset.theme || "dark");
   toggle.addEventListener("click", function () {
     var t = root.dataset.theme === "dark" ? "light" : "dark";
-    setTheme(t); store.set("ira-theme", t);
+    setTheme(t); store.set("auron-theme", t);
   });
 
   // Copy buttons
@@ -50,7 +50,7 @@
   var boxes = Array.prototype.slice.call(document.querySelectorAll("input[data-done]"));
   var total = boxes.length;
   var saved = {};
-  try { saved = JSON.parse(store.get("ira-progress") || "{}") || {}; } catch (e) {}
+  try { saved = JSON.parse(store.get("auron-progress") || "{}") || {}; } catch (e) {}
   function render() {
     var n = 0;
     boxes.forEach(function (b) {
@@ -69,7 +69,7 @@
     b.checked = !!saved[b.getAttribute("data-done")];
     b.addEventListener("change", function () {
       saved[b.getAttribute("data-done")] = b.checked;
-      store.set("ira-progress", JSON.stringify(saved));
+      store.set("auron-progress", JSON.stringify(saved));
       render();
     });
   });

@@ -1,10 +1,10 @@
-"""The IRA folder shows only Setup IRA, Launch IRA and Install Shortcut."""
+"""The AURON folder shows only Setup AURON, Launch AURON and Install Shortcut."""
 import importlib.util
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[3]
 TOOLS = REPO / "Application" / "tools"
-ENTRY = {"Setup IRA.bat", "Launch IRA.bat", "Install Shortcut.bat"}
+ENTRY = {"Setup AURON.bat", "Launch AURON.bat", "Install Shortcut.bat"}
 
 
 def _load(name):
@@ -16,8 +16,8 @@ def _load(name):
 
 def test_only_three_launchers_at_root():
     scripts = {p.name for p in REPO.iterdir() if p.suffix.lower() in {".bat", ".cmd", ".vbs"}}
-    # "Update IRA.bat" stays for the self-updater; tidy_folder hides it with the rest.
-    assert ENTRY <= scripts <= ENTRY | {"Update IRA.bat"}
+    # "Update AURON.bat" stays for the self-updater; tidy_folder hides it with the rest.
+    assert ENTRY <= scripts <= ENTRY | {"Update AURON.bat"}
 
 
 def test_launchers_avoid_powershell_and_vbscript():
@@ -44,7 +44,7 @@ def test_hide_clutter_keeps_only_entry_points(tmp_path, monkeypatch):
 
 def test_zip_holds_entry_points_and_application_only():
     build_zip = _load("build_zip")
-    assert build_zip.wanted("Setup IRA.bat")
+    assert build_zip.wanted("Setup AURON.bat")
     assert build_zip.wanted("Application/core/main.py")
-    for dev in ("README.md", "render.yaml", "install-site/index.html", "Install-IRA.ps1", "docs/hud/a.png"):
+    for dev in ("README.md", "render.yaml", "install-site/index.html", "Install-AURON.ps1", "docs/hud/a.png"):
         assert not build_zip.wanted(dev)

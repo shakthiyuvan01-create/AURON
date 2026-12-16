@@ -1,7 +1,7 @@
 """web_scraper.py — Scrape any URL for readable content.
 
 Adapted from agentic-os-personal-main's server/collectors/firecrawl.js.
-Uses requests and BeautifulSoup (both already in IRA).
+Uses requests and BeautifulSoup (both already in AURON).
 
 Usage:
     result = scrape_url("https://example.com")

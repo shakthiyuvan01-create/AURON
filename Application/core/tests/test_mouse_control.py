@@ -89,7 +89,7 @@ class _Base(unittest.TestCase):
 class MouseIntentParsingTests(unittest.TestCase):
     def test_commands(self):
         cases = {
-            "Ira, enable mouse control": {"action": "toggle", "on": True},
+            "Auron, enable mouse control": {"action": "toggle", "on": True},
             "mouse control off": {"action": "toggle", "on": False},
             "move the mouse to the center": {"action": "move", "position": "center"},
             "move cursor to top left corner of the screen": {"action": "move", "position": "top left"},

@@ -6,10 +6,10 @@ Two ways of using a browser:
   clicking a link does: their profile, sign-ins and extensions, nothing
   attached to it.
 * Reading or acting on a page (click, type, get text, ...) needs a browser
-  IRA can drive. IRA starts Chrome or Edge with Playwright on its own
-  profile in ``%LOCALAPPDATA%\\IRA\\browser``, so sign-ins made there are
+  AURON can drive. AURON starts Chrome or Edge with Playwright on its own
+  profile in ``%LOCALAPPDATA%\\AURON\\browser``, so sign-ins made there are
   kept between sessions and the person's main profile is never locked.
-  The driven window picks up from the last page IRA opened natively.
+  The driven window picks up from the last page AURON opened natively.
 
 Playwright's sync API must stay on the thread that started it, so each
 driven browser owns one worker thread and every call is queued to it.
@@ -134,12 +134,12 @@ _open_native = open_in_browser
 # ── Driven browser ───────────────────────────────────────────────────────────
 
 class DrivenBrowser:
-    """One Playwright-controlled browser window on IRA's own profile."""
+    """One Playwright-controlled browser window on AURON's own profile."""
 
     def __init__(self, key: str):
         self.key = key
         self._jobs: queue.Queue = queue.Queue()
-        self._thread = threading.Thread(target=self._serve, name=f"ira-browser-{key}", daemon=True)
+        self._thread = threading.Thread(target=self._serve, name=f"auron-browser-{key}", daemon=True)
         self._pw = self._context = self._page = None
         self._thread.start()
 
@@ -179,7 +179,13 @@ class DrivenBrowser:
 
     @staticmethod
     def profile_dir(key: str) -> Path:
-        base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "IRA" / "browser" / key
+        base = Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "AURON"
+        try:
+            from core.legacy_name import adopt_legacy_dir
+            base = adopt_legacy_dir(base)   # sign-ins made when AURON was called IRA
+        except ImportError:
+            pass
+        base = base / "browser" / key
         base.mkdir(parents=True, exist_ok=True)
         return base
 
@@ -218,7 +224,7 @@ class DrivenBrowser:
 
 
 class Browsers:
-    """The driven browsers IRA has open, and which one is in use."""
+    """The driven browsers AURON has open, and which one is in use."""
 
     def __init__(self):
         self._open: dict[str, DrivenBrowser] = {}
@@ -343,7 +349,7 @@ def _scroll(s: DrivenBrowser, a: dict) -> str:
 
 def _screenshot(s: DrivenBrowser, a: dict) -> str:
     from actions.file_controller import folder
-    path = Path(a.get("path") or folder("pictures") / "IRA browser screenshot.png")
+    path = Path(a.get("path") or folder("pictures") / "AURON browser screenshot.png")
     s.page().screenshot(path=str(path))
     return f"Saved a screenshot to {path}."
 
@@ -436,7 +442,7 @@ def browser_control(parameters: dict | None = None, response=None, player=None, 
 
 TOOL = {
     "name": "browser_control",
-    "description": "Controls any web browser. Use for: opening websites, searching the web, clicking elements, filling forms, scrolling, screenshots, navigation, any web-based task. Simple open/search requests launch the user's own browser normally (their real profile and logged-in accounts); interactive actions (click, type, fill_form...) use a browser IRA controls. Always pass the 'browser' parameter when the user specifies a browser (e.g. 'open in Edge', 'use Firefox', 'open Chrome').",
+    "description": "Controls any web browser. Use for: opening websites, searching the web, clicking elements, filling forms, scrolling, screenshots, navigation, any web-based task. Simple open/search requests launch the user's own browser normally (their real profile and logged-in accounts); interactive actions (click, type, fill_form...) use a browser AURON controls. Always pass the 'browser' parameter when the user specifies a browser (e.g. 'open in Edge', 'use Firefox', 'open Chrome').",
     "parameters": {
         "type": "OBJECT",
         "properties": {

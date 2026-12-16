@@ -36,7 +36,7 @@ else:
 
 def _get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 def _get_api_key() -> str:
@@ -61,7 +61,7 @@ def _get_macos_wifi_interface() -> str:
     return "en0" 
 
 # ── Sound ─────────────────────────────────────────────────────────────────────
-# Volume is handled as a number whenever the OS will tell IRA the current
+# Volume is handled as a number whenever the OS will tell AURON the current
 # level, so "louder by 30" really moves it 30 points. Media keys are only used
 # where the level cannot be read. Mute is a state, never a blind toggle, so
 # "unmute" on a machine that is already audible leaves it audible.

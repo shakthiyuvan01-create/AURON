@@ -1,9 +1,9 @@
 """
-core/pronunciation.py — words IRA has been taught to say differently.
+core/pronunciation.py — words AURON has been taught to say differently.
 
 Text-to-speech engines guess at names, brands and acronyms, and they often guess
 wrong: a city spoken letter by letter, a friend's name read the English way.
-The user can teach IRA once ("say Kedasu as keh-DAH-soo") and every voice
+The user can teach AURON once ("say Kedasu as keh-DAH-soo") and every voice
 engine hears the respelling from then on. The text shown on screen is never
 changed; only what is spoken.
 

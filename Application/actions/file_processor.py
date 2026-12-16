@@ -1,9 +1,9 @@
-"""Work with a file the user dropped on IRA: read it, explain it, convert it.
+"""Work with a file the user dropped on AURON: read it, explain it, convert it.
 
 Each kind of file has a small handler with its own actions. The AI work
 (summaries, image descriptions, transcripts) goes to Gemini, which reads
 PDFs, images, audio and video directly, so no PDF or media library is
-required. Text-only jobs fall back to IRA's other AI providers when Gemini
+required. Text-only jobs fall back to AURON's other AI providers when Gemini
 is busy. Spreadsheets are read with the standard ``csv`` module and
 ``openpyxl``; media editing uses ffmpeg when it is installed.
 
@@ -94,7 +94,7 @@ def _deliver(src: Path, label: str, text: str, save: bool = True) -> str:
 
 def ask(prompt: str, attachment: Path | None = None) -> str:
     """Ask Gemini, optionally about a file. Text-only questions fall back to
-    IRA's provider chain when no Gemini key works."""
+    AURON's provider chain when no Gemini key works."""
     from actions.web_search import gemini_key_list
 
     failure: Exception | None = None
@@ -557,7 +557,7 @@ def file_processor(parameters: dict | None = None, player=None, speak=None, **_)
     args = dict(parameters or {})
     raw = str(args.get("file_path") or "").strip().strip('"')
     if not raw:
-        return "Which file? Drop it on IRA or give me its path."
+        return "Which file? Drop it on AURON or give me its path."
     path = Path(raw).expanduser()
     if not path.is_file():
         return f"I can't find the file {raw}."

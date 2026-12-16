@@ -1,5 +1,5 @@
 """
-Voice activity detection for barge-in: notice the user talking over IRA.
+Voice activity detection for barge-in: notice the user talking over AURON.
 
 Energy alone misfires on fans, keyboard clicks and phone-mic hiss, so a frame
 counts as speech only when it is loud relative to an adaptive noise floor and
@@ -8,9 +8,9 @@ microphones (Phone Link, a Wi-Fi/USB mic app) arrive with very different gain
 and their own noise suppression, which is why every threshold is relative to
 levels this detector learns, never an absolute loudness.
 
-While IRA is talking the microphone also hears her through the speakers, and
+While AURON is talking the microphone also hears her through the speakers, and
 her voice is speech too. So the detector also learns the echo coupling, how
-loud the mic gets per unit of IRA's output, and while IRA plays it only counts
+loud the mic gets per unit of AURON's output, and while AURON plays it only counts
 sound clearly louder than the echo it predicts. The reference is the loudest
 output of the last ~0.7 s, which covers the delay of a phone mic over Wi-Fi.
 """
@@ -39,10 +39,10 @@ class VoiceActivityDetector:
         onset_s: float = 0.18,        # speech this long before it counts
         hangover_s: float = 0.5,      # silence this long before speech ends
         snr: float = 3.0,             # loudness over the noise floor that counts as speech
-        echo_margin: float = 2.2,     # loudness over IRA's predicted echo that counts
+        echo_margin: float = 2.2,     # loudness over AURON's predicted echo that counts
         min_rms: float = 220.0,       # never treat anything quieter as speech (int16 units)
         voice_ratio: float = 0.6,     # share of energy that must sit in the voice band
-        coupling: float = 0.6,        # starting guess of mic level per unit of IRA's output
+        coupling: float = 0.6,        # starting guess of mic level per unit of AURON's output
     ):
         self.sample_rate = sample_rate
         self.onset_s = onset_s
@@ -66,7 +66,7 @@ class VoiceActivityDetector:
         return self._speaking
 
     def false_alarm(self) -> None:
-        """A barge-in that ended almost at once was probably IRA's own echo: trust echo more."""
+        """A barge-in that ended almost at once was probably AURON's own echo: trust echo more."""
         self.coupling = min(3.0, self.coupling * 1.6)
 
     def speech_seconds(self, event: "VadEvent") -> float:
@@ -84,7 +84,7 @@ class VoiceActivityDetector:
         return float(spectrum[self._band].sum()) / total
 
     def process(self, frame: bytes, echo_ref: float = 0.0) -> VadEvent:
-        """Classify one frame. echo_ref: IRA's recent output loudness, RMS in int16 units."""
+        """Classify one frame. echo_ref: AURON's recent output loudness, RMS in int16 units."""
         samples = np.frombuffer(frame, dtype=np.int16).astype(np.float32)
         if samples.size == 0:
             return VadEvent(speaking=self._speaking)
@@ -99,7 +99,7 @@ class VoiceActivityDetector:
 
         if not voiced:
             if echo_ref > 50.0:
-                # Learn how much of IRA the mic picks up: quick to trust a
+                # Learn how much of AURON the mic picks up: quick to trust a
                 # lower coupling, slow to accept a higher one.
                 observed = max(0.0, rms - self.noise_floor) / echo_ref
                 alpha = 0.3 if observed < self.coupling else 0.05

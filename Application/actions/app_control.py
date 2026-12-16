@@ -3,7 +3,7 @@
 Adapted from Mark-LVII's application identity module (CC BY-NC 4.0, see
 MARK-LVII-ATTRIBUTION.md). A spoken name ("spotify", "vs code") is matched against
 what is actually running. Closing asks the app to close the way its X button does,
-so unsaved work gets a chance to prompt, and IRA's own processes are never a target.
+so unsaved work gets a chance to prompt, and AURON's own processes are never a target.
 """
 from __future__ import annotations
 
@@ -20,7 +20,7 @@ def app_control(parameters: dict | None = None, player=None) -> str:
     matches = appidentity.running(name)
     if not matches:
         if appidentity.running(name, include_self=True):
-            return f"'{name}' is IRA itself, so I left it alone."
+            return f"'{name}' is AURON itself, so I left it alone."
         return f"{name} is not running."
 
     if action == "list":

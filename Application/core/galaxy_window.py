@@ -1,10 +1,10 @@
-"""IRA Knowledge Galaxy: a separate window showing your notes as a 3D galaxy.
+"""AURON Knowledge Galaxy: a separate window showing your notes as a 3D galaxy.
 
-Same pattern as IRA 3D Studio: the page (assets/galaxy/index.html) runs in a
-QWebEngineView, and IRA calls GalaxyWindow.call(...) from any thread; calls are
+Same pattern as AURON 3D Studio: the page (assets/galaxy/index.html) runs in a
+QWebEngineView, and AURON calls GalaxyWindow.call(...) from any thread; calls are
 marshalled to the Qt thread. The page talks back through a QWebChannel bridge
-(typed questions, the mic button). The orb HUD and IRA's microphone are not
-touched, except that the mic button unmutes IRA if it was muted.
+(typed questions, the mic button). The orb HUD and AURON's microphone are not
+touched, except that the mic button unmutes AURON if it was muted.
 """
 from __future__ import annotations
 
@@ -62,7 +62,7 @@ def _get_dispatcher() -> _Dispatcher:
 
 
 class _Bridge(QObject):
-    """Exposed to the page as `ira` through QWebChannel."""
+    """Exposed to the page as `auron` through QWebChannel."""
 
     def __init__(self, window: "GalaxyWindow"):
         super().__init__(window)
@@ -97,7 +97,7 @@ class GalaxyWindow(QWidget):
         from PyQt6.QtWebEngineCore import QWebEngineSettings
         from PyQt6.QtWebEngineWidgets import QWebEngineView
 
-        self.setWindowTitle("IRA Knowledge Galaxy")
+        self.setWindowTitle("AURON Knowledge Galaxy")
         self.resize(1280, 800)
         self.setMinimumSize(720, 480)
         self.setStyleSheet("background:#000;")
@@ -109,7 +109,7 @@ class GalaxyWindow(QWidget):
         layout.addWidget(self.view)
         self._bridge = _Bridge(self)
         self._channel = QWebChannel(self.view.page())
-        self._channel.registerObject("ira", self._bridge)
+        self._channel.registerObject("auron", self._bridge)
         self.view.page().setWebChannel(self._channel)
         self.view.load(QUrl.fromLocalFile(str(_PAGE)))
         self.show_sig.connect(self._set_visible)

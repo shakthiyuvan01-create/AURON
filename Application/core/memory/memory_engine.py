@@ -1,9 +1,9 @@
 """
-memory/memory_engine.py — Core persistent memory engine for IRA.
+memory/memory_engine.py — Core persistent memory engine for AURON.
 
 Two-tier file-backed memory stores:
   - MEMORY.md: agent's personal notes (environment facts, project conventions, tool quirks)
-  - USER.md: what IRA knows about the user (preferences, communication style, workflow habits)
+  - USER.md: what AURON knows about the user (preferences, communication style, workflow habits)
 
 Both are injected into the system prompt as a frozen snapshot at session start.
 Mid-session writes update files on disk immediately (durable) but do NOT change
@@ -91,7 +91,7 @@ def sanitize_context(text: str) -> str:
 
 class MemoryStore:
     """
-    Bounded curated memory with file persistence. One instance per IRA session.
+    Bounded curated memory with file persistence. One instance per AURON session.
 
     Maintains two parallel states:
       - _system_prompt_snapshot: frozen at load time, used for system prompt injection.

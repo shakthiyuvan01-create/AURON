@@ -1,9 +1,9 @@
-"""Self-repair for IRA: a traceback becomes a small, reviewable code fix.
+"""Self-repair for AURON: a traceback becomes a small, reviewable code fix.
 
 This builds on core/self_repair.py and the Self Improve journal, but adds the
 parts that turn "it crashed" into a patch the panel can show and apply:
 
-  * locate_frame(tb)       pick the innermost frame inside IRA's editable
+  * locate_frame(tb)       pick the innermost frame inside AURON's editable
                            source, skipping site-packages and the Python
                            standard library; resolves bare filenames by
                            searching the usual subfolders.
@@ -40,7 +40,7 @@ from pathlib import Path
 from .agent import APP_ROOT, Change, PlanError, Proposal, check_path, is_blocked, validate
 from . import journal
 
-# Frames from these locations are not IRA code we would patch.
+# Frames from these locations are not AURON code we would patch.
 _THIRD_PARTY_MARKERS = ("site-packages", ".venv", "/lib/python", "\\lib\\python",
                         "\\python3", "/python3", "frozen importlib")
 _IGNORED_EXCEPTIONS = {"SystemExit", "KeyboardInterrupt", "GeneratorExit"}
@@ -117,7 +117,7 @@ def _resolve(raw: str) -> Path | None:
 
 
 def locate_frame(traceback_text: str) -> Frame | None:
-    """The innermost frame in IRA source that we are allowed to edit."""
+    """The innermost frame in AURON source that we are allowed to edit."""
     exc_type, exc_message = _exception_line(traceback_text or "")
     if exc_type in _IGNORED_EXCEPTIONS:
         return None
@@ -248,7 +248,7 @@ def resilient_replace(source: str, find: str, replace: str,
 
 # ─── step 4: ask the model for an edit ──────────────────────────────────────
 
-_PROMPT = """IRA (a Python 3.12 desktop assistant) hit this error in {rel}, line {line}.
+_PROMPT = """AURON (a Python 3.12 desktop assistant) hit this error in {rel}, line {line}.
 
 {exc_type}: {exc_message}
 

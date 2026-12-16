@@ -1,4 +1,4 @@
-"""Voice-accessible scheduler for recurring and proactive IRA routines."""
+"""Voice-accessible scheduler for recurring and proactive AURON routines."""
 from __future__ import annotations
 
 from datetime import datetime
@@ -28,11 +28,11 @@ def _row(engine, routine):
 
 
 def routines(parameters=None, player=None, **_kwargs):
-    from core.routines.ira_adapter import engine as get_engine
+    from core.routines.auron_adapter import engine as get_engine
 
     engine = get_engine()
     if engine is None:
-        return "Routines are not active yet. Restart IRA and try again."
+        return "Routines are not active yet. Restart AURON and try again."
     args = dict(parameters or {})
     action = str(args.get("action") or "list").strip().lower()
     try:
@@ -106,7 +106,7 @@ TOOL = {
     "name": "routines",
     "description": (
         "Manage persistent routines. Use add to schedule a spoken reminder (say), an instruction "
-        "that IRA handles at the scheduled time (prompt), or a background job (task). Triggers: at "
+        "that AURON handles at the scheduled time (prompt), or a background job (task). Triggers: at "
         "a date/time, recurring time plus days, monthly_day, every_minutes, startup, or idle. "
         "Use quiet_hours with HH:MM-HH:MM to silence unprompted routines. Built-ins: briefing, "
         "checkin, news_watch. Actions: add, list, update, remove, run_now, quiet_hours."),

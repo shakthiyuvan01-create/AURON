@@ -78,7 +78,7 @@ Actions:
 Add "step":"<which numbered step you are on>" to every action.
 """
 
-PROMPT = """You are IRA's computer-use agent, operating the user's Windows PC to finish a task FAST.
+PROMPT = """You are AURON's computer-use agent, operating the user's Windows PC to finish a task FAST.
 
 TASK (follow the steps in order):
 {task}
@@ -115,7 +115,7 @@ RULES
 - To put long code or text into an editor, use paste_file (after ctrl+a if it must replace
   everything), never type it out.
 - A dialog that says a folder does not exist: use create_folder, then pick it or type its path.
-- Do not close or click IRA's own window. Do not install other software, sign in, or buy
+- Do not close or click AURON's own window. Do not install other software, sign in, or buy
   anything unless the task says so.
 - Physical things you cannot see or do (wiring, plugging a board in, checking an LED):
   use ask_user once the on-screen steps are done.
@@ -165,8 +165,8 @@ def observe_screen() -> Observation:
         state = "" if el.enabled else " (disabled)"
         lines.append(f"{el.eid}: {el.role} {name[:70]!r}{state}")
     if view.source == "self":
-        text = ("(IRA's own window is in front. Launch or focus the program the task is in; "
-                "never click IRA's window.)")
+        text = ("(AURON's own window is in front. Launch or focus the program the task is in; "
+                "never click AURON's window.)")
     elif lines:
         text = "\n".join(lines)
     else:
@@ -934,7 +934,7 @@ def start(task: str, *, log: Callable[[str], None] = print,
 # ── Recognising a task in what the user said or pasted ────────────────────
 
 _TASK_PREFIX = re.compile(
-    r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:ira\s*[,:;]?\s+)?(?:please\s+|can\s+you\s+|could\s+you\s+)?"
+    r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:(?:auron|aaron|aron|arun|ira)\s*[,:;]?\s+)?(?:please\s+|can\s+you\s+|could\s+you\s+)?"
     r"(?:do|perform|carry\s+out|complete|run|execute|follow)\s+(?:this|these|the\s+following|my)\s+"
     r"(?:task|tasks|steps|instructions)(?:\s+for\s+me)?(?:\s+on\s+my\s+(?:pc|computer|laptop))?\s*[:,.\-]?\s*",
     re.IGNORECASE,
@@ -945,7 +945,7 @@ _ACTION_START = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 STOP_RE = re.compile(
-    r"^\s*(?:(?:hey\s+)?ira\s*[,:;]?\s+)?(?:stop|cancel|abort|end|quit)\s+(?:the\s+|this\s+|that\s+)?"
+    r"^\s*(?:(?:hey\s+)?(?:auron|aaron|aron|arun|ira)\s*[,:;]?\s+)?(?:stop|cancel|abort|end|quit)\s+(?:the\s+|this\s+|that\s+)?"
     r"(?:task|steps|automation)(?:\s+(?:now|please))?\s*[.!]?\s*$",
     re.IGNORECASE,
 )
@@ -978,7 +978,7 @@ _TASK_SUFFIX = re.compile(
 
 
 def match_task(text: str) -> str | None:
-    """The task text if `text` asks IRA to carry out steps on the PC, else None."""
+    """The task text if `text` asks AURON to carry out steps on the PC, else None."""
     text = str(text or "").strip()
     if not text:
         return None

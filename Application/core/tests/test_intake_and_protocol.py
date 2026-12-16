@@ -74,12 +74,12 @@ class FolderIntakeTests(unittest.TestCase):
         compile(adapter, "moon_phase", "exec")
         self.assertFalse((feature_ingest.INGEST_DIR / "temp_cleaner.py").exists())
 
-    def test_scan_refuses_ira_itself(self):
+    def test_scan_refuses_auron_itself(self):
         self.assertFalse(feature_ingest.scan(str(feature_ingest.APP_DIR / "core"))["ok"])
 
 
 class ProtocolSafetyTests(unittest.TestCase):
-    def test_only_ira_source_is_patchable(self):
+    def test_only_auron_source_is_patchable(self):
         app = iris_protocol.APP_DIR
         self.assertTrue(iris_protocol._safe_target(str(app / "actions" / "web_search.py")))
         for blocked in (app / "core" / "config" / "x.py", app / "core" / "memory" / "x.py",
@@ -102,8 +102,8 @@ class VoicePhraseTests(unittest.TestCase):
         self.assertEqual(fast_intents.match("apply the Iris protocol fixes"), [("iris_protocol", {"apply": True})])
 
     def test_folder_phrases(self):
-        for text in ("Ira, I am giving you a folder", "Ira I am giving you a folder",
-                     "Ira, see the folder and add the features to you", "Ira, take this folder"):
+        for text in ("Auron, I am giving you a folder", "Auron I am giving you a folder",
+                     "Auron, see the folder and add the features to you", "Auron, take this folder"):
             self.assertEqual(fast_intents.match(text)[0][0], "feature_ingest", text)
         self.assertEqual(fast_intents.match("add those features"), [("feature_ingest", {"action": "add"})])
         self.assertIsNone(fast_intents.match("open the folder documents"))

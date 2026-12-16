@@ -182,7 +182,7 @@ def pending_count() -> int:
 
 def current_origin() -> str:
     """Return an identifier for the current context (e.g. 'voice', 'dashboard')."""
-    return "voice"  # Default for IRA's main voice loop
+    return "voice"  # Default for AURON's main voice loop
 
 
 # ---------------------------------------------------------------------------
@@ -194,7 +194,7 @@ def get_gate_mode() -> str:
     try:
         from pathlib import Path
         import sys
-        base = Path(__import__("os").environ.get("IRA_APP_DIR") or Path(sys.executable).parent) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+        base = Path(__import__("os").environ.get("AURON_APP_DIR") or Path(sys.executable).parent) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
         cfg_path = base / "persona" / "persona_config.json"
         if cfg_path.exists():
             cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
@@ -213,7 +213,7 @@ def set_gate_mode(mode: str) -> bool:
         from pathlib import Path
         import sys
         import json
-        base = Path(__import__("os").environ.get("IRA_APP_DIR") or Path(sys.executable).parent) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
+        base = Path(__import__("os").environ.get("AURON_APP_DIR") or Path(sys.executable).parent) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
         cfg_path = base / "persona" / "persona_config.json"
         cfg_path.parent.mkdir(parents=True, exist_ok=True)
         if cfg_path.exists():

@@ -1,4 +1,4 @@
-# IRA Memory Package
+# AURON Memory Package
 # Components:
 #   memory_engine.py   — MemoryStore (MEMORY.md + USER.md)
 #   memory_tool.py     — Memory tool for Gemini integration

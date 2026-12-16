@@ -1,7 +1,7 @@
 """content_drafter.py — AI-powered social media caption drafting + version history.
 
 Adapted from agentic-os-personal-main's server/ai/contentAgent.js.
-Uses IRA's core.llm_client.chat() for AI generation.
+Uses AURON's core.llm_client.chat() for AI generation.
 """
 
 from core.data.database import get_db

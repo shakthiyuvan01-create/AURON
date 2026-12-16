@@ -2,7 +2,7 @@
 
 Uses Open-Meteo (free, no key): its geocoder turns the city into
 coordinates, then one forecast call gives the current conditions and the
-next few days. If the internet lookup fails, IRA opens a forecast page
+next few days. If the internet lookup fails, AURON opens a forecast page
 instead so the user still sees something.
 """
 from __future__ import annotations
@@ -15,7 +15,7 @@ from datetime import date, datetime, timedelta
 from functools import lru_cache
 
 _TIMEOUT = 10
-_HEADERS = {"User-Agent": "IRA-desktop-assistant"}
+_HEADERS = {"User-Agent": "AURON-desktop-assistant"}
 
 # WMO weather codes, as Open-Meteo reports them.
 _CONDITIONS = {
@@ -152,7 +152,7 @@ def weather_action(parameters: dict | None = None, player=None, session_memory=N
         message = f"Showing the weather for {city}, {when}."
     if player is not None and hasattr(player, "write_log"):
         try:
-            player.write_log(f"IRA: {message}")
+            player.write_log(f"AURON: {message}")
         except Exception:
             pass
     if session_memory is not None:

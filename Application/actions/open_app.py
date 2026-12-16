@@ -1,6 +1,6 @@
 """Open an app, a website, or a Windows settings page by name.
 
-On Windows, IRA looks the name up in the same list the Start menu uses
+On Windows, AURON looks the name up in the same list the Start menu uses
 (``Get-StartApps``), so anything the user can find by pressing the Windows
 key works: desktop programs, Store apps and PWAs. It is launched through
 ``shell:AppsFolder``, the way the Start menu itself does it, which needs no

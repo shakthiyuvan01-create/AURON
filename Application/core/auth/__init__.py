@@ -1,2 +1,2 @@
-"""Authentication helpers for IRA."""
+"""Authentication helpers for AURON."""
 

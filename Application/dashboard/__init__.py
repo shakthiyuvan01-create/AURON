@@ -1,1 +1,1 @@
-"""IRA Dashboard — FastAPI server with forge, persona, and remote control endpoints."""
+"""AURON Dashboard — FastAPI server with forge, persona, and remote control endpoints."""

@@ -10,7 +10,7 @@ from core import studio_intents, studio_scenes  # noqa: E402
 
 def test_add_builtin_objects_by_voice():
     assert studio_intents.match("add a pencil") == {"action": "add", "type": "pencil", "count": 1}
-    assert studio_intents.match("Ira, add two red chairs") == {"action": "add", "type": "chair", "count": 2, "color": "red"}
+    assert studio_intents.match("Auron, add two red chairs") == {"action": "add", "type": "chair", "count": 2, "color": "red"}
     assert studio_intents.match("add a rocket called apollo")["name"] == "apollo"
     assert studio_intents.match("add a cube")["type"] == "cube"
 

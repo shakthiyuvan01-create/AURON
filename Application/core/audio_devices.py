@@ -1,10 +1,10 @@
 """
-IRA audio device handling — enumeration, name-based resolution, headset
+AURON audio device handling — enumeration, name-based resolution, headset
 auto-detection and live hot-plug re-routing.
 
 Why this module exists
 ----------------------
-IRA previously persisted audio devices as PortAudio integer *indices*. That is
+AURON previously persisted audio devices as PortAudio integer *indices*. That is
 fragile: Bluetooth headset indices shift on every reconnect, so a saved index
 points at the wrong (or a non-existent) device after the headset power-cycles.
 
@@ -15,7 +15,7 @@ This module is the single source of truth for audio device selection. It:
     live index every time it is needed, so reconnects never break routing,
   * detects a headset being plugged in / pulled out,
   * exposes a monitor that the voice loop polls to re-route input + output
-    on the fly without restarting IRA,
+    on the fly without restarting AURON,
   * falls back to Windows Core Audio (WASAPI) when PortAudio cannot open a
     Bluetooth Hands-Free headset mic (the exact failure documented in
     core/wasapi_mic.py: "Unanticipated host error").

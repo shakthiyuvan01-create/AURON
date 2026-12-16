@@ -1,12 +1,12 @@
-"""Feature intake: give IRA a folder and let it adopt the useful features inside.
+"""Feature intake: give AURON a folder and let it adopt the useful features inside.
 
 "I'm giving you a folder" / "see the folder and add its features":
   1. scan   - read-only. Parses every Python file with the AST (nothing from the
               folder is imported or run), finds tool-like features, and sorts
-              them into: new, already in IRA, needs review (risky calls), and
+              them into: new, already in AURON, needs review (risky calls), and
               blocked (missing packages). Also reads the folder's license.
   2. add    - after the user confirms on screen, copies the chosen features into
-              actions/ingested/ with a small adapter so IRA can call them as
+              actions/ingested/ with a small adapter so AURON can call them as
               tools. Packages are never installed automatically.
 
 Every scan and add is logged under Runtime/logs/feature_ingest (ignored by Git).
@@ -170,9 +170,9 @@ def _analyze_file(path: Path, folder: Path, local_modules: set[str]) -> Candidat
                      functions=functions[:20], risks=sorted(risks), missing_packages=sorted(missing))
 
 
-def _ira_tools() -> dict[str, str]:
-    """Existing IRA capabilities: tool names -> descriptions, plus module names
-    and the source files listed in IRA's *-ATTRIBUTION.md files (already adopted)."""
+def _auron_tools() -> dict[str, str]:
+    """Existing AURON capabilities: tool names -> descriptions, plus module names
+    and the source files listed in AURON's *-ATTRIBUTION.md files (already adopted)."""
     tools: dict[str, str] = {}
     main_src = (APP_DIR / "core" / "main.py").read_text(encoding="utf-8")
     for m in re.finditer(r'"name":\s*"([a-z_0-9]+)",\s*\n?\s*"description":\s*\(?\s*"([^"]*)', main_src):
@@ -207,7 +207,7 @@ def scan(folder: str) -> dict:
         return {"ok": False, "message": f"I can't find the folder {root}."}
     try:
         root.resolve().relative_to(APP_DIR.resolve())
-        return {"ok": False, "message": "That folder is inside IRA itself, so there is nothing to add."}
+        return {"ok": False, "message": "That folder is inside AURON itself, so there is nothing to add."}
     except ValueError:
         pass
 
@@ -222,7 +222,7 @@ def scan(folder: str) -> dict:
             break
     local_modules = {p.stem for p in files} | {p.name for p in root.iterdir() if p.is_dir()}
 
-    existing = _ira_tools()
+    existing = _auron_tools()
     existing_words = {n: _words(n.replace("_", " ") + " " + d) for n, d in existing.items()}
     candidates: list[Candidate] = []
     seen = set()
@@ -248,9 +248,9 @@ def scan(folder: str) -> dict:
         overlap = max(((len(words & w) / max(1, len(words | w)), n) for n, w in existing_words.items()),
                       default=(0, ""))
         if match:
-            cand.status, cand.reason = "exists", f"IRA already has '{match}'"
+            cand.status, cand.reason = "exists", f"AURON already has '{match}'"
         elif overlap[0] >= 0.45:
-            cand.status, cand.reason = "exists", f"looks like IRA's '{overlap[1]}'"
+            cand.status, cand.reason = "exists", f"looks like AURON's '{overlap[1]}'"
         elif cand.entry == "functions":
             cand.status = "review"
             cand.reason = "internal module without a tool definition; needs hand integration"
@@ -286,12 +286,12 @@ def describe_scan(result: dict, limit: int = 12) -> str:
         lines.append(f"Blocked by missing packages ({len(groups['blocked'])}): "
                      + "; ".join(f"{c['name']} ({', '.join(c['missing_packages'])})" for c in groups["blocked"][:limit]))
     if groups["exists"]:
-        lines.append(f"Already in IRA ({len(groups['exists'])}): "
+        lines.append(f"Already in AURON ({len(groups['exists'])}): "
                      + ", ".join(c["name"] for c in groups["exists"][:limit * 2]))
     if groups["new"]:
         lines.append("Say 'add those features' to add the new ones; I'll ask you to confirm on screen.")
     if "GPL" in result["license"] or "personal" in result["license"] or "no license" in result["license"]:
-        lines.append("Check the license before you share IRA with these features.")
+        lines.append("Check the license before you share AURON with these features.")
     return "\n".join(lines)
 
 
@@ -299,7 +299,7 @@ def _adapter_source(cand: dict, impl_module: str, origin: str) -> str:
     name = cand["name"]
     desc = json.dumps(cand["description"][:400] or f"Feature {name}")
     header = (f'"""Ingested feature "{name}" (adapter).\n\nSource: {origin}\n'
-              f'Added by IRA feature intake on {time.strftime("%Y-%m-%d")}."""\n')
+              f'Added by AURON feature intake on {time.strftime("%Y-%m-%d")}."""\n')
     if cand["entry"].startswith("tool:"):
         var = cand["entry"].split(":", 1)[1]
         return header + f'''from . import {impl_module} as _impl
@@ -460,7 +460,7 @@ TOOL = {
     "description": (
         "Adopt features from a folder the user gives you. action=scan reads the folder "
         "(read-only, nothing is run) and reports new, existing, risky and blocked features. "
-        "action=add copies the chosen new features into IRA as tools after the user confirms on screen."
+        "action=add copies the chosen new features into AURON as tools after the user confirms on screen."
     ),
     "parameters": {
         "type": "OBJECT",

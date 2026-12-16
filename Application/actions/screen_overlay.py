@@ -1,11 +1,11 @@
 """screen_overlay.py — Floating capture button for live screen analysis.
 
-When IRA is minimized:
+When AURON is minimized:
 1. A small floating crosshair button appears on the desktop
 2. Click it to capture full screen
-3. IRA analyzes and speaks the answer
+3. AURON analyzes and speaks the answer
 4. Button stays visible for multiple uses
-5. Auto-hides when IRA window is restored
+5. Auto-hides when AURON window is restored
 """
 
 import io

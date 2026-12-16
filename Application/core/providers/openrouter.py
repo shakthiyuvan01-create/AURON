@@ -56,7 +56,7 @@ class OpenRouterProvider(Provider):
                 "Authorization": f"Bearer {key}",
                 "Content-Type": "application/json",
                 "HTTP-Referer": "http://localhost",
-                "X-Title": "IRA",
+                "X-Title": "AURON",
             },
             json=body,
             timeout=45,

@@ -1,4 +1,4 @@
-"""Teach IRA how to say a name or word out loud."""
+"""Teach AURON how to say a name or word out loud."""
 from __future__ import annotations
 
 from core import pronunciation
@@ -22,9 +22,9 @@ def pronunciation_tool(parameters: dict = None, player=None) -> str:
 TOOL = {
     "name": "pronunciation",
     "description": (
-        "Teach IRA how to pronounce a word, name, brand or acronym when the user says "
+        "Teach AURON how to pronounce a word, name, brand or acronym when the user says "
         "she is saying it wrong, e.g. 'say Kedasu as keh-DAH-soo' or 'pronounce SQL as sequel'. "
-        "Also lists or forgets taught pronunciations. Only changes how IRA speaks, not what she writes."
+        "Also lists or forgets taught pronunciations. Only changes how AURON speaks, not what she writes."
     ),
     "parameters": {
         "type": "OBJECT",

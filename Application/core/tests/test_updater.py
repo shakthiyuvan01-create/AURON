@@ -28,7 +28,7 @@ def _dead_pid() -> int:
 class ApplyTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
-        self.dest = self.tmp / "IRA"
+        self.dest = self.tmp / "AURON"
         self.src = self.tmp / "dl" / "files" / "Ira-V1.0-abc"
         _write(self.dest, "Application/core/main.py", "old main")
         _write(self.dest, "Application/core/gone.py", "removed upstream")
@@ -44,7 +44,7 @@ class ApplyTests(unittest.TestCase):
         _write(self.src, "Application/core/persona/USER.md", "template")
         _write(self.src, "Application/core/persona/SOUL.md", "starter soul")
         _write(self.src, "Application/requirements.txt", "a\n")
-        _write(self.src, "Launch IRA.vbs", "launcher")
+        _write(self.src, "Launch AURON.vbs", "launcher")
 
     def run_apply(self, *extra):
         return update_apply.main(["--pid", str(_dead_pid()), "--src", str(self.src),
@@ -130,8 +130,8 @@ class VersionTests(unittest.TestCase):
     def test_release_metadata_from_version_asset(self):
         rel = {"tag_name": "build-7", "body": "notes", "published_at": "t",
                "assets": [{"name": "version.json", "browser_download_url": "V"},
-                          {"name": "IRA-Setup.exe", "browser_download_url": "S"},
-                          {"name": "IRA.dmg", "browser_download_url": "D"}]}
+                          {"name": "AURON-Setup.exe", "browser_download_url": "S"},
+                          {"name": "AURON.dmg", "browser_download_url": "D"}]}
 
         def fake(url):
             return rel if url.endswith("/releases/latest") else {"version": "1.0.7",
@@ -143,12 +143,12 @@ class VersionTests(unittest.TestCase):
         self.assertTrue(info.url.endswith("/zip/c0ffee"))
         with mock.patch.object(updater, "_get_json", side_effect=fake), \
              mock.patch.object(updater, "FROZEN", True), \
-             mock.patch.object(updater, "SETUP_ASSET", "IRA-Setup.exe"):
+             mock.patch.object(updater, "SETUP_ASSET", "AURON-Setup.exe"):
             self.assertEqual(updater.latest_build().url, "S")
-        # The packaged Mac app installs IRA.dmg from the same release.
+        # The packaged Mac app installs AURON.dmg from the same release.
         with mock.patch.object(updater, "_get_json", side_effect=fake), \
              mock.patch.object(updater, "FROZEN", True), \
-             mock.patch.object(updater, "SETUP_ASSET", "IRA.dmg"):
+             mock.patch.object(updater, "SETUP_ASSET", "AURON.dmg"):
             self.assertEqual(updater.latest_build().url, "D")
 
 

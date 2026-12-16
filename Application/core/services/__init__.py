@@ -1,1 +1,1 @@
-"""Services package for IRA's self-improvement system."""
+"""Services package for AURON's self-improvement system."""

@@ -270,7 +270,7 @@ class RecognitionTests(unittest.TestCase):
 
     def test_prefixed_and_pasted_tasks(self):
         self.assertEqual(task_agent.match_task("Do this task: " + self.STEPS), self.STEPS)
-        self.assertEqual(task_agent.match_task("Ira, follow these steps\n" + self.STEPS), self.STEPS)
+        self.assertEqual(task_agent.match_task("Auron, follow these steps\n" + self.STEPS), self.STEPS)
         self.assertEqual(task_agent.match_task(self.STEPS), self.STEPS)
         self.assertTrue(task_agent.match_task("do this task: open notepad and type hello"))
         ask = ("Open Gmail and write the Gmail to someone@example.com that I am busy. "
@@ -297,7 +297,7 @@ class RecognitionTests(unittest.TestCase):
             self.assertIsNone(task_agent.match_task(text), text)
 
     def test_stop_command(self):
-        for text in ("stop the task", "Ira, cancel the task", "abort task now"):
+        for text in ("stop the task", "Auron, cancel the task", "abort task now"):
             self.assertTrue(task_agent.is_stop_command(text), text)
         self.assertFalse(task_agent.is_stop_command("stop the music"))
 

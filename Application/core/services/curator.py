@@ -1,5 +1,5 @@
 """
-services/curator.py — Background memory curator for IRA.
+services/curator.py — Background memory curator for AURON.
 
 Periodically reviews agent-created memory and maintains the collection.
 Runs inactivity-triggered: when the agent is idle and the last curator run
@@ -35,7 +35,7 @@ DEFAULT_STALE_AFTER_DAYS = 90
 def _get_base_dir() -> Path:
     import sys
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent.parent
 
 

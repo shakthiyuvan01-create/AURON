@@ -1,5 +1,5 @@
 """
-core/onboarding_ui.py — IRA's first-run onboarding, shown on a new device.
+core/onboarding_ui.py — AURON's first-run onboarding, shown on a new device.
 
 Five steps, styled like the Settings panel (dark glass, blue accent):
 
@@ -7,10 +7,10 @@ Five steps, styled like the Settings panel (dark glass, blue accent):
   2. Ollama        detects install / running / model, with download + pull buttons
   3. About you     name (required), location, hobbies, news interests
   4. Personality   "Smart & concise" or "Conversational"
-  5. Summary       review, Edit any step, then ENTER IRA
+  5. Summary       review, Edit any step, then ENTER AURON
 
-Across every step a slim strip downloads IRA's offline Kokoro voice in the
-background if "Setup IRA.bat" did not already fetch it (see core/kokoro_setup.py).
+Across every step a slim strip downloads AURON's offline Kokoro voice in the
+background if "Setup AURON.bat" did not already fetch it (see core/kokoro_setup.py).
 
 All saving goes through core/onboarding.py.
 """
@@ -176,7 +176,7 @@ class OnboardingOverlay(QWidget):
         col = QVBoxLayout()
         col.setContentsMargins(28, 22, 28, 8)
         col.setSpacing(4)
-        t = _label("Welcome to IRA", 20, C.TEXT, bold=True)
+        t = _label("Welcome to AURON", 20, C.TEXT, bold=True)
         top = QHBoxLayout()
         top.setSpacing(12)
         try:
@@ -192,7 +192,7 @@ class OnboardingOverlay(QWidget):
             top.addWidget(logo)
         top.addWidget(t, 1)
         col.addLayout(top)
-        col.addWidget(_label("Let's set IRA up for you. This takes about 5 minutes and "
+        col.addWidget(_label("Let's set AURON up for you. This takes about 5 minutes and "
                              "only happens once.", 11, C.MUTED))
         dots = QHBoxLayout()
         dots.setSpacing(8)
@@ -300,11 +300,11 @@ class OnboardingOverlay(QWidget):
         return wrap
 
     def _start_voice(self):
-        """Fetch Kokoro in the background unless Setup IRA.bat already did."""
+        """Fetch Kokoro in the background unless Setup AURON.bat already did."""
         if self._voice_state == "downloading":
             return
         if not kokoro_setup.kokoro_installed():
-            self._voice_state = "unavailable"   # nothing to fetch: IRA speaks with its online voice
+            self._voice_state = "unavailable"   # nothing to fetch: AURON speaks with its online voice
             self._sync_voice_strip()
             return
         if kokoro_setup.is_ready():
@@ -316,7 +316,7 @@ class OnboardingOverlay(QWidget):
         self._voice_text.setStyleSheet(f"color: {C.MUTED}; background: transparent;")
         self._voice_bar.show()
         self._voice_bar.setRange(0, 0)   # busy until the size is known
-        self._voice_text.setText(f"Downloading IRA's voice, about {kokoro_setup.APPROX_TOTAL_MB} MB. "
+        self._voice_text.setText(f"Downloading AURON's voice, about {kokoro_setup.APPROX_TOTAL_MB} MB. "
                                  "Keep going, it runs in the background.")
         self._sync_voice_strip()
         if self._stack.currentIndex() == self._stack.count() - 1:
@@ -331,7 +331,7 @@ class OnboardingOverlay(QWidget):
         threading.Thread(
             target=lambda: emit(self._voice_done,
                                 kokoro_setup.download(lambda p: emit(self._voice_progress, p))),
-            daemon=True, name="IRA-KokoroDownload",
+            daemon=True, name="AURON-KokoroDownload",
         ).start()
 
     def _on_voice_progress(self, p: "kokoro_setup.Progress"):
@@ -349,14 +349,14 @@ class OnboardingOverlay(QWidget):
         if ok:
             self._voice_state = "ready"
             self._voice_bar.setValue(1000)
-            self._voice_text.setText("Ready. IRA can speak even without internet.")
+            self._voice_text.setText("Ready. AURON can speak even without internet.")
             self._voice_text.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
             QTimer.singleShot(2500, self._sync_voice_strip)
         else:
             self._voice_state = "failed"
             reason = (getattr(self, "_voice_last", "") or "Download did not finish").rstrip(". ")
             self._voice_bar.hide()
-            self._voice_text.setText(f"{reason[:90]}. IRA will use its online voice until you retry.")
+            self._voice_text.setText(f"{reason[:90]}. AURON will use its online voice until you retry.")
             self._voice_text.setStyleSheet(f"color: {C.WARN}; background: transparent;")
             self._voice_retry.show()
         if self._stack.currentIndex() == self._stack.count() - 1:
@@ -372,7 +372,7 @@ class OnboardingOverlay(QWidget):
     def _voice_summary(self) -> str:
         return {
             "ready": f"<span style='color:{C.GREEN}'>offline voice ready</span>",
-            "downloading": "offline voice still downloading, IRA will switch to it when done",
+            "downloading": "offline voice still downloading, AURON will switch to it when done",
             "failed": f"<span style='color:{C.WARN}'>offline voice not downloaded, "
                       "online voice will be used</span>",
             "unavailable": "online voice (offline voice needs Python 3.10 to 3.12)",
@@ -383,8 +383,8 @@ class OnboardingOverlay(QWidget):
     def _build_keys_page(self):
         lay = self._page(
             "1 · Your AI keys",
-            "IRA's brain runs on online AI services. Each one gives you a free "
-            "<b>API key</b>: a long password that lets IRA use it. Click "
+            "AURON's brain runs on online AI services. Each one gives you a free "
+            "<b>API key</b>: a long password that lets AURON use it. Click "
             "<i>How to get it?</i>, sign in, copy the key and paste it here. "
             "Keys stay on this computer only. You can skip one and add it later "
             "in Settings.")
@@ -392,11 +392,11 @@ class OnboardingOverlay(QWidget):
         self._k_gem = _line("AIza…", secret=True)
         self._k_gem.setText(have.get("gemini", ""))
         self._field(lay, "GEMINI API KEY  (recommended)", self._k_gem, ob.GEMINI_KEY_URL,
-                    "Powers IRA's live voice. Free from Google AI Studio.")
+                    "Powers AURON's live voice. Free from Google AI Studio.")
         self._k_xk = _line("xk-…", secret=True)
         self._k_xk.setText(have.get("xkiro", ""))
         self._field(lay, "XKIRO API KEY", self._k_xk, ob.XKIRO_KEY_URL,
-                    "IRA's cloud backup brain when Gemini is busy.")
+                    "AURON's cloud backup brain when Gemini is busy.")
 
         self._other_combo = QComboBox()
         self._other_combo.setFixedHeight(36)
@@ -439,14 +439,14 @@ class OnboardingOverlay(QWidget):
     def _build_ollama_page(self):
         lay = self._page(
             "2 · Install Ollama (offline brain)",
-            "Ollama runs a small AI model on your own computer, so IRA still "
+            "Ollama runs a small AI model on your own computer, so AURON still "
             "answers when the internet or your keys stop working. It's free. "
             "The model download is about 2.5 GB.")
         self._ol_state = _label("Checking…", 13, C.TEXT, bold=True)
         lay.addWidget(self._ol_state)
         steps = _label(
             "<b>1.</b> Click <i>Open Ollama download page</i> and install it like any app.<br>"
-            "<b>2.</b> Click <i>Check again</i>. IRA starts Ollama for you if it isn't running.<br>"
+            "<b>2.</b> Click <i>Check again</i>. AURON starts Ollama for you if it isn't running.<br>"
             f"<b>3.</b> Click <i>Download model</i>, or type <code>{ob.ollama_pull_command()}</code> "
             "in a Command Prompt.", 11, C.TEXT_MED)
         lay.addWidget(steps)
@@ -469,7 +469,7 @@ class OnboardingOverlay(QWidget):
 
         self._ol_log = _label("", 10, C.MUTED)
         lay.addWidget(self._ol_log)
-        lay.addWidget(_label("You can skip this step: IRA works with just the online keys.",
+        lay.addWidget(_label("You can skip this step: AURON works with just the online keys.",
                              10, C.MUTED))
         lay.addStretch(1)
 
@@ -506,7 +506,7 @@ class OnboardingOverlay(QWidget):
         self._ol_log.setText("Downloading… you can keep going; it continues in the background.")
         threading.Thread(
             target=lambda: self._pull_done.emit(ob.pull_model(self._pull_line.emit)),
-            daemon=True, name="IRA-OllamaPull",
+            daemon=True, name="AURON-OllamaPull",
         ).start()
 
     def _on_pull_line(self, line: str):
@@ -521,7 +521,7 @@ class OnboardingOverlay(QWidget):
 
     def _build_about_page(self):
         lay = self._page("3 · About you",
-                         "IRA uses this to talk to you personally. Only your name is required.")
+                         "AURON uses this to talk to you personally. Only your name is required.")
         prev = self._prev
         loc = prev.get("location") or {}
         if isinstance(loc, str):
@@ -529,7 +529,7 @@ class OnboardingOverlay(QWidget):
         self._f_name = _line("e.g. Ravi")
         self._f_name.setText(str(prev.get("name") or ""))
         self._field(lay, "YOUR NAME  *", self._f_name,
-                    hint="IRA will call you by this name.")
+                    hint="AURON will call you by this name.")
         row = QHBoxLayout()
         row.setSpacing(8)
         self._f_city = _line("City / town")
@@ -549,7 +549,7 @@ class OnboardingOverlay(QWidget):
         self._f_hobbies.setPlaceholderText("e.g. cricket, coding, cooking, guitar")
         self._f_hobbies.setPlainText(", ".join(up._as_list(prev.get("hobbies"))))
         self._field(lay, "HOBBIES", self._f_hobbies,
-                    hint="IRA brings these up in conversation.")
+                    hint="AURON brings these up in conversation.")
 
         lay.addWidget(_label("NEWS YOU WANT TO HEAR ABOUT", 11, C.SECONDARY, bold=True))
         grid = QGridLayout()
@@ -576,7 +576,7 @@ class OnboardingOverlay(QWidget):
     # ── step 4: personality ───────────────────────────────────────────────
 
     def _build_personality_page(self):
-        lay = self._page("4 · How should IRA be?",
+        lay = self._page("4 · How should AURON be?",
                          "Pick the style you like. You can change it any time from "
                          "Settings → Profile → Reset onboarding.")
         row = QHBoxLayout()
@@ -605,7 +605,7 @@ class OnboardingOverlay(QWidget):
     def _build_summary_page(self):
         lay = self._page("5 · All set: check and enter",
                          "Here's what you chose. Click Edit to change anything, "
-                         "then press ENTER IRA.")
+                         "then press ENTER AURON.")
         self._sum_rows: list[QLabel] = []
         for step in range(4):
             row = QHBoxLayout()
@@ -675,7 +675,7 @@ class OnboardingOverlay(QWidget):
             d.setStyleSheet(f"color: {color}; background: rgba(16,18,20,0.6); "
                             f"border: 1px solid {border}; border-radius: 12px;")
         self._back.setVisible(idx > 0)
-        self._next.setText("ENTER IRA" if idx == self._stack.count() - 1 else "NEXT")
+        self._next.setText("ENTER AURON" if idx == self._stack.count() - 1 else "NEXT")
         self._status.setText("")
         if idx == 1:
             self._check_ollama()
@@ -694,7 +694,7 @@ class OnboardingOverlay(QWidget):
                 self._status.setText(warn[0] + "  Press NEXT again to continue anyway.")
                 return
         if idx == 2 and not self._f_name.text().strip():
-            self._status.setText("Please enter your name: IRA will call you by it.")
+            self._status.setText("Please enter your name: AURON will call you by it.")
             self._f_name.setFocus()
             return
         if idx < self._stack.count() - 1:

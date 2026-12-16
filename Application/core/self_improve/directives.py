@@ -1,7 +1,7 @@
 """Behavioural directives for the Self Improve panel.
 
 A thin surface on top of `core.learned_rules` so the panel can show, add,
-toggle and remove the standing instructions the user has taught IRA, without
+toggle and remove the standing instructions the user has taught AURON, without
 reaching into the tool used by the chat model.
 
 Everything is plain text. The storage, the prompt injection and the

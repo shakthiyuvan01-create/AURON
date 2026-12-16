@@ -12,8 +12,8 @@ import time
 from pathlib import Path
 
 # The SpeechFeed of the reply being generated in this asyncio task, if any.
-# Streaming chat code feeds text into it so IRA starts talking early.
-_REPLY_SPEECH: "contextvars.ContextVar" = contextvars.ContextVar("ira_reply_speech", default=None)
+# Streaming chat code feeds text into it so AURON starts talking early.
+_REPLY_SPEECH: "contextvars.ContextVar" = contextvars.ContextVar("auron_reply_speech", default=None)
 
 # ── Make the project root importable (main.py now lives in core/) ──────────
 _PROJECT_ROOT = str(Path(__file__).resolve().parent.parent)
@@ -27,7 +27,7 @@ if sys.platform == "darwin":
 
 # google-genai 3.x talks to Gemini API "v1" by default, where the Live API
 # (microphone transcription) does not exist: a fresh install then failed with
-# "server rejected WebSocket connection: HTTP 404". IRA is built on v1beta.
+# "server rejected WebSocket connection: HTTP 404". AURON is built on v1beta.
 import os as _genai_os
 _genai_os.environ.setdefault("GOOGLE_GENAI_API_VERSION", "v1beta")
 
@@ -97,6 +97,7 @@ from actions.send_message      import send_message
 from actions.reminder          import reminder
 from actions.computer_settings import computer_settings
 from core import pronunciation, push_to_talk
+from core.voice_defaults import GEMINI_VOICE, gemini_voice, kokoro_voice
 from actions.youtube_video     import youtube_video
 from actions.desktop           import desktop_control
 from actions.browser_control   import browser_control
@@ -130,13 +131,13 @@ from core.services.background_tasks import BackgroundTaskManager
 from actions.proactive import ProactiveEngine
 from actions.background_monitor import check_all as monitor_check_all, list_monitors
 
-# ── Light IRA imports (used at module init) ────────────────────────
+# ── Light AURON imports (used at module init) ────────────────────────
 from actions.daily_briefing      import compile_daily_briefing
 
 
 def get_base_dir():
     if getattr(sys, "frozen", False):
-        return Path(_os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(_os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 
@@ -178,7 +179,7 @@ def _load_system_prompt() -> str:
         return PROMPT_PATH.read_text(encoding="utf-8")
     except Exception:
         return (
-            "You are IRA, an advanced AI assistant. "
+            "You are AURON, an advanced AI assistant. "
             "Be concise, direct, and always use the provided tools to complete tasks. "
             "Never simulate or guess results — always call the appropriate tool."
         )
@@ -591,7 +592,7 @@ TOOL_DECLARATIONS = [
     {
         "name": "scheduler",
         "description": (
-            "Schedules recurring or one-time automations that IRA runs by itself at a set time. "
+            "Schedules recurring or one-time automations that AURON runs by itself at a set time. "
             "Use when Yuvan says 'every morning', 'every day at', 'each Monday', 'remind me at', "
             "or wants to see/cancel scheduled tasks. "
             "actions: add (prompt + time HH:MM + repeat daily/weekly/once [+ day]), list, cancel (id)."
@@ -600,7 +601,7 @@ TOOL_DECLARATIONS = [
             "type": "OBJECT",
             "properties": {
                 "action": {"type": "STRING", "description": "add | list | cancel"},
-                "prompt": {"type": "STRING", "description": "What IRA should do when it fires (for add)"},
+                "prompt": {"type": "STRING", "description": "What AURON should do when it fires (for add)"},
                 "time":   {"type": "STRING", "description": "Time of day HH:MM (24h) for add"},
                 "repeat": {"type": "STRING", "description": "daily | weekly | once (default daily)"},
                 "day":    {"type": "STRING", "description": "Weekday for weekly (e.g. Monday)"},
@@ -878,7 +879,7 @@ TOOL_DECLARATIONS = [
         "description": (
             "Shuts down the assistant completely. "
             "Call this when the user expresses intent to end the conversation, "
-            "close the assistant, say goodbye, or stop IRA. "
+            "close the assistant, say goodbye, or stop AURON. "
             "The user can say this in ANY language."
         ),
         "parameters": {
@@ -1055,7 +1056,7 @@ TOOL_DECLARATIONS = [
     {
         "name": "trigger_eval",
         "description": (
-            "Run the quality evaluation harness immediately. Tests IRA against 8 "
+            "Run the quality evaluation harness immediately. Tests AURON against 8 "
             "golden prompts and reports the overall score. Use when Yuvan asks "
             "'how well are you performing' or 'run a self-check'."
         ),
@@ -1091,7 +1092,7 @@ TOOL_DECLARATIONS = [
     {
         "name": "audio_list_devices",
         "description": (
-            "Explain that IRA uses the Windows default microphone and speaker. "
+            "Explain that AURON uses the Windows default microphone and speaker. "
             "Do not enumerate device names."
         ),
         "parameters": {
@@ -1102,7 +1103,7 @@ TOOL_DECLARATIONS = [
     {
         "name": "audio_set_device",
         "description": (
-            "IRA always follows the Windows default microphone and speaker. "
+            "AURON always follows the Windows default microphone and speaker. "
             "Tell the user to change Windows defaults if they ask to switch audio."
         ),
         "parameters": {
@@ -1114,7 +1115,7 @@ TOOL_DECLARATIONS = [
                 },
                 "device_name": {
                     "type": "STRING",
-                    "description": "Not used; IRA follows Windows audio defaults"
+                    "description": "Not used; AURON follows Windows audio defaults"
                 },
             },
             "required": ["type", "device_name"]
@@ -1123,7 +1124,7 @@ TOOL_DECLARATIONS = [
     {
         "name": "set_voice",
         "description": (
-            "Switch IRA's spoken replies between Gemini TTS (default) and ElevenLabs. "
+            "Switch AURON's spoken replies between Gemini TTS (default) and ElevenLabs. "
             "Gemini TTS uses the configured Gemini API key. ElevenLabs requires its own key."
         ),
         "parameters": {
@@ -1137,7 +1138,7 @@ TOOL_DECLARATIONS = [
             "required": ["mode"]
         }
     },
-    # ── IRA Feature Integrations ─────────────────────────────────────
+    # ── AURON Feature Integrations ─────────────────────────────────────
     {
         "name": "smart_home",
         "description": (
@@ -1189,7 +1190,7 @@ TOOL_DECLARATIONS = [
         "name": "agent_execute",
         "description": (
             "Start a durable background job for a complex multi-step task. It continues while the "
-            "conversation carries on, saves checkpoints, resumes after IRA restarts, and announces "
+            "conversation carries on, saves checkpoints, resumes after AURON restarts, and announces "
             "the result. Use background_tasks with agent='researcher' for careful cited research; "
             "use this for other long multi-step tasks. For short tasks that the user is waiting on, "
             "handle them directly with the relevant tool."
@@ -1205,7 +1206,7 @@ TOOL_DECLARATIONS = [
     {
         "name": "task_queue_status",
         "description": (
-            "Shows the status of IRA's persistent background tasks. "
+            "Shows the status of AURON's persistent background tasks. "
             "Use when the user asks about queued, running, completed, or scheduled jobs."
         ),
         "parameters": {
@@ -1375,9 +1376,9 @@ TOOL_DECLARATIONS = [
     {
         "name": "auto_heal",
         "description": (
-            "Repair a bug in IRA's own code from a Python traceback: finds the failing "
+            "Repair a bug in AURON's own code from a Python traceback: finds the failing "
             "line, asks the model for a minimal fix, checks it, applies it with a backup, "
-            "and can undo it. Use when IRA hits an error in one of its own features."
+            "and can undo it. Use when AURON hits an error in one of its own features."
         ),
         "parameters": {
             "type": "OBJECT",
@@ -1400,9 +1401,9 @@ TOOL_DECLARATIONS = [
     },
 ]
 
-from actions.ira_plugins import TOOL as _IRA_PLUGINS_TOOL
+from actions.auron_plugins import TOOL as _AURON_PLUGINS_TOOL
 TOOL_DECLARATIONS.append({
-    key: _IRA_PLUGINS_TOOL[key]
+    key: _AURON_PLUGINS_TOOL[key]
     for key in ("name", "description", "parameters")
 })
 from actions.routines import TOOL as _ROUTINES_TOOL
@@ -1472,7 +1473,7 @@ try:
 except Exception as _fallback_error:
     print(f"[Gemini fallback] not installed: {_fallback_error}")
 
-# IRA's everyday tools: globe, music, PC health, live info, snapshots, rules.
+# AURON's everyday tools: globe, music, PC health, live info, snapshots, rules.
 for _extra_tool in (_NASA_WALLPAPER_TOOL, _LIVE_INFO_TOOL, _GLOBE_TOOL,
                     _LEARNED_RULES_TOOL, _MUSIC_PLUGIN, _SYSTEM_DIAGNOSTICS_TOOL,
                     _WORKSPACE_SNAPSHOT_TOOL, _IRIS_PROTOCOL_TOOL, _FEATURE_INGEST_TOOL,
@@ -1527,7 +1528,7 @@ class JarvisLive:
 
     def __init__(self, ui: JarvisUI):
         # Built-in tool descriptions mention the original owner by name; after
-        # onboarding they should name whoever is using this copy of IRA.
+        # onboarding they should name whoever is using this copy of AURON.
         try:
             from core.user_profile import personalize_in_place
             personalize_in_place(TOOL_DECLARATIONS)
@@ -1552,14 +1553,14 @@ class JarvisLive:
         self._phone_active  = False   # True while phone mic is streaming; pauses PC mic
         self._mic_stream    = None
         self._closing       = False   # set once by shutdown(); no new speech after it
-        # Barge-in: IRA holds its voice while the user talks, and drops the
+        # Barge-in: AURON holds its voice while the user talks, and drops the
         # rest of the reply if they keep talking (a new request).
         self._barge_in_enabled = True
-        self._barge_cut_s      = 1.1   # talk this long over IRA to cancel the reply
-        # Talk this long over IRA before she pauses. Her own echo comes in short
+        self._barge_cut_s      = 1.1   # talk this long over AURON to cancel the reply
+        # Talk this long over AURON before she pauses. Her own echo comes in short
         # bursts; pausing on every burst chopped her sentences up.
         self._barge_pause_s    = 0.35
-        # Once the mic is shown to hear IRA herself, stop pausing for it this
+        # Once the mic is shown to hear AURON herself, stop pausing for it this
         # long. Two minutes was too short: every new reply got chopped again.
         self._barge_echo_hold_s = 900.0
         try:
@@ -1575,12 +1576,12 @@ class JarvisLive:
         self._stt_language_hint = False  # Gemini Developer API rejects language_codes; the transcript filter does the work
         try:
             from core import tts as _tts_levels
-            _tts_levels.set_level_hook(self.ui.set_output_level)  # orb follows IRA's voice
+            _tts_levels.set_level_hook(self.ui.set_output_level)  # orb follows AURON's voice
         except Exception as _level_error:
             print(f"[Orb] voice level hook not set: {_level_error}")
         self.ui.on_text_command  = self._on_text_command
         try:
-            # Knowledge Galaxy: its input bar and mic button go through IRA's own voice pipeline.
+            # Knowledge Galaxy: its input bar and mic button go through AURON's own voice pipeline.
             from actions import knowledge_galaxy as _galaxy
 
             def _galaxy_listen():
@@ -1624,7 +1625,7 @@ class JarvisLive:
         self._proactive     = ProactiveEngine()  # proactive check-in engine
         self._last_user_speech = time.monotonic()  # for proactive silence gate
 
-        # ── New IRA services (lazy — initialised on first use) ──
+        # ── New AURON services (lazy — initialised on first use) ──
         self._smart_home       = None
         self._workspace_store  = None
         self._agent_executor   = None
@@ -1647,12 +1648,12 @@ class JarvisLive:
         threading.Thread(
             target=self._prewarm_configured_tts,
             daemon=True,
-            name="IRA-TTS-Warmup",
+            name="AURON-TTS-Warmup",
         ).start()
         threading.Thread(
             target=self._prewarm_local_model,
             daemon=True,
-            name="IRA-Ollama-Warmup",
+            name="AURON-Ollama-Warmup",
         ).start()
 
     def _make_remote_key(self):
@@ -1712,7 +1713,7 @@ class JarvisLive:
         if not text or not text.strip():
             return
         text = text.strip()
-        print(f"[IRA] User: {text}")
+        print(f"[AURON] User: {text}")
         self.ui.write_log(f"You: {text}")
         append_chat(_user_name(), text)
         try:
@@ -1793,11 +1794,11 @@ class JarvisLive:
             self.ui.write_log(f"SYS: Vision answered by {vision.last_provider}.")
             if answer:
                 self.speak(answer)
-                self.ui.write_log(f"IRA: {answer}")
-                append_chat("IRA", answer)
+                self.ui.write_log(f"AURON: {answer}")
+                append_chat("AURON", answer)
             self.ui.write_log(f"SYS: Screen captured ({len(image_bytes):,} bytes)")
         except Exception as e:
-            print(f"[IRA] Screen capture error: {e}")
+            print(f"[AURON] Screen capture error: {e}")
             self.ui.write_log(f"ERR: Screen vision failed: {e}")
 
     def set_speaking(self, value: bool):
@@ -1813,7 +1814,7 @@ class JarvisLive:
             pass
 
     def _log_seen(self, angle: str, question: str, answer: str) -> None:
-        """Persist what IRA saw (screen/camera) to memory so it can refer back.
+        """Persist what AURON saw (screen/camera) to memory so it can refer back.
 
         JARVIS remembers observations: errors on screen, who is at the camera,
         an unfinished task. Stored in the 'memory' file as a dated observation.
@@ -1854,7 +1855,7 @@ class JarvisLive:
                 (text.strip(), tts_config, generation, token))
         # Off the caller's thread: speaking must never block the asyncio loop.
         threading.Thread(target=target, args=args, daemon=True,
-                         name=f"IRA-{route}-TTS").start()
+                         name=f"AURON-{route}-TTS").start()
 
     def _voice_route(self) -> tuple[str, dict]:
         """Which voice speaks: ('premium'|'gemini'|'configured', api_keys config)."""
@@ -1884,7 +1885,7 @@ class JarvisLive:
 
         Text fed into it is spoken as soon as the first phrase is complete,
         while the model keeps writing; speech starts on the first comma or
-        sentence instead of after the whole answer. Returns None when IRA
+        sentence instead of after the whole answer. Returns None when AURON
         should stay quiet (STOP pressed, shutting down).
         """
         from core import tts as _tts
@@ -1925,7 +1926,7 @@ class JarvisLive:
             else:
                 self._speak_configured_tts(feed, tts_config, generation, token)
 
-        threading.Thread(target=_run, daemon=True, name="IRA-Reply-Speech").start()
+        threading.Thread(target=_run, daemon=True, name="AURON-Reply-Speech").start()
         return feed
 
     @staticmethod
@@ -1986,7 +1987,7 @@ class JarvisLive:
         `text` is a string or a SpeechFeed (a reply still being written).
 
         Kokoro is never waited for: on a fresh install its first load downloads
-        about 330 MB, which used to leave IRA silent for minutes (and retried on
+        about 330 MB, which used to leave AURON silent for minutes (and retried on
         every reply when the download failed). It now loads in the background
         and the other voices speak until it is ready.
         """
@@ -2109,7 +2110,7 @@ class JarvisLive:
             target=self._load_kokoro_background,
             args=(dict(config), signature),
             daemon=True,
-            name="IRA-Kokoro-Load",
+            name="AURON-Kokoro-Load",
         ).start()
         return None
 
@@ -2124,6 +2125,13 @@ class JarvisLive:
                 self._configured_tts_signature = signature
             self._kokoro_error = ""
             print("[TTS] Kokoro voice ready.")
+            try:
+                from core.kokoro_setup import remove_female_voices
+                removed = remove_female_voices()
+                if removed:
+                    print(f"[TTS] Removed the old female voice: {', '.join(removed)}")
+            except Exception as e:
+                print(f"[TTS] Could not remove the old female voice: {e}")
             try:
                 self.ui.write_log("SYS: Kokoro voice is ready.")
             except Exception:
@@ -2157,7 +2165,7 @@ class JarvisLive:
             engine_name = str(config.get("tts_engine", "")).strip().lower()
             if engine_name in {"gemini", "kokoro"}:
                 kokoro_config = (
-                    dict(config, tts_engine="kokoro", tts_voice="af_heart")
+                    dict(config, tts_engine="kokoro", tts_voice=kokoro_voice(config.get("tts_voice")))
                     if engine_name == "gemini" else config
                 )
                 # Starts the background load; replies use other voices meanwhile.
@@ -2214,7 +2222,7 @@ class JarvisLive:
                 }],
                 "response_format": {"type": "audio"},
                 "generation_config": {
-                    "speech_config": [{"voice": (config or {}).get("gemini_tts_voice", "Aoede")}]
+                    "speech_config": [{"voice": gemini_voice((config or {}).get("gemini_tts_voice"))}]
                 },
             },
             timeout=(5, 30),
@@ -2251,10 +2259,10 @@ class JarvisLive:
     def _gemini_speech_parts(text: str, max_chars: int = 220) -> list[str]:
         """Split a reply for Gemini voice: a short opening phrase, then groups of sentences.
 
-        The opening phrase comes back from Gemini in about a second, so IRA
+        The opening phrase comes back from Gemini in about a second, so AURON
         starts talking right away. The rest is requested in sentence groups
         while earlier parts play, instead of one long request for the whole
-        reply (which took 10-20 s and left IRA silent after the first words).
+        reply (which took 10-20 s and left AURON silent after the first words).
         """
         from core.tts import speech_chunks
 
@@ -2386,7 +2394,7 @@ class JarvisLive:
         # Only the words not yet spoken go to the local voice, so nothing repeats.
         if fallback_to_local and not self._speech_cancelled(generation, token):
             feed.prepend([part for part, _ in pending])
-            kokoro_config = dict(cfg, tts_engine="kokoro", tts_voice="af_heart")
+            kokoro_config = dict(cfg, tts_engine="kokoro", tts_voice=kokoro_voice(cfg.get("tts_voice")))
             if self._kokoro_is_quick(kokoro_config):
                 self._speak_configured_tts(feed, kokoro_config, generation, token)
                 return
@@ -2416,7 +2424,7 @@ class JarvisLive:
         Uses PyAV (av) to decode to raw PCM and sounddevice to play, so the
         device actually honours the value saved in the Audio tab. Previously we
         used winsound, which *always* routes to the Windows default device and
-        ignores the selection — the cause of 'IRA audio not coming' when the
+        ignores the selection — the cause of 'AURON audio not coming' when the
         headphones aren't the OS default.
         """
         device_idx = self._get_audio_device("audio_output_device", default=None)
@@ -2656,7 +2664,7 @@ class JarvisLive:
 
     def _announce(self, text: str) -> None:
         """Log a long-running job's result and speak its first line."""
-        self.ui.write_log(f"IRA: {text}")
+        self.ui.write_log(f"AURON: {text}")
         try:
             self.speak(text.splitlines()[0])
         except Exception:
@@ -2679,7 +2687,7 @@ class JarvisLive:
 
             return confirm.request(
                 key="iris_protocol_apply", title="Apply Iris protocol fixes",
-                detail=("IRA will check every feature, patch failing parts of its own code "
+                detail=("AURON will check every feature, patch failing parts of its own code "
                         "(backups kept, rolled back if the re-check fails) and log every change. "
                         "Nothing is committed."),
                 run=_apply_job,
@@ -2732,13 +2740,13 @@ class JarvisLive:
 
         return confirm.request(
             key="feature_ingest_add", title="Add features from the scanned folder",
-            detail=("IRA will copy the selected features into actions/ingested and load them as tools. "
+            detail=("AURON will copy the selected features into actions/ingested and load them as tools. "
                     "Their code runs when you use them. No packages are installed."),
             run=_add_job,
         )
 
     async def _run_fast_intent(self, command: str) -> str | None:
-        """Run short, unambiguous commands directly through IRA's tools."""
+        """Run short, unambiguous commands directly through AURON's tools."""
         from types import SimpleNamespace
         from core import fast_intents
 
@@ -2760,7 +2768,7 @@ class JarvisLive:
     async def _dispatch_open_command(self, text: str) -> str | None:
         """Run reliable direct routes for common app and project open commands."""
         command = re.sub(
-            r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:the\s+ira|theira|their\s*a|ira)\s*[,;:]?\s*",
+            r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:the\s+(?:auron|aaron|aron|arun|ira)|theira|their\s*a|(?:auron|aaron|aron|arun|ira))\s*[,;:]?\s*",
             "", text, flags=re.IGNORECASE,
         )
         project_match = re.match(
@@ -2816,8 +2824,8 @@ class JarvisLive:
                 from core import task_agent as _ta
 
                 def _call_task_finished(result, _self=self):
-                    _self.ui.write_log(f"IRA: {result.message}")
-                    append_chat("IRA", result.message)
+                    _self.ui.write_log(f"AURON: {result.message}")
+                    append_chat("AURON", result.message)
                     _self.speak(result.message)
 
                 def _start_call_task(task_text):
@@ -2840,8 +2848,8 @@ class JarvisLive:
             task_text = task_agent.match_task(text)
             if task_text:
                 def _task_finished(result, _self=self):
-                    _self.ui.write_log(f"IRA: {result.message}")
-                    append_chat("IRA", result.message)
+                    _self.ui.write_log(f"AURON: {result.message}")
+                    append_chat("AURON", result.message)
                     _self.speak(result.message)
                 return task_agent.start(task_text, log=self.ui.write_log, finished=_task_finished)
         except Exception as task_error:
@@ -3008,7 +3016,7 @@ class JarvisLive:
         feed = _REPLY_SPEECH.get()
         for _ in range(6):
             if feed is not None:
-                # Stream the reply: IRA starts speaking the first phrase while
+                # Stream the reply: AURON starts speaking the first phrase while
                 # Gemini is still writing the rest.
                 text, calls, model_content = await self._stream_gemini_step(
                     client, model, contents, config, feed
@@ -3349,7 +3357,7 @@ class JarvisLive:
         } for d in TOOL_DECLARATIONS]
 
     def _prewarm_local_model(self) -> None:
-        """Load the Ollama model and cache IRA's prompt so the first local reply is quick."""
+        """Load the Ollama model and cache AURON's prompt so the first local reply is quick."""
         # Start after the voice has loaded: both are CPU-heavy, and the first
         # local prompt takes a few minutes to read on this kind of PC.
         time.sleep(45)
@@ -3384,20 +3392,20 @@ class JarvisLive:
         self._last_user_speech = _time.monotonic()
 
         self.ui.set_state("THINKING")
-        self.ui.write_log("IRA: Thinking...")
+        self.ui.write_log("AURON: Thinking...")
 
         try:
             reply_feed = None
             open_result = await self._dispatch_open_command(text)
             if open_result is not None:
-                self.ui.write_log(f"IRA: {open_result}")
-                append_chat("IRA", open_result)
+                self.ui.write_log(f"AURON: {open_result}")
+                append_chat("AURON", open_result)
                 self.speak(open_result)
                 return
 
             # Build messages list for chat API
             messages = [{"role": "system", "content": self._chat_system_prompt()}]
-            # Standing rules the user taught IRA, and which window is in front.
+            # Standing rules the user taught AURON, and which window is in front.
             try:
                 from core import learned_rules, window_context
                 learned = learned_rules.learn_from_utterance(text)
@@ -3492,9 +3500,9 @@ class JarvisLive:
                     f"I wrote the code to {code_note['paths'][0].name} and opened it in Visual Studio Code."
                     if code_note else response_text
                 )
-                # The voice marks IRA as speaking when its audio starts.
-                self.ui.write_log(f"IRA: {visible_response}")
-                append_chat("IRA", response_text)
+                # The voice marks AURON as speaking when its audio starts.
+                self.ui.write_log(f"AURON: {visible_response}")
+                append_chat("AURON", response_text)
                 try:
                     from core.memory.session_search import index_message
                     index_message(datetime.now().isoformat(), "assistant", response_text)
@@ -3523,11 +3531,11 @@ class JarvisLive:
             else:
                 if reply_feed is not None:
                     reply_feed.cancel()
-                self.ui.write_log("IRA: (no response)")
+                self.ui.write_log("AURON: (no response)")
                 self.ui.set_state("LISTENING")
 
         except Exception as e:
-            print(f"[IRA] Chat error: {e}")
+            print(f"[AURON] Chat error: {e}")
             traceback.print_exc()
             if reply_feed is not None:
                 reply_feed.cancel()
@@ -3561,7 +3569,7 @@ class JarvisLive:
             language = language.strip().lower() or "text"
             extension = extension_by_language.get(language, ".txt")
             suffix = f"_{index}" if len(blocks) > 1 else ""
-            path = output_dir / f"IRA_Generated_{stamp}{suffix}{extension}"
+            path = output_dir / f"AURON_Generated_{stamp}{suffix}{extension}"
             source = source.strip("\r\n")
             path.write_text(source + "\n", encoding="utf-8")
             paths.append(path)
@@ -3614,7 +3622,7 @@ class JarvisLive:
         try:
             prompt = _load_system_prompt()
         except Exception:
-            prompt = "You are IRA, a helpful AI assistant."
+            prompt = "You are AURON, a helpful AI assistant."
         try:
             from core.user_profile import personalize, prompt_block
             prompt = personalize(prompt) + "\n\n" + prompt_block()
@@ -3623,7 +3631,7 @@ class JarvisLive:
         return prompt
 
     def _silence(self) -> None:
-        """Cut IRA's voice now and cancel every utterance already requested.
+        """Cut AURON's voice now and cancel every utterance already requested.
 
         Audio is never stopped from this thread directly: the playing thread
         sees the stop token change within one 40 ms block and aborts its own
@@ -3642,7 +3650,7 @@ class JarvisLive:
         self._barge_paused = False
 
     def interrupt(self):
-        """STOP: cancel the current answer and its speech at once, leaving IRA open."""
+        """STOP: cancel the current answer and its speech at once, leaving AURON open."""
         with self._speaking_lock:
             self._stop_requested = True
             self._sapi_stop_event.set()
@@ -3655,10 +3663,10 @@ class JarvisLive:
         self.set_speaking(False)
         self.ui.set_output_level(0.0)
         self.ui.set_state("LISTENING")
-        self.ui.write_log("SYS: Response and speech stopped. IRA remains active.")
+        self.ui.write_log("SYS: Response and speech stopped. AURON remains active.")
 
     def shutdown(self) -> None:
-        """Called once when the window closes: no voice may outlive IRA."""
+        """Called once when the window closes: no voice may outlive AURON."""
         if self._closing:
             return
         self._closing = True
@@ -3683,10 +3691,10 @@ class JarvisLive:
             except RuntimeError:
                 pass
 
-    # ── Barge-in: hold IRA's voice while the user talks ────────────────────────
+    # ── Barge-in: hold AURON's voice while the user talks ────────────────────────
 
     def _note_barge_false_alarm(self) -> None:
-        """IRA's own voice through the speakers kept pausing her ("hi ... hello ...").
+        """AURON's own voice through the speakers kept pausing her ("hi ... hello ...").
 
         After two short false alarms within 30 s, stop pausing for her echo
         for 15 minutes (barge_in_echo_hold_seconds), so her replies play
@@ -3701,7 +3709,7 @@ class JarvisLive:
             self._barge_false_alarms = []
             hold = getattr(self, "_barge_echo_hold_s", 900.0)
             self._barge_echo_hold_until = now + hold
-            print(f"[Barge-in] mic keeps hearing IRA's own voice; "
+            print(f"[Barge-in] mic keeps hearing AURON's own voice; "
                   f"not pausing for {hold / 60:.0f} min")
 
     def _english_only_listening(self) -> bool:
@@ -3712,20 +3720,20 @@ class JarvisLive:
             return False
 
     def _cancel_reply_for_user(self) -> None:
-        """Stop IRA's current reply because the user said something new."""
+        """Stop AURON's current reply because the user said something new."""
         from core import tts as _tts
         self._silence()
         _tts.resume_playback()
         self.set_speaking(False)
-        self.ui.write_log("SYS: You spoke over IRA, so she stopped to listen.")
+        self.ui.write_log("SYS: You spoke over AURON, so she stopped to listen.")
 
     def _cancel_reply_for_english_speech(self, text: str) -> None:
-        """English-only barge-in: an English request spoken over IRA ends her reply."""
+        """English-only barge-in: an English request spoken over AURON ends her reply."""
         if not (self._barge_in_enabled and self._barge_paused):
             return
         if not self._english_only_listening():
             return   # the voice-length rule in _on_user_voice already handled it
-        print(f"[Barge-in] English request over IRA; reply cancelled: {text!r}")
+        print(f"[Barge-in] English request over AURON; reply cancelled: {text!r}")
         self._cancel_reply_for_user()
 
     def _on_user_voice(self, event, vad=None) -> None:
@@ -3735,38 +3743,38 @@ class JarvisLive:
             return
         if event.speaking and not self._barge_paused:
             with self._speaking_lock:
-                ira_talking = self._is_speaking
-            if ira_talking or _tts.is_playing():
+                auron_talking = self._is_speaking
+            if auron_talking or _tts.is_playing():
                 if time.monotonic() < getattr(self, "_barge_echo_hold_until", 0.0):
-                    return   # the mic keeps hearing IRA herself; don't chop her up
+                    return   # the mic keeps hearing AURON herself; don't chop her up
                 if event.duration < getattr(self, "_barge_pause_s", 0.35):
                     return   # wait: a short burst is usually her own echo
                 self._barge_paused = True
                 _tts.pause_playback()
                 self.ui.set_output_level(0.0)
                 self.ui.set_state("LISTENING")
-                print("[Barge-in] user speaking; IRA paused")
+                print("[Barge-in] user speaking; AURON paused")
             return
         if (self._barge_paused and event.speaking and event.duration >= self._barge_cut_s
                 and not self._english_only_listening()):
             # Not a cough or an "mm-hm": the user is saying something new.
             # With English-only listening the reply is only cancelled once an
             # English transcript arrives (see _cancel_reply_for_english_speech),
-            # so Telugu/Hindi talk or a TV in the room just pauses IRA.
+            # so Telugu/Hindi talk or a TV in the room just pauses AURON.
             print(f"[Barge-in] user spoke {event.duration:.1f}s; reply cancelled")
             self._cancel_reply_for_user()
             return
         if event.ended and self._barge_paused:
             self._barge_paused = False
             if vad is not None and vad.speech_seconds(event) < 0.7:
-                vad.false_alarm()   # likely IRA's own echo; be less sensitive to it
+                vad.false_alarm()   # likely AURON's own echo; be less sensitive to it
                 self._note_barge_false_alarm()
             _tts.resume_playback()
             with self._speaking_lock:
                 still_talking = self._is_speaking
             if still_talking:
                 self.ui.set_state("SPEAKING")
-            print("[Barge-in] user quiet; IRA resumed")
+            print("[Barge-in] user quiet; AURON resumed")
 
     def _on_live_screen_captured(self, image_bytes: bytes, mime_type: str):
         """Handle a live screen capture — uses vision provider."""
@@ -3782,11 +3790,11 @@ class JarvisLive:
             self.ui.write_log(f"SYS: Vision answered by {vision.last_provider}.")
             if answer:
                 self.speak(answer)
-                self.ui.write_log(f"IRA: {answer}")
-                append_chat("IRA", answer)
+                self.ui.write_log(f"AURON: {answer}")
+                append_chat("AURON", answer)
             self.ui.write_log(f"SYS: Screen captured ({len(image_bytes):,} bytes)")
         except Exception as e:
-            print(f"[IRA] Live screen error: {e}")
+            print(f"[AURON] Live screen error: {e}")
             self.ui.write_log(f"ERR: Live screen vision failed: {e}")
 
     def _get_audio_device(self, config_key: str = "audio_output_device", default=None):
@@ -3911,7 +3919,7 @@ class JarvisLive:
             speech_config=types.SpeechConfig(
                 voice_config=types.VoiceConfig(
                     prebuilt_voice_config=types.PrebuiltVoiceConfig(
-                        voice_name="Charon"
+                        voice_name=GEMINI_VOICE
                     )
                 )
             ),
@@ -4057,7 +4065,7 @@ class JarvisLive:
                     result = self._request_user_confirmation(
                         "Organize the desktop files?",
                         "This will move desktop files into type-based folders. Existing folders and shortcuts stay in place.",
-                        "You can undo the file moves from IRA's Undo panel.",
+                        "You can undo the file moves from AURON's Undo panel.",
                         run=lambda a=dict(args): file_controller(parameters=a, player=self.ui),
                     )
                 else:
@@ -4166,7 +4174,7 @@ class JarvisLive:
                 try:
                     from actions.screen_processor import vision_text
                     captured = vision_text(angle=ang, question=q_text, speak=self.speak)
-                    # Remember what IRA saw (JARVIS memory).
+                    # Remember what AURON saw (JARVIS memory).
                     try:
                         self._log_seen(ang, q_text, captured)
                     except Exception:
@@ -4326,9 +4334,9 @@ class JarvisLive:
                         time.sleep(1)
                         os._exit(0)
                     threading.Thread(target=_shutdown, daemon=True).start()
-                    return "IRA is shutting down."
+                    return "AURON is shutting down."
                 result = self._request_user_confirmation(
-                    "Shut down IRA?", "Stop IRA", "The assistant will close after you confirm.",
+                    "Shut down AURON?", "Stop AURON", "The assistant will close after you confirm.",
                     run=_shutdown_after_approval,
                 )
 
@@ -4390,13 +4398,13 @@ class JarvisLive:
 
             elif name == "audio_list_devices":
                 result = (
-                    "IRA uses the current Windows default microphone and speaker. "
-                    "No separate audio device is selected in IRA."
+                    "AURON uses the current Windows default microphone and speaker. "
+                    "No separate audio device is selected in AURON."
                 )
 
             elif name == "audio_set_device":
                 result = (
-                    "IRA follows the Windows default microphone and speaker. "
+                    "AURON follows the Windows default microphone and speaker. "
                     "Change the defaults in Windows Settings if needed."
                 )
 
@@ -4435,7 +4443,7 @@ class JarvisLive:
                 except Exception as e:
                     result = f"Voice switch failed: {e}"
 
-            # ── IRA Feature Integrations ─────────────────────────────────────
+            # ── AURON Feature Integrations ─────────────────────────────────────
             elif name == "smart_home":
                 action = args.get("action", "list_devices")
                 try:
@@ -4543,10 +4551,10 @@ class JarvisLive:
                 )
                 result = r or "Spreadsheet created."
 
-            elif name == "ira_plugins":
-                from actions.ira_plugins import ira_plugins as _ira_plugins
+            elif name == "auron_plugins":
+                from actions.auron_plugins import auron_plugins as _auron_plugins
                 result = await loop.run_in_executor(
-                    None, lambda: _ira_plugins(parameters=args, player=self.ui)
+                    None, lambda: _auron_plugins(parameters=args, player=self.ui)
                 )
 
             elif name == "website_builder":
@@ -4741,7 +4749,7 @@ class JarvisLive:
         else:
             period = "Good evening"
 
-        greeting = f"{period}{f', {name}' if name else ''}. IRA is online. Give me a moment to check system status."
+        greeting = f"{period}{f', {name}' if name else ''}. AURON is online. Give me a moment to check system status."
         self.speak(greeting)
         self.ui.write_log("SYS: Greeting spoken.")
 
@@ -4921,7 +4929,7 @@ class JarvisLive:
                 print(f"[Proactive] ⚠️ {e}")
 
     async def _run_routine_builtin(self, name: str, options: dict | None = None) -> None:
-        """Run Mark LVII's built-in routines through IRA's existing services."""
+        """Run Mark LVII's built-in routines through AURON's existing services."""
         options = options or {}
         if name == "briefing":
             await self._send_startup_briefing()
@@ -4929,7 +4937,7 @@ class JarvisLive:
 
         with self._speaking_lock:
             if self._is_speaking:
-                self.ui.write_log(f"SYS: Routine {name} skipped while IRA is speaking.")
+                self.ui.write_log(f"SYS: Routine {name} skipped while AURON is speaking.")
                 return
 
         if name == "checkin":
@@ -4976,7 +4984,7 @@ class JarvisLive:
     # ── dashboard command relay ─────────────────────────────────────────────────
 
     async def _process_dashboard_commands(self) -> None:
-        """Remote dashboard sends text commands → IRA processes them."""
+        """Remote dashboard sends text commands → AURON processes them."""
         while True:
             try:
                 text = await asyncio.wait_for(
@@ -5059,14 +5067,14 @@ class JarvisLive:
             preroll: deque[bytes] = deque(maxlen=5)   # ~0.3 s before speech is detected
 
             def mic_open_to_user() -> bool:
-                """Send audio for transcription unless it would only be IRA's own voice."""
+                """Send audio for transcription unless it would only be AURON's own voice."""
                 if self.ui.muted or self._closing:
                     return False
                 if not push_to_talk.mic_allowed():
                     return False
                 if not self._is_speaking:
                     return True
-                # While IRA talks the mic hears her too; only the user's
+                # While AURON talks the mic hears her too; only the user's
                 # speech goes through, once she has gone quiet for it (barge-in).
                 return self._barge_paused
 
@@ -5115,7 +5123,7 @@ class JarvisLive:
                     try:
                         loop.call_soon_threadsafe(
                             self.ui.write_log,
-                            "SYS: Microphone audio is reaching IRA.",
+                            "SYS: Microphone audio is reaching AURON.",
                         )
                     except RuntimeError:
                         pass
@@ -5137,7 +5145,7 @@ class JarvisLive:
                 config = types.LiveConnectConfig(
                     # The transcribe model answers in text; the native-audio
                     # fallbacks only accept AUDIO (their replies are ignored,
-                    # IRA only reads the user's transcript).
+                    # AURON only reads the user's transcript).
                     response_modalities=[mic_modality],
                     # No language_codes: the Gemini Developer API only accepts
                     # the empty config, so English-only listening relies on
@@ -5183,8 +5191,8 @@ class JarvisLive:
                         text = (getattr(transcription, "text", "") or "").strip()
                         if text and not self.ui.muted:
                             if _tts.is_own_echo(text):
-                                # The mic heard IRA through the speakers.
-                                print(f"[Echo] Ignored IRA's own voice: {text!r}")
+                                # The mic heard AURON through the speakers.
+                                print(f"[Echo] Ignored AURON's own voice: {text!r}")
                                 continue
                             if not self._passes_language_gate(text):
                                 continue
@@ -5235,13 +5243,13 @@ class JarvisLive:
             print(f"[Dashboard] Disabled: {e}")
             self._dashboard = None
 
-        print("[IRA] Text chat mode active — use the chat box to talk.")
+        print("[AURON] Text chat mode active — use the chat box to talk.")
         self.ui.set_state("LISTENING")
-        self.ui.write_log("SYS: IRA online (text chat).")
+        self.ui.write_log("SYS: AURON online (text chat).")
 
         from core.tasks.desktop import attach as attach_background_tasks
         attach_background_tasks(self)
-        from core.routines.ira_adapter import attach as attach_routines, session_started
+        from core.routines.auron_adapter import attach as attach_routines, session_started
         self._routine_engine = attach_routines(self)
         self._routine_ready = True
         session_started(awake=True)
@@ -5273,21 +5281,21 @@ class JarvisLive:
 
 
 def _install_crash_guards() -> None:
-    """Log errors instead of letting them kill IRA.
+    """Log errors instead of letting them kill AURON.
 
     PyQt6 aborts the whole process (qFatal, 0xC0000409 in Qt6Core.dll) when a
     Python exception escapes a Qt slot or event handler and sys.excepthook is
     the default one. A custom hook makes PyQt log it and carry on. Native
-    crashes are written to Runtime/ira_crash.log by faulthandler.
+    crashes are written to Runtime/auron_crash.log by faulthandler.
     """
     import faulthandler
     import traceback
 
-    log_path = BASE_DIR.parent / "Runtime" / "ira_crash.log"
+    log_path = BASE_DIR.parent / "Runtime" / "auron_crash.log"
     try:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         crash_log = open(log_path, "a", encoding="utf-8", buffering=1)
-        crash_log.write(f"\n=== IRA started {datetime.now():%Y-%m-%d %H:%M:%S} ===\n")
+        crash_log.write(f"\n=== AURON started {datetime.now():%Y-%m-%d %H:%M:%S} ===\n")
         faulthandler.enable(file=crash_log, all_threads=True)
     except Exception as e:
         crash_log = None
@@ -5360,7 +5368,7 @@ def main():
 
         def _greet(text: str) -> None:
             threading.Thread(target=jarvis.speak, args=(text,), daemon=True,
-                             name="IRA-Greeting").start()
+                             name="AURON-Greeting").start()
         ui._win.on_onboarded = _greet
         if ui._win._pending_greeting:
             first = ui._win._pending_greeting
@@ -5388,17 +5396,17 @@ def main():
                 pass
 
     ui._app.aboutToQuit.connect(shutdown)
-    threading.Thread(target=runner, daemon=True, name="IRA-Runner").start()
+    threading.Thread(target=runner, daemon=True, name="AURON-Runner").start()
     try:
         ui.root.mainloop()
     finally:
         shutdown()
-        print("[IRA] Closed.")
+        print("[AURON] Closed.")
         sys.stdout.flush()
         sys.stderr.flush()
         # Background workers (dashboard, bots, thread pools) used to keep the
         # process alive after the window closed, and its fallback voice kept
-        # talking. Nothing of IRA may outlive the window.
+        # talking. Nothing of AURON may outlive the window.
         _os._exit(0)
 
 

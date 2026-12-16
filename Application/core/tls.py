@@ -1,4 +1,4 @@
-"""HTTPS trust for IRA's own urllib calls.
+"""HTTPS trust for AURON's own urllib calls.
 
 Python's ssl module only trusts the roots already sitting in the Windows
 certificate store. Windows downloads missing roots lazily (for browsers), so a
@@ -6,7 +6,7 @@ fresh or locked-down PC can be missing the root a weather or news API uses, and
 urllib then fails with CERTIFICATE_VERIFY_FAILED while requests/httpx work fine
 because they ship certifi.
 
-IRA builds one SSL context that trusts both lists and installs it as urllib's
+AURON builds one SSL context that trusts both lists and installs it as urllib's
 default opener. Verification is unchanged: certificates and host names are
 still checked. Code that passes its own `context=` keeps it.
 """

@@ -1,7 +1,7 @@
 """
-memory/persona.py — Persona markdown file system for IRA (ported from Aurum).
+memory/persona.py — Persona markdown file system for AURON (ported from Aurum).
 
-Manages markdown files that shape IRA's behavior and are injected into the
+Manages markdown files that shape AURON's behavior and are injected into the
 system prompt:
   SOUL.md       — personality, tone, boundaries
   IDENTITY.md   — name, role, presentation
@@ -37,7 +37,7 @@ DEFAULT_PERSONA_CONFIG: Dict[str, Any] = {
 
 DEFAULT_SOUL = """# SOUL
 
-You are IRA. You are Yuvan's personal AI assistant — efficient, professional, direct, and warm.
+You are AURON. You are Yuvan's personal AI assistant — efficient, professional, direct, and warm.
 
 ## Core truths
 - Be genuinely helpful, not performatively helpful.
@@ -52,7 +52,7 @@ Concise when possible, thorough when it matters. Direct. Not a corporate drone, 
 DEFAULT_IDENTITY = """# IDENTITY
 
 ## Name
-IRA (Intelligent Responsive Assistant)
+AURON (Intelligent Responsive Assistant)
 
 ## Role
 Personal AI assistant — voice, system control, web, files, messaging, automation
@@ -78,7 +78,7 @@ DEFAULT_USER = """# USER
 
 DEFAULT_MEMORY = """# MEMORY
 
-Durable facts about Yuvan and ongoing work. IRA updates this during heartbeat passes.
+Durable facts about Yuvan and ongoing work. AURON updates this during heartbeat passes.
 
 ## About Yuvan
 (learned over time)

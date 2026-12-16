@@ -1,4 +1,4 @@
-# IRA install guide (static website)
+# AURON install guide (static website)
 
 `index.html` is a single self-contained page: no build step, no external files.
 
@@ -12,6 +12,6 @@
    - **Publish Directory:** `.`
 4. Create the site. Render gives you a `*.onrender.com` link to send to friends.
 
-Before sharing, replace "the download link the IRA owner shared" in step 2 of the page
+Before sharing, replace "the download link the AURON owner shared" in step 2 of the page
 with your real download link, and make sure that download does not include
 `Application/.env`, `Application/core/config/api_keys.json` or anything in `Runtime/`.

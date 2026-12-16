@@ -1,10 +1,10 @@
-"""Iris protocol: IRA's user-triggered health check and self-repair loop.
+"""Iris protocol: AURON's user-triggered health check and self-repair loop.
 
-Say "do Iris protocol" and IRA:
+Say "do Iris protocol" and AURON:
   1. Checks its whole feature surface: configuration, AI providers, every action
      and core module, tool wiring, globe assets, memory, voice engines, the
      dashboard and the unit tests.
-  2. For each failure that points into IRA's own code, asks the auto-heal engine
+  2. For each failure that points into AURON's own code, asks the auto-heal engine
      for a minimal fix. When that fails, it searches the web for the error and
      retries with what it found.
   3. Re-checks, and repeats up to a fixed number of rounds, stopping early when a
@@ -14,7 +14,7 @@ Safety rails:
   - Dry run by default: fixes are proposed and saved as diffs, not applied.
     "Apply Iris protocol fixes" applies them, and only after the on-screen
     confirmation (the model cannot confirm on its own).
-  - Only IRA's source under Application/ can change; config, memory, user data,
+  - Only AURON's source under Application/ can change; config, memory, user data,
     tests and the Python environment are never edited. Each applied patch keeps a
     backup and is rolled back if the re-check still fails.
   - Nothing is committed or pushed.
@@ -319,11 +319,11 @@ def _heal(check: Check, apply: bool, audit: _Audit, report: Report) -> Fix | Non
 
     loc = self_repair.locate(check.traceback)
     if loc is None or not _safe_target(str(loc.path)):
-        audit.write("heal_skipped", check=check.name, reason="no editable IRA source frame",
+        audit.write("heal_skipped", check=check.name, reason="no editable AURON source frame",
                     target=str(loc.path) if loc else "")
         return None
 
-    notes = f"Found by IRA's health check '{check.name}'."
+    notes = f"Found by AURON's health check '{check.name}'."
     result, used_web = {}, False
     for attempt in range(2):
         result = self_repair.repair(check.traceback, notes=notes, apply=apply)
@@ -464,10 +464,10 @@ def iris_protocol(parameters: dict | None = None, tool_names: Iterable[str] = ()
 TOOL = {
     "name": "iris_protocol",
     "description": (
-        "Iris protocol: run a full health check of all IRA features (providers, tools, "
+        "Iris protocol: run a full health check of all AURON features (providers, tools, "
         "modules, globe, memory, voice, dashboard, tests), diagnose failures, look up "
         "errors on the web, and propose fixes. Use when the user says 'do Iris protocol' "
-        "or asks IRA to check or repair itself. Applying fixes needs the user's on-screen confirmation."
+        "or asks AURON to check or repair itself. Applying fixes needs the user's on-screen confirmation."
     ),
     "parameters": {
         "type": "OBJECT",
