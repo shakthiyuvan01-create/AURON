@@ -1,4 +1,4 @@
-"""IRA.exe must not open console windows for the programs it starts."""
+"""AURON.exe must not open console windows for the programs it starts."""
 import importlib.util
 import subprocess
 import sys
@@ -6,8 +6,8 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-LAUNCHER = Path(__file__).resolve().parents[3] / "packaging" / "windows" / "ira_launcher.py"
-_spec = importlib.util.spec_from_file_location("ira_launcher_under_test", LAUNCHER)
+LAUNCHER = Path(__file__).resolve().parents[3] / "packaging" / "windows" / "auron_launcher.py"
+_spec = importlib.util.spec_from_file_location("auron_launcher_under_test", LAUNCHER)
 launcher = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(launcher)
 

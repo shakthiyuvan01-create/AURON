@@ -61,7 +61,7 @@ def _ensure_streams() -> None:
 
 
 def _no_window_flags(flags: int) -> int:
-    """creationflags for a child of the windowed IRA.exe.
+    """creationflags for a child of the windowed AURON.exe.
 
     Adds CREATE_NO_WINDOW unless the caller already chose how the child's
     console should behave (its own visible console, detached, or no window);
@@ -74,19 +74,19 @@ def _no_window_flags(flags: int) -> int:
 
 
 def _hide_child_consoles() -> bool:
-    """Stop console programs started by IRA.exe from opening a black window.
+    """Stop console programs started by AURON.exe from opening a black window.
 
-    IRA.exe is a windowed (GUI) exe, so it has no console. Every console
+    AURON.exe is a windowed (GUI) exe, so it has no console. Every console
     program it starts (powershell, cmd, ollama, git, tasklist, ...) without
     CREATE_NO_WINDOW therefore gets a brand-new visible console window, and a
-    long-running one stays on screen until IRA exits. Running from source does
-    not show this, because launch_ira.pyw starts main.py with a hidden console
+    long-running one stays on screen until AURON exits. Running from source does
+    not show this, because launch_auron.pyw starts main.py with a hidden console
     that the children share. Rather than patch every call site, default every
     subprocess.Popen (subprocess.run/call/check_output and asyncio go through
     it) to CREATE_NO_WINDOW. Callers that ask for CREATE_NEW_CONSOLE (e.g.
     the updater's pip window) or DETACHED_PROCESS keep their behaviour.
 
-    Skipped when IRA already has a console (IRA.exe --console), so children
+    Skipped when AURON already has a console (AURON.exe --console), so children
     keep printing into that log window. Returns True when the patch is on.
     """
     if os.name != "nt":
@@ -100,7 +100,7 @@ def _hide_child_consoles() -> bool:
         pass
     import subprocess
 
-    if getattr(subprocess.Popen, "_ira_no_window", False):
+    if getattr(subprocess.Popen, "_auron_no_window", False):
         return True
     original_init = subprocess.Popen.__init__
 
@@ -112,7 +112,7 @@ def _hide_child_consoles() -> bool:
         original_init(self, *args, **kwargs)
 
     subprocess.Popen.__init__ = __init__
-    subprocess.Popen._ira_no_window = True
+    subprocess.Popen._auron_no_window = True
     return True
 
 
@@ -224,11 +224,11 @@ def _selftest(report_path: str) -> int:
             lines.append(f"FAIL  {name}: {exc!r}")
             lines.append(traceback.format_exc())
     if os.name == "nt":
-        # Child consoles must stay hidden (no black window next to IRA).
+        # Child consoles must stay hidden (no black window next to AURON).
         try:
             import subprocess
 
-            hidden = bool(getattr(subprocess.Popen, "_ira_no_window", False))
+            hidden = bool(getattr(subprocess.Popen, "_auron_no_window", False))
             code = subprocess.run(["cmd.exe", "/c", "exit 0"], timeout=30).returncode
             ok = hidden and code == 0
         except BaseException as exc:  # noqa: BLE001
