@@ -20,3 +20,12 @@ def test_settings_offer_only_male_gemini_voices():
     from core import config_manager
     assert config_manager.DEFAULT_VOICE == "Charon"
     assert all(v in vd.GEMINI_MALE_VOICES for v in config_manager.AVAILABLE_VOICES)
+
+
+def test_old_default_style_becomes_the_jarvis_style():
+    from core import voice_defaults as vd
+    old = vd._OLD_DEFAULT_STYLES[0]
+    assert vd.gemini_style(old) == vd.GEMINI_STYLE
+    assert vd.gemini_style("") == vd.GEMINI_STYLE
+    assert vd.gemini_style("Speak like a pirate.") == "Speak like a pirate."
+    assert vd.EDGE_VOICE.endswith("Neural") and "Ryan" in vd.EDGE_VOICE

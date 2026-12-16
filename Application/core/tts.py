@@ -733,7 +733,7 @@ class SpeechFeed:
 class EdgeTTSEngine:
     """Microsoft EdgeTTS – free, requires internet."""
 
-    def __init__(self, voice: str = "en-US-GuyNeural", speed: float = DEFAULT_SPEECH_SPEED):
+    def __init__(self, voice: str = "en-GB-RyanNeural", speed: float = DEFAULT_SPEECH_SPEED):
         self.voice = voice
         self.speed = speed
 
@@ -1263,7 +1263,7 @@ def create_tts_player(config: dict) -> TTSPlayer:
         model_id = config.get("fish_audio_model_id", "")
         engine   = FishAudioTTSEngine(api_key=api_key, model_id=model_id, speed=speed)
     else:   # edgetts (default)
-        voice  = config.get("tts_voice", "en-US-GuyNeural")
+        voice  = config.get("tts_voice", "en-GB-RyanNeural")
         engine = EdgeTTSEngine(voice=voice, speed=speed)
     return TTSPlayer(engine)
 
