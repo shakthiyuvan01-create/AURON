@@ -18,7 +18,7 @@
 
 ## 1. What AURON is
 
-AURON (Intelligent Responsive Assistant) is an AI assistant that lives on your Windows PC. You talk to it with your voice or type to it, and it answers out loud in its own voice, **Iris**. AURON opens straight to its main screen: there is no face scan or password to get in. It uses online AI services (Gemini and Xkiro) for its brain, and can also use a free AI model that runs on your own computer (Ollama), so it keeps working when the internet doesn't. The first time AURON starts on a new computer, it asks who you are and how you'd like it to talk. After that it calls you by your name.
+AURON is an AI assistant that lives on your Windows PC. You talk to it with your voice or type to it, and it answers out loud in its own voice, **Iris**. AURON opens straight to its main screen: there is no face scan or password to get in. It uses online AI services (Gemini and Xkiro) for its brain, and can also use a free AI model that runs on your own computer (Ollama), so it keeps working when the internet doesn't. The first time AURON starts on a new computer, it asks who you are and how you'd like it to talk. After that it calls you by your name.
 
 ### What AURON can do
 

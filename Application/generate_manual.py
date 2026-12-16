@@ -193,7 +193,7 @@ def build_pdf():
 
     # COVER PAGE
     story.append(Spacer(1, 1.5*inch))
-    story.append(Paragraph("AURON // INTELLIGENT RESPONSE AGENT", title_style))
+    story.append(Paragraph("AURON // PERSONAL VOICE ASSISTANT", title_style))
     story.append(Paragraph("Enterprise Technical Reference & High-Density User Manual", subtitle_style))
     story.append(Spacer(1, 0.5*inch))
     
@@ -217,7 +217,7 @@ def build_pdf():
 
     # CHAPTER 1: SYSTEM OVERVIEW
     story.append(Paragraph("Chapter 1: System Overview", h1_style))
-    story.append(Paragraph("AURON (Intelligent Response Agent) is a state-of-the-art cross-platform desktop AI assistant designed from the ground up for high-performance workflows, deep local memory integration, and seamless multimodal execution.", body_style))
+    story.append(Paragraph("AURON is a state-of-the-art cross-platform desktop AI assistant designed from the ground up for high-performance workflows, deep local memory integration, and seamless multimodal execution.", body_style))
     story.append(Paragraph("Built with a PyQt6 native frontend and a robust asynchronous backend, AURON bridges the gap between local system control and cloud-scale artificial intelligence models.", body_style))
     
     story.append(Paragraph("Key Architectural Pillars:", h2_style))
