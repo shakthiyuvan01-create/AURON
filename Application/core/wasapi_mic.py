@@ -1,13 +1,13 @@
 """WASAPI microphone capture via Windows Core Audio (comtypes).
 
 Why this exists:
-    IRA's normal audio engine is PortAudio (sounddevice). On this machine
+    AURON's normal audio engine is PortAudio (sounddevice). On this machine
     PortAudio cannot open a Bluetooth Hands-Free (WDM-KS) headset microphone
     at all ("Unanticipated host error"). Windows Core Audio (WASAPI) -- the
     same path Chrome/Zoom use -- CAN open the headset when it is the system
     default recording device. This module captures from the *default* input
     endpoint and yields 16 kHz mono int16 frames, compatible with the rest of
-    IRA's voice pipeline.
+    AURON's voice pipeline.
 
 If anything here fails to import/initialise, callers should fall back to the
 normal sounddevice path so the assistant keeps working.

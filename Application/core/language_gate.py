@@ -1,6 +1,6 @@
 """English-only listening gate for voice input.
 
-IRA should only act on speech in English. The Gemini Developer API does not
+AURON should only act on speech in English. The Gemini Developer API does not
 let us pin the live transcriber to one language, so every transcript is
 checked here before it reaches the chat path. Anything that looks like
 another language (Telugu script, Hindi script, or romanized Telugu/Hindi
@@ -12,7 +12,7 @@ commands full of app names ("open spotify") still go through.
 
 The setting lives in core/persona/persona_config.json as
 ``english_only_listening`` (default: on) and is re-read when the file changes,
-so the Settings toggle takes effect without restarting IRA.
+so the Settings toggle takes effect without restarting AURON.
 """
 from __future__ import annotations
 

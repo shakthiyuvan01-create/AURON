@@ -1,7 +1,7 @@
 """Screen agent: read what is on screen as named controls, and act on them.
 
 Adapted from Mark-LVII's screen view and screen action modules (CC BY-NC 4.0, see
-MARK-LVII-ATTRIBUTION.md). Windows' accessibility tree tells IRA what each button,
+MARK-LVII-ATTRIBUTION.md). Windows' accessibility tree tells AURON what each button,
 field and menu is called and where it is, so "click Send" clicks the control
 named Send instead of a pixel position guessed from a screenshot.
 

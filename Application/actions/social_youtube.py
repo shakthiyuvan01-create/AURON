@@ -1,8 +1,8 @@
 """
-actions/social_youtube.py — IRA ↔ the user's own YouTube channel.
+actions/social_youtube.py — AURON ↔ the user's own YouTube channel.
 
 Uses the YouTube Data API v3 with OAuth 2.0 (an installed "Desktop app" client),
-so IRA acts as the signed-in channel owner, not as an anonymous viewer.
+so AURON acts as the signed-in channel owner, not as an anonymous viewer.
 
 What it can do
     connect   sign in once in the browser; the token is kept locally
@@ -21,7 +21,7 @@ Files (all under core/config/, all git-ignored):
     youtube_token.json           the user's refresh token, written on connect
 
 Note on uploads: Google locks videos uploaded through an *unaudited* API
-project to Private. IRA therefore uploads as Private by default and says so;
+project to Private. AURON therefore uploads as Private by default and says so;
 the user can flip it to Public in YouTube Studio, or apply for the free API
 audit to lift the restriction.
 """
@@ -37,7 +37,7 @@ from typing import Any
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 
@@ -122,7 +122,7 @@ def connect() -> str:
         creds = flow.run_local_server(
             port=0, open_browser=True, prompt="consent",
             authorization_prompt_message="",
-            success_message="IRA is connected to YouTube. You can close this tab.",
+            success_message="AURON is connected to YouTube. You can close this tab.",
         )
         TOKEN_PATH.write_text(creds.to_json(), encoding="utf-8")
     try:

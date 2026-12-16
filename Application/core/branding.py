@@ -1,9 +1,9 @@
 """
-core/branding.py — IRA's logo, in one place.
+core/branding.py — AURON's logo, in one place.
 
 The artwork lives in assets/logo/:
-  ira-logo.png   256x256 logo (HUD header, face lock, onboarding, window icon)
-  ira.ico        multi-size Windows icon (taskbar, desktop shortcut)
+  auron-logo.png   512x512 logo (HUD header, face lock, onboarding, window icon)
+  auron.ico        multi-size Windows icon (taskbar, desktop shortcut)
 """
 from __future__ import annotations
 
@@ -11,13 +11,13 @@ import sys
 from pathlib import Path
 
 LOGO_DIR = Path(__file__).resolve().parent.parent / "assets" / "logo"
-LOGO_PNG = LOGO_DIR / "ira-logo.png"
-LOGO_ICO = LOGO_DIR / "ira.ico"
-APP_ID = "Yuvan.IRA.Assistant.1"
+LOGO_PNG = LOGO_DIR / "auron-logo.png"
+LOGO_ICO = LOGO_DIR / "auron.ico"
+APP_ID = "Yuvan.AURON.Assistant.1"
 
 
 def set_windows_app_id() -> None:
-    """Give IRA its own taskbar identity, so Windows shows IRA's icon instead of
+    """Give AURON its own taskbar identity, so Windows shows AURON's icon instead of
     Python's. Must run before the first window is created."""
     if sys.platform != "win32":
         return

@@ -1,5 +1,5 @@
 """
-core/mac_support.py — macOS versions of the few things IRA otherwise does
+core/mac_support.py — macOS versions of the few things AURON otherwise does
 through Windows-only APIs.
 
 Everything here uses what every Mac already has (``open``, ``osascript``,
@@ -14,7 +14,7 @@ Some of these need a permission the user grants once in System Settings
     * Automation         — telling Music / Spotify / System Events what to do
     * Input Monitoring   — push-to-talk on a key other than a modifier
     * Screen Recording   — screenshots and screen vision
-macOS asks for them itself the first time IRA uses each one.
+macOS asks for them itself the first time AURON uses each one.
 """
 from __future__ import annotations
 
@@ -28,15 +28,18 @@ from pathlib import Path
 
 IS_MAC = sys.platform == "darwin"
 
-APP_NAME = "IRA"
+APP_NAME = "AURON"
+# Kept from the IRA days on purpose: macOS ties microphone, camera and
+# accessibility permissions to this id, so changing it would reset them.
 BUNDLE_ID = "com.ira.assistant"
 
 
 # ── Folders ─────────────────────────────────────────────────────────────────
 
 def data_dir() -> Path:
-    """~/Library/Application Support/IRA — where a Mac app keeps its own data."""
-    return Path.home() / "Library" / "Application Support" / APP_NAME
+    """~/Library/Application Support/AURON — where a Mac app keeps its own data."""
+    from core.legacy_name import adopt_legacy_dir
+    return adopt_legacy_dir(Path.home() / "Library" / "Application Support" / APP_NAME)
 
 
 # ── Small wrappers ──────────────────────────────────────────────────────────
@@ -70,7 +73,7 @@ def startfile(path, operation: str | None = None, *args, **kwargs) -> None:
 def install_shims() -> None:
     """Make ``os.startfile`` work on macOS.
 
-    About a dozen of IRA's actions open a finished file (a PDF, a document, a
+    About a dozen of AURON's actions open a finished file (a PDF, a document, a
     website) with ``os.startfile``, which exists only on Windows. On a Mac it
     is filled in with ``open``, which does the same thing.
     """
@@ -177,7 +180,7 @@ def frontmost_window() -> tuple[str, str]:
 
 # ── Key state (push-to-talk, Esc to stop) ───────────────────────────────────
 
-# Windows virtual-key codes IRA uses → macOS key codes (one or more: left/right).
+# Windows virtual-key codes AURON uses → macOS key codes (one or more: left/right).
 _VK_TO_MAC: dict[int, tuple[int, ...]] = {
     0x11: (59, 62),     # Ctrl (left, right)
     0xA3: (62,),        # Right Ctrl
@@ -238,14 +241,14 @@ def autostart_enabled() -> bool:
 
 
 def _launch_command() -> list[str]:
-    """How to start IRA again: the .app when packaged, else the venv's python."""
+    """How to start AURON again: the .app when packaged, else the venv's python."""
     exe = Path(sys.executable).resolve()
     if getattr(sys, "frozen", False):
         for parent in exe.parents:
             if parent.suffix == ".app":
                 return ["/usr/bin/open", "-a", str(parent)]
         return [str(exe)]
-    launcher = Path(__file__).resolve().parent.parent / "launch_ira.pyw"
+    launcher = Path(__file__).resolve().parent.parent / "launch_auron.pyw"
     return [str(exe), str(launcher)]
 
 
@@ -284,7 +287,7 @@ def say_command(text: str, speed: float = 1.0) -> list[str] | None:
 # ── Reminders (one-shot LaunchAgent) ────────────────────────────────────────
 
 def schedule_reminder(when, message: str) -> tuple[bool, str]:
-    """Show a notification with a chime at ``when``, even if IRA is closed.
+    """Show a notification with a chime at ``when``, even if AURON is closed.
 
     launchd has no "run once at this date" trigger, so the job fires on the
     month/day/hour/minute and then removes itself. A reminder whose time
@@ -296,7 +299,7 @@ def schedule_reminder(when, message: str) -> tuple[bool, str]:
     label = f"{BUNDLE_ID}.reminder.{when:%Y%m%d%H%M%S}"
     plist = Path.home() / "Library" / "LaunchAgents" / f"{label}.plist"
     note = (f"display notification {_as_string(message)} with title "
-            f"{_as_string('IRA reminder')} sound name \"Glass\"")
+            f"{_as_string('AURON reminder')} sound name \"Glass\"")
     script = (f"/usr/bin/osascript -e {shlex.quote(note)}; "
               f"/bin/rm -f {shlex.quote(str(plist))}; "
               f"/bin/launchctl remove {shlex.quote(label)}")

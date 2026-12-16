@@ -7,9 +7,9 @@
   "open Chrome and go to reddit" / "open github.com in Chrome"
   "open Chrome and just search for cats"       -> results only, nothing else opened
 
-The search page opens first so you see what IRA searched; the top result then
+The search page opens first so you see what AURON searched; the top result then
 opens in the same browser. The top result comes from a web search (DuckDuckGo,
-the same one IRA's web_search tool uses), so no pixel-guessing or clicking is
+the same one AURON's web_search tool uses), so no pixel-guessing or clicking is
 needed and it works whatever the screen layout. No mouse or keyboard is used,
 so this works with COMPUTER CONTROL off, like "open YouTube" always has.
 """
@@ -70,7 +70,7 @@ GO_TO_RE = re.compile(
 
 def _clean(text: str) -> str:
     text = re.sub(r"\s+", " ", str(text or "")).strip()
-    text = re.sub(r"^(?:(?:hey|hi|ok|okay)\s+)?ira\s*[,:;]?\s+", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:auron|aaron|aron|arun|ira)\s*[,:;]?\s+", "", text, flags=re.IGNORECASE)
     text = re.sub(r"^(?:please|can you|could you|would you)\s+", "", text, flags=re.IGNORECASE)
     text = re.sub(r"[.!?]+$", "", text).strip()
     return re.sub(r"\s+(?:please|for me)$", "", text, flags=re.IGNORECASE).strip()
@@ -109,7 +109,7 @@ def match(text: str) -> dict | None:
         m = SEARCH_RE.match(t)
         if m:
             named = m.group("browser2") or m.group("site") or m.group("site2") or m.group("open")
-            # Plain "search for X" is a question for IRA to answer, not a browser task.
+            # Plain "search for X" is a question for AURON to answer, not a browser task.
             if not named:
                 return None
     if not m:

@@ -1,4 +1,4 @@
-"""database.py — Shared SQLite database for IRA's content pipeline.
+"""database.py — Shared SQLite database for AURON's content pipeline.
 
 Uses Python's built-in sqlite3 module. Provides tables for:
 - tasks: To-do items with due dates, priority, status
@@ -24,7 +24,7 @@ from datetime import datetime
 
 def _get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent.parent
 
 
@@ -34,7 +34,7 @@ DB_PATH = DATA_DIR / "ira_content.db"
 
 
 class Database:
-    """SQLite database wrapper for IRA's content pipeline."""
+    """SQLite database wrapper for AURON's content pipeline."""
 
     def __init__(self, db_path: Path | str | None = None):
         self.db_path = Path(db_path or DB_PATH)

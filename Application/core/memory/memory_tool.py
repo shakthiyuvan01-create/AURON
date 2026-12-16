@@ -1,5 +1,5 @@
 """
-memory/memory_tool.py — Memory tool handler for IRA's Gemini integration.
+memory/memory_tool.py — Memory tool handler for AURON's Gemini integration.
 
 Provides:
   - memory_tool(): single entry point for the memory tool (add/replace/remove/batch)

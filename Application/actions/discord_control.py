@@ -1,12 +1,12 @@
 """
-discord_control.py — IRA ↔ Discord.
+discord_control.py — AURON ↔ Discord.
 
 Two capabilities:
   1. OUTBOUND (works with just a webhook URL): `discord_send` posts a message
      to a Discord channel via a webhook. No bot needed.
   2. INBOUND remote control (needs a bot token + `pip install discord.py`):
      `start_discord_bot` runs a bot that turns messages Yuvan sends in Discord
-     into commands for IRA, and replies with an acknowledgement.
+     into commands for AURON, and replies with an acknowledgement.
 
 Config (config/api_keys.json):
     "discord_webhook_url": "https://discord.com/api/webhooks/...."   (outbound)
@@ -24,7 +24,7 @@ import requests
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 

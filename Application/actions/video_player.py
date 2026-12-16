@@ -1,11 +1,11 @@
-"""Play a video inside IRA's own player window and control it by voice.
+"""Play a video inside AURON's own player window and control it by voice.
 
 Accepts a local file, a direct media link, a YouTube link, or a plain search
 ("play the Interstellar trailer"). YouTube links and searches are turned into
-playable streams with yt-dlp; without it, IRA says so and the existing
+playable streams with yt-dlp; without it, AURON says so and the existing
 youtube_video tool can still open the browser.
 
-Videos start with the sound off unless asked otherwise: IRA's microphone is open
+Videos start with the sound off unless asked otherwise: AURON's microphone is open
 while a video plays, and a soundtrack would be heard as the user talking.
 """
 from __future__ import annotations
@@ -71,7 +71,7 @@ def resolve_youtube(link_or_search: str) -> dict:
     try:
         import yt_dlp
     except ImportError:
-        return {"error": "yt-dlp is not installed, so YouTube cannot play inside IRA. "
+        return {"error": "yt-dlp is not installed, so YouTube cannot play inside AURON. "
                          "Run: pip install yt-dlp"}
     query = link_or_search if _YOUTUBE.search(link_or_search) else f"ytsearch1:{link_or_search}"
     try:
@@ -111,7 +111,7 @@ def resolve_youtube(link_or_search: str) -> dict:
     sound_only = [f for f in streams if carries(f, "acodec") and not carries(f, "vcodec")]
     sound = pick([f for f in sound_only if f.get("ext") == "m4a"]) or pick(sound_only)
     if not picture:
-        return {"error": "That video has no stream IRA can play."}
+        return {"error": "That video has no stream AURON can play."}
     return {"video": picture["url"], "sound": (sound or {}).get("url", ""), "title": title}
 
 
@@ -151,7 +151,7 @@ def _open(source: str, with_sound: bool, player) -> str:
             player.write_log(f"[Video] Playing: {found['title']}")
 
     # Finding the stream takes a few seconds; answer straight away.
-    threading.Thread(target=resolve_and_play, name="IRA-VideoResolve", daemon=True).start()
+    threading.Thread(target=resolve_and_play, name="AURON-VideoResolve", daemon=True).start()
     return ("Finding it on YouTube now; it will open in the player"
             + (" in a moment." if with_sound else " with the sound off. Say 'sound on' to hear it."))
 
@@ -218,7 +218,7 @@ def video_player(parameters: dict = None, player=None) -> str:
 TOOL = {
     "name": "video_player",
     "description": (
-        "Plays a video inside IRA's own player window and controls it: a local video file, "
+        "Plays a video inside AURON's own player window and controls it: a local video file, "
         "a direct media link, a YouTube link, or a YouTube search like 'the new Dune trailer'. "
         "Use when the user wants to WATCH something here or play a video file. Also pauses, "
         "resumes, turns the video's sound on/off, skips forward/back, jumps to a time, reports "

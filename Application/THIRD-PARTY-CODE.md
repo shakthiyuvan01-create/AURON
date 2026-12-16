@@ -1,11 +1,11 @@
-# Code from other projects that is still in IRA
+# Code from other projects that is still in AURON
 
-IRA is being rewritten so that every feature is its own code. Until a file below
+AURON is being rewritten so that every feature is its own code. Until a file below
 is replaced, it is a copy or close adaptation of the project named above it, and
 that project's terms apply to it. When a file is rewritten it is removed from
-this list. Settle these terms before publishing or selling IRA.
+this list. Settle these terms before publishing or selling AURON.
 
-The list comes from a line-by-line comparison of every IRA file with each project.
+The list comes from a line-by-line comparison of every AURON file with each project.
 
 ## Mark-LVII by FatihMakes
 

@@ -13,7 +13,7 @@ class MatchTests(unittest.TestCase):
     def test_calls(self):
         self.assertEqual(call_intents.match("Call Raju"),
                          {"who": "Raju", "app": "phone", "video": False})
-        self.assertEqual(call_intents.match("Ira, please call Raju now")["who"], "Raju")
+        self.assertEqual(call_intents.match("Auron, please call Raju now")["who"], "Raju")
         self.assertEqual(call_intents.match("call raju on whatsapp")["app"], "whatsapp")
         self.assertTrue(call_intents.match("video call Amma on WhatsApp")["video"])
         self.assertEqual(call_intents.match("make a call to my mom")["who"], "mom")

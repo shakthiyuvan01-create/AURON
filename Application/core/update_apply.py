@@ -1,18 +1,18 @@
 """
-core/update_apply.py: installs a downloaded IRA update.  Started by core/updater.py.
+core/update_apply.py: installs a downloaded AURON update.  Started by core/updater.py.
 
 It runs from a copy in Runtime/updates/ (never from the install it replaces) and
 uses only the standard library.  Steps:
 
-  1. wait for IRA (``--pid``) to exit
+  1. wait for AURON (``--pid``) to exit
   2. back up every file it is about to replace into Runtime/updates/backup-<time>/
   3. copy the new build over the install:
        * code and app files are replaced
        * personal data files (persona, memory, config) are only added, never overwritten
        * files that the previous update installed but the new build dropped are removed
-     If anything fails, the backup is restored and IRA starts on the old build.
+     If anything fails, the backup is restored and AURON starts on the old build.
   4. install Python packages when Application/requirements.txt changed
-  5. record the new version in Runtime/ira_version.json and start IRA again
+  5. record the new version in Runtime/ira_version.json and start AURON again
 
 Everything is logged to Runtime/updates/update.log.
 """
@@ -57,7 +57,7 @@ def log(msg: str) -> None:
             pass
 
 
-# ── Waiting for IRA ─────────────────────────────────────────────────────────
+# ── Waiting for AURON ─────────────────────────────────────────────────────────
 
 def _pid_alive(pid: int) -> bool:
     if pid <= 0:
@@ -141,7 +141,7 @@ _HIDDEN_OR_READONLY = 0x2 | 0x1     # FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_REA
 def _copy(src: Path, dst: Path, tries: int = 10) -> None:
     dst.parent.mkdir(parents=True, exist_ok=True)
     # Windows refuses to overwrite a hidden or read-only file ("Permission
-    # denied"), and the IRA folder hides its extra files (tools/tidy_folder.py).
+    # denied"), and the AURON folder hides its extra files (tools/tidy_folder.py).
     attrs = _file_attributes(dst)
     if attrs is not None and attrs & _HIDDEN_OR_READONLY:
         _set_file_attributes(dst, attrs & ~_HIDDEN_OR_READONLY or 0x80)   # 0x80: NORMAL
@@ -222,7 +222,7 @@ def install_requirements(dest: Path) -> bool:
     py = venv_python(dest)
     req = dest / "Application" / "requirements.txt"
     if not py or not req.exists():
-        log("No IRA Python environment found; skipping package install")
+        log("No AURON Python environment found; skipping package install")
         return True
     log("requirements.txt changed; installing new packages")
     kw: dict = {}
@@ -237,15 +237,15 @@ def install_requirements(dest: Path) -> bool:
 def relaunch(dest: Path) -> None:
     kw: dict = {"cwd": str(dest), "close_fds": True}
     if os.name == "nt":
-        # Same route as the IRA icon: signed pythonw.exe + launch_ira.pyw, which
-        # Smart App Control allows (it blocks the old Launch IRA.vbs).
-        launcher = dest / "Application" / "launch_ira.pyw"
+        # Same route as the AURON icon: signed pythonw.exe + launch_auron.pyw, which
+        # Smart App Control allows (it blocks the old Launch AURON.vbs).
+        launcher = dest / "Application" / "launch_auron.pyw"
         pythonw = dest / "Runtime" / ".venv" / "Scripts" / "pythonw.exe"
         if launcher.exists() and pythonw.exists():
             subprocess.Popen([str(pythonw), str(launcher)],
                              **{**kw, "creationflags": subprocess.DETACHED_PROCESS})
             return
-        vbs = dest / "Launch IRA.vbs"
+        vbs = dest / "Launch AURON.vbs"
         if vbs.exists():
             subprocess.Popen(["wscript.exe", str(vbs)], **kw)
             return
@@ -275,12 +275,12 @@ def main(argv: list[str] | None = None) -> int:
     updates = state_dir / "updates"
     updates.mkdir(parents=True, exist_ok=True)
     LOG = updates / "update.log"
-    log(f"=== IRA update to {a.version or a.sha[:7]} ===")
+    log(f"=== AURON update to {a.version or a.sha[:7]} ===")
 
     result = {"ok": False, "version": a.version, "sha": a.sha, "time": time.time()}
     if not wait_for_exit(a.pid):
-        log("IRA did not close within 2 minutes; update postponed")
-        result["error"] = "IRA was still running."
+        log("AURON did not close within 2 minutes; update postponed")
+        result["error"] = "AURON was still running."
         (updates / "last_result.json").write_text(json.dumps(result), encoding="utf-8")
         return 1
 
@@ -317,9 +317,9 @@ def main(argv: list[str] | None = None) -> int:
     if a.relaunch:
         try:
             relaunch(dest)
-            log("IRA restarted")
+            log("AURON restarted")
         except Exception as e:
-            log(f"Could not restart IRA: {e!r}")
+            log(f"Could not restart AURON: {e!r}")
     return 0 if result["ok"] else 1
 
 

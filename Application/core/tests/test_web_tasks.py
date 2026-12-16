@@ -29,7 +29,7 @@ class ParsingTests(unittest.TestCase):
         cases = {
             "Open Chrome and search for Reddit.":
                 {"action": "search", "query": "Reddit", "browser": "chrome", "open_result": True},
-            "Ira, open Google Chrome, and search for the best laptops":
+            "Auron, open Google Chrome, and search for the best laptops":
                 {"action": "search", "query": "the best laptops", "browser": "chrome", "open_result": True},
             "open edge and search for pizza near me":
                 {"action": "search", "query": "pizza near me", "browser": "edge", "open_result": True},
@@ -49,7 +49,7 @@ class ParsingTests(unittest.TestCase):
             self.assertEqual(web_tasks.match(text), expected, text)
 
     def test_left_for_other_handlers(self):
-        # Plain questions go to IRA's answer; "open chrome"/"open youtube" keep their old route.
+        # Plain questions go to AURON's answer; "open chrome"/"open youtube" keep their old route.
         for text in ("search for cats", "what is the weather", "open chrome", "open youtube",
                      "open chrome and youtube", "open notepad and type hi", ""):
             self.assertIsNone(web_tasks.match(text), text)

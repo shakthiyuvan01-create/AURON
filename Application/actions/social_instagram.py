@@ -1,5 +1,5 @@
 """
-actions/social_instagram.py — IRA ↔ the user's own Instagram account.
+actions/social_instagram.py — AURON ↔ the user's own Instagram account.
 
 Works only with an Instagram **Business or Creator** account. Personal
 accounts cannot use Meta's API at all; switching is free and takes a minute
@@ -47,7 +47,7 @@ import requests
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 

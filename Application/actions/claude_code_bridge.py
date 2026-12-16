@@ -11,7 +11,7 @@ from typing import Any
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Default workspace for generated code. Prefer D: (per user convention: installs
-# and generated projects live on D:, never C:). Falls back to IRA's own folder
+# and generated projects live on D:, never C:). Falls back to AURON's own folder
 # if D: is unavailable.
 DEFAULT_WORKSPACE = Path("D:/IRA_Projects")
 if not DEFAULT_WORKSPACE.parent.exists():
@@ -48,7 +48,7 @@ def _selected_workspace(parameters: dict[str, Any]) -> Path:
 def run_developer_mode_request(parameters: dict[str, Any], speak=None) -> str:
     """Send a code-generation request to Claude Code (CLI) and return its result.
 
-    Every coding task in IRA now routes through Claude Code — there is no local
+    Every coding task in AURON now routes through Claude Code — there is no local
     code-generation fallback. Progress is spoken back to the user via `speak`.
     """
     params = dict(parameters or {})
@@ -62,7 +62,7 @@ def run_developer_mode_request(parameters: dict[str, Any], speak=None) -> str:
     # Build a self-contained prompt. Claude Code reads CLAUDE.md from cwd, but we
     # keep the instruction explicit so behaviour is predictable.
     prompt = (
-        f"You are IRA's coding engine. "
+        f"You are AURON's coding engine. "
         f"Create the requested project/files in the current working directory "
         f"({workspace}).\n\nTask:\n{description}\n\n"
         f"Requirements:\n"

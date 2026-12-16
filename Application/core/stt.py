@@ -1,5 +1,5 @@
 """
-Speech-to-Text engines for IRA V1.0.
+Speech-to-Text engines for AURON V1.0.
 
 Whisper  – offline transcription via faster-whisper (VAD-buffered)
 Vosk     – offline streaming transcription (lighter)

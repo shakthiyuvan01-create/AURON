@@ -1,8 +1,8 @@
 """providers/localrouter.py -- Local OmniRoute-style router (OpenAI-compatible).
 
-This is IRA's FAST primary brain. It fronts Yuvan's self-hosted router at
+This is AURON's FAST primary brain. It fronts Yuvan's self-hosted router at
 http://localhost:20128/v1 which routes to 237+ upstream models. Because the
-router is on localhost, latency is ~tens of milliseconds -- IRA answers far
+router is on localhost, latency is ~tens of milliseconds -- AURON answers far
 faster than any cloud round-trip.
 
 Env (all optional; sane defaults provided):

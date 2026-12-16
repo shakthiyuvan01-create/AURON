@@ -1,4 +1,4 @@
-"""IRA Globe: a separate window with a 3D Earth and a flat map.
+"""AURON Globe: a separate window with a 3D Earth and a flat map.
 
 Same shape as the Knowledge Galaxy window: assets/globe/index.html runs in a
 QWebEngineView, and any thread can call GlobeWindow.instance().call(...).
@@ -81,7 +81,7 @@ class GlobeWindow(QWidget):
         from PyQt6.QtWebEngineCore import QWebEngineSettings
         from PyQt6.QtWebEngineWidgets import QWebEngineView
 
-        self.setWindowTitle("IRA Globe")
+        self.setWindowTitle("AURON Globe")
         self.resize(1280, 800)
         self.setMinimumSize(720, 480)
         self.setStyleSheet("background:#03060c;")

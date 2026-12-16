@@ -1,6 +1,6 @@
-# IRA plugins
+# AURON plugins
 
-Drop a `.py` file in this folder and IRA loads it at start-up as a new tool the
+Drop a `.py` file in this folder and AURON loads it at start-up as a new tool the
 model can call. `core/plugin_loader.py` does the loading; each plugin can be
 turned on or off in Settings without a restart.
 
@@ -24,11 +24,11 @@ def run(parameters, player=None, session_memory=None):
 
 - `PLUGIN` is required, with a `name`, a non-empty `description`, and
   `parameters` whose `type` is `"OBJECT"`.
-- `run` is required. It may accept only `parameters`; IRA passes the other
-  arguments when the function takes them. Return the text IRA should say or show.
+- `run` is required. It may accept only `parameters`; AURON passes the other
+  arguments when the function takes them. Return the text AURON should say or show.
 - A name already used by another plugin is rejected, and the log says why.
 - Optional `PLUGIN_SETTINGS` describes settings fields shown on the plugin's
   page in Settings.
 
-A plugin that raises an error doesn't stop IRA; the error is reported as the
+A plugin that raises an error doesn't stop AURON; the error is reported as the
 tool's result.

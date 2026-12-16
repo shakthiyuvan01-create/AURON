@@ -5,10 +5,10 @@ A small glass card in the bottom-right corner of the main window.  It appears
 only when there is something to act on:
 
   * an update finished downloading   -> "Restart now" / "Later"
-  * IRA just restarted on a new build -> "Updated to v1.0.N" (auto-hides)
+  * AURON just restarted on a new build -> "Updated to v1.0.N" (auto-hides)
   * a manual check found nothing / failed (``check_for_updates(manual=True)``)
 
-"Later" is safe: the downloaded update installs on its own when IRA closes.
+"Later" is safe: the downloaded update installs on its own when AURON closes.
 """
 from __future__ import annotations
 
@@ -126,12 +126,12 @@ class UpdateToast(QWidget):
     def show_ready(self, info: updater.UpdateInfo, on_restart) -> None:
         self._on_restart = on_restart
         self._set("download", C.BLUE, "Update ready",
-                  f"Restart to use IRA {info.label} now. Otherwise it installs "
-                  f"when you close IRA.",
+                  f"Restart to use AURON {info.label} now. Otherwise it installs "
+                  f"when you close AURON.",
                   buttons=True)
 
     def show_updated(self, label: str) -> None:
-        self._set("check", C.GREEN, "IRA is up to date",
+        self._set("check", C.GREEN, "AURON is up to date",
                   f"Updated to {label}.", buttons=False, auto_hide_ms=7000)
 
     def show_message(self, title: str, body: str, ok: bool = True) -> None:
@@ -239,16 +239,16 @@ class UpdateController:
 
     def _handle(self, kind: str, info, extra) -> None:
         if kind == "ready":
-            self._win._log.append_log(f"SYS: IRA update {info.label} downloaded")
+            self._win._log.append_log(f"SYS: AURON update {info.label} downloaded")
             self.toast.show_ready(info, self._restart_now)
         elif kind == "uptodate":
-            self.toast.show_message("IRA is up to date", f"You have the latest build ({extra}).")
+            self.toast.show_message("AURON is up to date", f"You have the latest build ({extra}).")
         elif kind == "error" and self._manual:
             self.toast.show_message("Could not check for updates",
-                                    "IRA will try again later. Check your internet connection.",
+                                    "AURON will try again later. Check your internet connection.",
                                     ok=False)
         elif kind == "available":
-            self._win._log.append_log(f"SYS: downloading IRA update {info.label}")
+            self._win._log.append_log(f"SYS: downloading AURON update {info.label}")
 
     def _restart_now(self) -> None:
         info = self.service.ready
@@ -281,7 +281,7 @@ class UpdateController:
         else:
             self.toast.show_message("Update was not installed",
                                     f"{res.get('error') or 'Unknown error'}. "
-                                    "IRA will try again.", ok=False)
+                                    "AURON will try again.", ok=False)
 
 
 def attach(win) -> UpdateController | None:

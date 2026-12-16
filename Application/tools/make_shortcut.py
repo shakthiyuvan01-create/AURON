@@ -1,9 +1,9 @@
-"""Create the IRA Desktop and Start menu shortcuts without PowerShell or VBScript.
+"""Create the AURON Desktop and Start menu shortcuts without PowerShell or VBScript.
 
 Smart App Control can put PowerShell into Constrained Language mode (which blocks the
 WScript.Shell COM object the old shortcut script used) and can block unsigned .vbs files.
 This uses Python and comtypes instead, and points the shortcut at the venv's pythonw.exe
-running Application/launch_ira.pyw, which Smart App Control allows.
+running Application/launch_auron.pyw, which Smart App Control allows.
 
 Usage:  Runtime\\.venv\\Scripts\\python.exe Application\\tools\\make_shortcut.py
 """
@@ -46,20 +46,20 @@ def make_shortcut(lnk: Path) -> None:
 
     link = comtypes.client.CreateObject(ShellLink, interface=IShellLinkW)
     link.SetPath(str(pythonw()))
-    link.SetArguments(f'"{APP / "launch_ira.pyw"}"')
+    link.SetArguments(f'"{APP / "launch_auron.pyw"}"')
     link.SetWorkingDirectory(str(APP))
-    link.SetIconLocation(str(APP / "assets" / "logo" / "ira.ico"), 0)
-    link.SetDescription("Launch IRA Assistant")
+    link.SetIconLocation(str(APP / "assets" / "logo" / "auron.ico"), 0)
+    link.SetDescription("Launch AURON Assistant")
     link.QueryInterface(IPersistFile).Save(str(lnk), True)
 
 
 def main() -> int:
     if not pythonw().exists():
-        print("IRA isn't set up yet. Double-click \"Setup IRA\" first.")
+        print("AURON isn't set up yet. Double-click \"Setup AURON\" first.")
         return 1
     made = 0
     for folder in (desktop_dir(), start_menu_dir()):
-        lnk = folder / "IRA.lnk"
+        lnk = folder / "AURON.lnk"
         try:
             folder.mkdir(parents=True, exist_ok=True)
             make_shortcut(lnk)
@@ -67,6 +67,10 @@ def main() -> int:
             print(f"Could not create {lnk}: {exc}")
             continue
         print(f"Created {lnk}")
+        try:
+            (folder / "IRA.lnk").unlink(missing_ok=True)   # shortcut from before the rename
+        except OSError:
+            pass
         made += 1
     return 0 if made else 1
 

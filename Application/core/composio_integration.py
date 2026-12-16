@@ -1,21 +1,21 @@
-"""Composio adapter used by IRA's native tool router.
+"""Composio adapter used by AURON's native tool router.
 
-IRA exposes the whole Composio project behind one tool: every app that has an
+AURON exposes the whole Composio project behind one tool: every app that has an
 ACTIVE connected account (Gmail, Calendar, Drive, Docs, Sheets, GitHub, Reddit,
 ...) is discovered live from the Composio API, so connecting a new app in the
-Composio dashboard makes it usable in IRA without editing code or .env.
+Composio dashboard makes it usable in AURON without editing code or .env.
 
-Composio stores the OAuth credentials on its side. IRA only keeps the project
+Composio stores the OAuth credentials on its side. AURON only keeps the project
 API key in the process environment and passes tool arguments and results.
 
 Environment:
     COMPOSIO_API_KEY    Project API key (required).
     COMPOSIO_TOOLKITS   "all" (default) or a comma list that limits which apps
-                        IRA may use, e.g. gmail,googledrive.
+                        AURON may use, e.g. gmail,googledrive.
     COMPOSIO_USER_IDS   "all" (default) or a comma list of Composio user ids
-                        whose connected accounts IRA may use.
+                        whose connected accounts AURON may use.
     COMPOSIO_USER_ID    User id new connections are created under
-                        (default ira-local-user).
+                        (default auron-local-user).
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ from dataclasses import dataclass
 from typing import Any
 
 
-_DEFAULT_USER_ID = "ira-local-user"
+_DEFAULT_USER_ID = "auron-local-user"
 _ACCOUNTS_TTL_SECONDS = 60.0
 _RESULT_LIMIT = 12000
 _SLUG_RE = re.compile(r"[A-Z0-9]+(?:_[A-Z0-9]+)+")
@@ -84,7 +84,7 @@ def _get_client():
     api_key = os.getenv("COMPOSIO_API_KEY", "").strip()
     if not api_key:
         raise RuntimeError(
-            "Composio is not configured. Add COMPOSIO_API_KEY to IRA's .env file, then restart IRA."
+            "Composio is not configured. Add COMPOSIO_API_KEY to AURON's .env file, then restart AURON."
         )
     with _lock:
         if _client is None or _client_key != api_key:
@@ -92,7 +92,7 @@ def _get_client():
                 from composio import Composio
             except ImportError as exc:
                 raise RuntimeError(
-                    "Composio SDK is missing. Install IRA requirements with: pip install -r requirements.txt"
+                    "Composio SDK is missing. Install AURON requirements with: pip install -r requirements.txt"
                 ) from exc
             _client = Composio(api_key=api_key)
             _client_key = api_key
@@ -169,7 +169,7 @@ def _active_by_toolkit() -> dict[str, list[_Account]]:
 
 
 def connected_toolkits() -> list[str]:
-    """Slugs of every app with an ACTIVE account IRA may use."""
+    """Slugs of every app with an ACTIVE account AURON may use."""
     return sorted(_active_by_toolkit())
 
 
@@ -220,7 +220,7 @@ def _resolve_tool(client, slug: str) -> tuple[str, str]:
 def _execute(client, slug: str, arguments: dict, version: str | None = None) -> str:
     toolkit, known_version = _resolve_tool(client, slug)
     if not _toolkit_allowed(toolkit):
-        return f"'{toolkit}' is not enabled for IRA. Check COMPOSIO_TOOLKITS in .env."
+        return f"'{toolkit}' is not enabled for AURON. Check COMPOSIO_TOOLKITS in .env."
     account = _account_for(toolkit)
     kwargs: dict[str, Any] = {
         "arguments": arguments,
@@ -262,7 +262,7 @@ def _connect(client, toolkit: str) -> str:
     if not toolkit:
         return "Name the app to connect, such as googledrive or github."
     if not _toolkit_allowed(toolkit):
-        return f"'{toolkit}' is not enabled. Add it to COMPOSIO_TOOLKITS in .env (or set it to all) and restart IRA."
+        return f"'{toolkit}' is not enabled. Add it to COMPOSIO_TOOLKITS in .env (or set it to all) and restart AURON."
     # A tool-router session issues Connect Links for Composio-managed OAuth,
     # creating the managed auth config on first use.
     session = client.sessions.create(user_id=_primary_user_id(), toolkits=[toolkit])
@@ -285,7 +285,7 @@ def _search(client, query: str, toolkit: str) -> str:
         return "Describe the action to find, such as 'list upcoming calendar events'."
     if toolkit:
         if not _toolkit_allowed(toolkit):
-            return f"'{toolkit}' is not enabled for IRA. Check COMPOSIO_TOOLKITS in .env."
+            return f"'{toolkit}' is not enabled for AURON. Check COMPOSIO_TOOLKITS in .env."
         selected = [toolkit]
     else:
         selected = connected_toolkits()
@@ -319,7 +319,7 @@ def run_composio(parameters: dict) -> str:
             if not slug or not _SLUG_RE.fullmatch(slug):
                 return "Give the exact tool slug returned by Composio search."
             if slug not in _discovered:
-                return "Search for that action first; IRA only runs tool slugs returned by Composio search."
+                return "Search for that action first; AURON only runs tool slugs returned by Composio search."
             args = parameters.get("arguments", {})
             if isinstance(args, str):
                 args = json.loads(args or "{}")
@@ -338,7 +338,7 @@ def read_recent_gmail(count: int = 5) -> str:
     try:
         client = _get_client()
         if not _toolkit_allowed("gmail"):
-            return "Gmail is not enabled in COMPOSIO_TOOLKITS. Add gmail (or set it to all) and restart IRA."
+            return "Gmail is not enabled in COMPOSIO_TOOLKITS. Add gmail (or set it to all) and restart AURON."
         if not _account_for("gmail"):
             return "Gmail is not connected in Composio. Ask me to connect Gmail."
         count = max(1, min(int(count), 15))

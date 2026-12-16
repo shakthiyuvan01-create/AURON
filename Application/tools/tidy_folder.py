@@ -1,12 +1,12 @@
-"""Keep the IRA folder down to three things a person needs to see.
+"""Keep the AURON folder down to three things a person needs to see.
 
-After setup the IRA folder should show only:
+After setup the AURON folder should show only:
 
-    Setup IRA.bat       Launch IRA.bat       Install Shortcut.bat
+    Setup AURON.bat       Launch AURON.bat       Install Shortcut.bat
 
 Everything else at the top of the folder (Application, Runtime, README.md, docs,
 install-site and so on) is given Windows' "hidden" attribute. Nothing is moved or
-deleted, so updates, git and IRA itself keep working. Turn on "Hidden items" in File
+deleted, so updates, git and AURON itself keep working. Turn on "Hidden items" in File
 Explorer's View menu to see them again.
 
 It also removes the "downloaded from the internet" mark (the Zone.Identifier stream)
@@ -23,8 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
-# The only things a person should see in the IRA folder.
-VISIBLE = {"setup ira.bat", "launch ira.bat", "install shortcut.bat"}
+# The only things a person should see in the AURON folder.
+VISIBLE = {"setup auron.bat", "launch auron.bat", "install shortcut.bat"}
 
 FILE_ATTRIBUTE_HIDDEN = 0x2
 INVALID_FILE_ATTRIBUTES = 0xFFFFFFFF
@@ -79,7 +79,7 @@ def main(argv: list[str]) -> int:
         n = unblock_all()
         print(f"Cleared the internet mark from {n} file(s).")
     n = hide_clutter()
-    print(f"Tidied the IRA folder: {n} item(s) hidden. You'll see Setup IRA, Launch IRA and Install Shortcut.")
+    print(f"Tidied the AURON folder: {n} item(s) hidden. You'll see Setup AURON, Launch AURON and Install Shortcut.")
     return 0
 
 

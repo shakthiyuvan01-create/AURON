@@ -1,12 +1,12 @@
 """Send a chat message through WhatsApp, Telegram, Signal, Discord, Instagram
 or Messenger, the way a person would with the keyboard.
 
-IRA always shows the message and asks before this runs (core/main.py).
+AURON always shows the message and asks before this runs (core/main.py).
 
 * A phone number on WhatsApp opens the chat directly with the text filled
   in (whatsapp:// in the app, or WhatsApp Web), so no contact search is
   needed. A Telegram @username opens with tg://resolve.
-* Otherwise IRA opens the app, focuses it, searches for the contact with
+* Otherwise AURON opens the app, focuses it, searches for the contact with
   Ctrl+F, opens the first match and pastes the message.
 * Instagram and Messenger use their websites.
 

@@ -1,5 +1,5 @@
 """
-dashboard/server.py — IRA Local HTTP Dashboard
+dashboard/server.py — AURON Local HTTP Dashboard
 
 Plain HTTP on port 8000 (no SSL warnings, no firewall issues).
 Security at the application layer: AES-256-CBC with session-key-derived key.
@@ -42,8 +42,8 @@ MAX_UPLOAD_MB = 500
 def _make_uploads_dir() -> Path:
     """Return (and create) the cross-platform uploads folder."""
     for candidate in [
-        Path.home() / "Downloads" / "IRA Uploads",
-        Path.home() / "Documents" / "IRA Uploads",
+        Path.home() / "Downloads" / "AURON Uploads",
+        Path.home() / "Documents" / "AURON Uploads",
         BASE_DIR / "uploads",
     ]:
         try:
@@ -68,7 +68,7 @@ _KEY_CHARS = [c for c in (string.ascii_uppercase + string.digits)
               if c not in ('O', 'I', 'L', '0', '1')]
 
 # ── AES-256-CBC ───────────────────────────────────────────────────────────────
-_AES_SALT = b'IRA-DASHBOARD-v1'
+_AES_SALT = b'AURON-DASHBOARD-v1'
 
 
 def _derive_key(session_key: str) -> bytes:

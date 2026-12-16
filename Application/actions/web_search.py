@@ -1,10 +1,10 @@
-"""Web search for IRA.
+"""Web search for AURON.
 
 Two engines:
   * Gemini with Google Search grounding, which reads the results and answers
     in prose. Used first when a Gemini key is set.
   * DuckDuckGo (the ``ddgs`` package), which returns raw results. Used when
-    Gemini is unavailable, and by other parts of IRA that want links rather
+    Gemini is unavailable, and by other parts of AURON that want links rather
     than an answer (``results`` and ``news``).
 
 Every result row is ``{"title", "snippet", "url", "source"}``.

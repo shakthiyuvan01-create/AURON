@@ -1,9 +1,9 @@
 """
-core/push_to_talk.py — hold a key to talk to IRA.
+core/push_to_talk.py — hold a key to talk to AURON.
 
 With push-to-talk on, the microphone stays closed until the chosen key is held,
 and closes again the moment it is released. Handy in calls, noisy rooms, or
-whenever IRA should not hear what is said around the PC.
+whenever AURON should not hear what is said around the PC.
 
 The key is read from one small daemon thread (GetAsyncKeyState on Windows,
 CoreGraphics' CGEventSourceKeyState on macOS), so it works while any other
@@ -82,7 +82,7 @@ class _HoldToTalk:
             self.key = key
             self._set_held(False)
             if self.active and (self._thread is None or not self._thread.is_alive()):
-                self._thread = threading.Thread(target=self._watch, name="IRA-PushToTalk",
+                self._thread = threading.Thread(target=self._watch, name="AURON-PushToTalk",
                                                 daemon=True)
                 self._thread.start()
         self._wake.set()
@@ -136,7 +136,7 @@ _state = _HoldToTalk()
 
 
 def start() -> str:
-    """Apply the saved key. Returns a line for IRA's log."""
+    """Apply the saved key. Returns a line for AURON's log."""
     configure(saved_key())
     if _state.key == "off":
         return ""

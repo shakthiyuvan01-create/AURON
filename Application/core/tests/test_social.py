@@ -20,7 +20,7 @@ class IntentTests(unittest.TestCase):
     def test_reads(self):
         cases = {
             "read my YouTube comments": ("youtube_account", "comments"),
-            "IRA, read my latest youtube comments please": ("youtube_account", "comments"),
+            "AURON, read my latest youtube comments please": ("youtube_account", "comments"),
             "how many subscribers do I have": ("youtube_account", "stats"),
             "show my latest YouTube videos": ("youtube_account", "videos"),
             "connect youtube": ("youtube_account", "connect"),

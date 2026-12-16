@@ -1,4 +1,4 @@
-"""Features IRA adopted from folders the user gave it (see core/feature_ingest.py).
+"""Features AURON adopted from folders the user gave it (see core/feature_ingest.py).
 
 Each adapter module here defines a TOOL dict. registry() imports them on demand;
 a feature that fails to import is skipped and reported, never fatal.
@@ -25,7 +25,7 @@ def registry(refresh: bool = False) -> dict[str, dict]:
             tool = getattr(module, "TOOL", None)
             if isinstance(tool, dict) and tool.get("name") and callable(tool.get("handler")):
                 _cache[tool["name"]] = tool
-        except Exception as exc:  # a broken feature must not break IRA
+        except Exception as exc:  # a broken feature must not break AURON
             errors[path.stem] = f"{type(exc).__name__}: {exc}"
     return dict(_cache)
 

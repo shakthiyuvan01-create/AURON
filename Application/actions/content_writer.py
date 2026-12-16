@@ -1,7 +1,7 @@
 """content_writer.py — Write content (essays, letters, applications, code, poems, etc.)
 to a .txt file and open it in Notepad.
 
-Uses IRA's multi-provider LLM chain (core.llm_client.chat()) instead of an external API.
+Uses AURON's multi-provider LLM chain (core.llm_client.chat()) instead of an external API.
 Adapted from Jarvis AI Assistant's Backend/Automation.py Content() function.
 """
 
@@ -15,7 +15,7 @@ from datetime import datetime
 
 def _get_base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 
@@ -46,7 +46,7 @@ def _open_in_notepad(filepath: Path) -> None:
 def write_content(topic: str, parameters: dict | None = None) -> str:
     """Generate written content on a topic and save it to a file.
 
-    Uses IRA's core.llm_client.chat() which routes through the
+    Uses AURON's core.llm_client.chat() which routes through the
     multi-provider chain (Nara -> Bluesminds -> Gemini).
 
     Args:
@@ -112,7 +112,7 @@ def content_writer(
     session_memory=None,
     speak=None,
 ) -> str:
-    """Tool entry point called by IRA's tool execution system."""
+    """Tool entry point called by AURON's tool execution system."""
     params = parameters or {}
     topic = params.get("topic", "").strip()
 

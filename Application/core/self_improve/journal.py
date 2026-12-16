@@ -122,7 +122,7 @@ def undo(change_id: str | None = None) -> dict:
 
 
 def hot_load(paths: list[str]) -> tuple[list[str], dict[str, str]]:
-    """Load new or changed skills into the running IRA. Returns (loaded tool
+    """Load new or changed skills into the running AURON. Returns (loaded tool
     names, {skill: error}). Works only for files in actions/ingested/."""
     from actions import ingested
     for rel in paths:

@@ -1,4 +1,4 @@
-"""providers -- unified AI provider layer for IRA.
+"""providers -- unified AI provider layer for AURON.
 
 Usage:
     from core.providers import AI

@@ -108,7 +108,7 @@ def default_context() -> dict:
     try:
         from core.config_manager import load_api_keys
         cfg = load_api_keys()
-        ctx["assistant_name"] = (cfg.get("assistant_name") or "IRA").strip() or "IRA"
+        ctx["assistant_name"] = (cfg.get("assistant_name") or "AURON").strip() or "AURON"
         ctx["user_name"] = (cfg.get("user_name") or "").strip()
     except Exception:
         pass

@@ -1,4 +1,4 @@
-"""Barge-in: IRA's own echo must not keep pausing her."""
+"""Barge-in: AURON's own echo must not keep pausing her."""
 import sys
 import time
 import unittest
@@ -67,7 +67,7 @@ class OwnVoiceTranscriptTests(unittest.TestCase):
 
 
 def _barge_methods():
-    """Load IRA's barge-in handlers from main.py without importing the whole app."""
+    """Load AURON's barge-in handlers from main.py without importing the whole app."""
     import ast
     import types
     src = (Path(__file__).resolve().parents[1] / "main.py").read_text(encoding="utf-8")
@@ -81,7 +81,7 @@ def _barge_methods():
 
 
 class BargePauseDelayTests(unittest.TestCase):
-    """A short burst (usually IRA's own echo) must not pause her mid-sentence."""
+    """A short burst (usually AURON's own echo) must not pause her mid-sentence."""
 
     def setUp(self):
         import threading
@@ -97,11 +97,11 @@ class BargePauseDelayTests(unittest.TestCase):
         self._old_tts = getattr(core, "tts", None)
         core.tts = fake_tts
         ui = types.SimpleNamespace(set_output_level=lambda *_: None, set_state=lambda *_: None)
-        self.ira = types.SimpleNamespace(
+        self.auron = types.SimpleNamespace(
             _barge_in_enabled=True, _closing=False, _barge_paused=False,
             _speaking_lock=threading.Lock(), _is_speaking=True, _barge_cut_s=1.1,
             _barge_pause_s=0.35, ui=ui, _english_only_listening=lambda: False)
-        self.on_voice = types.MethodType(ns["_on_user_voice"], self.ira)
+        self.on_voice = types.MethodType(ns["_on_user_voice"], self.auron)
 
     def tearDown(self):
         import core
@@ -116,21 +116,21 @@ class BargePauseDelayTests(unittest.TestCase):
         self.on_voice(VadEvent(started=True, speaking=True, duration=0.0))
         self.on_voice(VadEvent(speaking=True, duration=0.2))
         self.assertEqual(self.calls, [])
-        self.assertFalse(self.ira._barge_paused)
+        self.assertFalse(self.auron._barge_paused)
 
     def test_sustained_talk_pauses(self):
         self.on_voice(VadEvent(started=True, speaking=True, duration=0.0))
         self.on_voice(VadEvent(speaking=True, duration=0.4))
         self.assertEqual(self.calls, ["pause"])
-        self.assertTrue(self.ira._barge_paused)
+        self.assertTrue(self.auron._barge_paused)
 
     def test_echo_hold_lasts_well_past_two_minutes(self):
         ns = _barge_methods()
         import types
-        ira = types.SimpleNamespace(_barge_echo_hold_s=900.0)
-        note = types.MethodType(ns["_note_barge_false_alarm"], ira)
+        auron = types.SimpleNamespace(_barge_echo_hold_s=900.0)
+        note = types.MethodType(ns["_note_barge_false_alarm"], auron)
         note(); note()
-        self.assertGreater(ira._barge_echo_hold_until - time.monotonic(), 600)
+        self.assertGreater(auron._barge_echo_hold_until - time.monotonic(), 600)
 
 
 if __name__ == "__main__":

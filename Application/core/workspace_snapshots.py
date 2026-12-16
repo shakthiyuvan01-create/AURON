@@ -25,7 +25,7 @@ from core.user_paths import get_user_data_dir
 MAX_TABS_SAVED = 20
 MAX_TABS_REOPENED = 8
 
-# Programs that are part of Windows, IRA itself, or helpers nobody "opens".
+# Programs that are part of Windows, AURON itself, or helpers nobody "opens".
 _SKIP_PROGRAMS = {
     "explorer.exe", "applicationframehost.exe", "shellexperiencehost.exe",
     "startmenuexperiencehost.exe", "searchhost.exe", "textinputhost.exe",

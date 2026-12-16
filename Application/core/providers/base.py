@@ -1,4 +1,4 @@
-"""providers/base.py -- Provider interface for IRA's unified AI layer."""
+"""providers/base.py -- Provider interface for AURON's unified AI layer."""
 import logging
 
 log = logging.getLogger("providers")

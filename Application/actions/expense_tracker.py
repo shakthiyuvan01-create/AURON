@@ -1,7 +1,7 @@
 """expense_tracker.py — AI-powered financial transaction extraction from emails.
 
 Adapted from agentic-os-personal-main's server/ai/expenseExtractor.js.
-Uses IRA's core.llm_client.chat() for AI extraction.
+Uses AURON's core.llm_client.chat() for AI extraction.
 Stores transactions in the shared SQLite database.
 """
 

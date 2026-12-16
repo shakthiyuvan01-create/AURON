@@ -1,5 +1,5 @@
 """
-folder_analyzer.py — Point IRA at a path and it explains what's there.
+folder_analyzer.py — Point AURON at a path and it explains what's there.
 
 - Given a FOLDER path: lists contents with each item's type, size, and a short
   human description, plus a summary (how many files/folders, by category).

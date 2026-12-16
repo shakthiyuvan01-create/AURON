@@ -1,19 +1,19 @@
-"""Build IRA-Windows.zip: the download a new user extracts.
+"""Build AURON-Windows.zip: the download a new user extracts.
 
-The zip holds one IRA folder with only what a person needs to see, plus the app:
+The zip holds one AURON folder with only what a person needs to see, plus the app:
 
-    IRA/
-        Setup IRA.bat
-        Launch IRA.bat
+    AURON/
+        Setup AURON.bat
+        Launch AURON.bat
         Install Shortcut.bat
-        Application/        (hidden by Setup IRA once it has run)
+        Application/        (hidden by Setup AURON once it has run)
 
 Developer files at the top of the repository (README.md, docs, install-site,
-render.yaml, Install-IRA.ps1, tests) are left out. Only files tracked by git are
+render.yaml, Install-AURON.ps1, tests) are left out. Only files tracked by git are
 packed, so keys, profiles, logs and Runtime\\.venv can never end up in the zip.
 
 Usage (from anywhere inside the repository):
-    python Application/tools/build_zip.py [--out dist/IRA-Windows.zip]
+    python Application/tools/build_zip.py [--out dist/AURON-Windows.zip]
 """
 from __future__ import annotations
 
@@ -24,8 +24,8 @@ import zipfile
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-ENTRY_POINTS = ("Setup IRA.bat", "Launch IRA.bat", "Install Shortcut.bat")
-TOP = "IRA"
+ENTRY_POINTS = ("Setup AURON.bat", "Launch AURON.bat", "Install Shortcut.bat")
+TOP = "AURON"
 
 
 def tracked_files() -> list[str]:
@@ -56,7 +56,7 @@ def build(out: Path) -> int:
 
 def main(argv: list[str]) -> int:
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--out", type=Path, default=REPO / "dist" / "IRA-Windows.zip")
+    ap.add_argument("--out", type=Path, default=REPO / "dist" / "AURON-Windows.zip")
     args = ap.parse_args(argv)
     n = build(args.out)
     print(f"Wrote {args.out} ({n} files, {args.out.stat().st_size / 1e6:.1f} MB)")

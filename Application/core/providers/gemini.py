@@ -12,7 +12,7 @@ class GeminiProvider(Provider):
         return os.getenv("GEMINI_MODEL", "gemini-2.5-flash")
 
     def available(self) -> bool:
-        # Try IRA's config/api_keys.json first, then env var
+        # Try AURON's config/api_keys.json first, then env var
         key = os.getenv("GEMINI_API_KEY", "")
         if not key:
             try:

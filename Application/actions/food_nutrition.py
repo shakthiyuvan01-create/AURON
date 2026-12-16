@@ -1,8 +1,8 @@
 """Estimate calories and macros from a photo of food (camera, a file, or the screen).
 
-IRA's own implementation of a nutrition-from-photo feature. It uses IRA's vision
+AURON's own implementation of a nutrition-from-photo feature. It uses AURON's vision
 providers with fallback (core/vision.py), so it works with whichever vision key
-is available. Results are estimates from a photo, and IRA says so.
+is available. Results are estimates from a photo, and AURON says so.
 """
 from __future__ import annotations
 

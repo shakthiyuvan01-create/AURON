@@ -1,4 +1,4 @@
-# Extra packages needed only to build IRA.exe (on top of Application/requirements.txt).
+# Extra packages needed only to build AURON.exe (on top of Application/requirements.txt).
 pyinstaller>=6.11,<7
 pyinstaller-hooks-contrib>=2024.10
 # spaCy English model used by Kokoro's phonemizer (misaki). pip can't run inside

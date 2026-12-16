@@ -35,7 +35,7 @@ class LocateFrameTests(unittest.TestCase):
               'SystemExit\n')
         self.assertIsNone(heal.locate_frame(tb))
 
-    def test_finds_innermost_ira_frame(self):
+    def test_finds_innermost_auron_frame(self):
         target = APP_ROOT / "actions" / "web_search.py"
         tb = (f'Traceback (most recent call last):\n'
               f'  File "{target}", line 12, in heal_fn\n'
@@ -145,7 +145,7 @@ class HealProposeTests(unittest.TestCase):
             raise AttributeError("bogus attribute")
         except AttributeError:
             traceback.print_exc(file=tb)
-        # Point the traceback at an existing IRA file we can edit.
+        # Point the traceback at an existing AURON file we can edit.
         target = APP_ROOT / "actions" / "web_search.py"
         source = target.read_text(encoding="utf-8")
         line_hint = source.splitlines().index("def _get_base_dir() -> Path:") + 1

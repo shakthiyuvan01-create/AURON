@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="../Branding/IRA.png" alt="IRA Logo" width="160"/>
+<img src="../Branding/AURON.png" alt="AURON Logo" width="160"/>
 
-# 🤖 IRA
+# 🤖 AURON
 
 **The Ultimate Cross-Platform Personal AI Assistant**
 
@@ -21,9 +21,9 @@
 
 ---
 
-## ✨ What is IRA?
+## ✨ What is AURON?
 
-**IRA** — **I**ntelligent **R**esponse **A**ssistant — is a personal AI assistant that bridges
+**AURON** — **I**ntelligent **R**esponse **A**ssistant — is a personal AI assistant that bridges
 the gap between your operating system, real-time web intelligence, and hardware metrics. Through
 natural dialogue it monitors your hardware, prepares your day, and visualizes complex web data
 through an adaptive interface. It's not just an assistant — it's an extension of your digital life.
@@ -37,8 +37,8 @@ total digital autonomy.
 ## 🚀 Quick Start
 
 ```bash
-git clone https://github.com/shakthiyuvan01-create/IRA.git
-cd IRA
+git clone https://github.com/shakthiyuvan01-create/AURON.git
+cd AURON
 pip install -r requirements.txt
 playwright install
 python main.py
@@ -48,11 +48,11 @@ python main.py
 
 | Shortcut | What it does |
 |---|---|
-| `Setup IRA.bat` (repo root) | One-time setup: Python, packages, shortcuts, tidy folder |
-| `Launch IRA.bat` (repo root) | Silent launch via `pythonw.exe` + `launch_ira.pyw` |
+| `Setup AURON.bat` (repo root) | One-time setup: Python, packages, shortcuts, tidy folder |
+| `Launch AURON.bat` (repo root) | Silent launch via `pythonw.exe` + `launch_auron.pyw` |
 | `Install Shortcut.bat` (repo root) | Creates the Desktop and Start menu shortcuts |
-| `tools/Launch IRA (debug).bat` | Debug launch — shows errors in a window |
-| `tools/build_zip.py` | Builds `dist/IRA-Windows.zip` with only the three entry points and `Application/` |
+| `tools/Launch AURON (debug).bat` | Debug launch — shows errors in a window |
+| `tools/build_zip.py` | Builds `dist/AURON-Windows.zip` with only the three entry points and `Application/` |
 
 > ⚠️ **Installation Note:** some OS-specific dependencies are not bundled in `requirements.txt`.
 > If you hit a `ModuleNotFoundError`, install the missing package via `pip install <module_name>`
@@ -62,7 +62,7 @@ python main.py
 
 ## 🔑 Environment
 
-IRA's active AI provider is Gemini. Its key can live in `.env` or
+AURON's active AI provider is Gemini. Its key can live in `.env` or
 `core/config/api_keys.json` (merged into the environment at boot).
 
 | Key | Purpose | Get a key |
@@ -80,32 +80,32 @@ IRA's active AI provider is Gemini. Its key can live in `.env` or
 
 ### Local AI with Ollama
 
-IRA can answer and run its tools fully offline through [Ollama](https://ollama.com).
+AURON can answer and run its tools fully offline through [Ollama](https://ollama.com).
 
 1. Install Ollama, then pull a model once: `ollama pull qwen3:4b-instruct`
    (2.5 GB; `qwen3:8b` is smarter but slower on a CPU-only PC).
 2. In `.env`, set `OLLAMA_MODEL` and put `ollama` where you want it in
    `AI_PROVIDER_ORDER`. First means local answers by default, with the cloud
    providers as fallback; last means Ollama is only used when the cloud is unavailable.
-3. Start IRA. It launches `ollama serve` if needed. The activity log shows
+3. Start AURON. It launches `ollama serve` if needed. The activity log shows
    `Answered by ollama (model)` so you always know which provider replied.
 
-To keep a small local model fast and accurate, IRA sends it only the tools most
+To keep a small local model fast and accurate, AURON sends it only the tools most
 relevant to each request (`OLLAMA_MAX_TOOLS`, default 8). Short commands such as
 "volume up", "play lo-fi on YouTube" or "open Notepad and type hello" skip the
 model entirely and run instantly.
 
 ### Everyday tools
 
-These are written for IRA:
+These are written for AURON:
 
 - **Globe** (`globe_view`): 3D Earth with places, flight and driving routes, live ISS, earthquakes, nearby places, live flights and weather radar.
 - **Music** (`spotify_controller`): play songs in Chrome or Spotify, pause, skip and volume.
 - **PC diagnostics** (`system_diagnostics`): top RAM and CPU apps, battery, disk space, brightness.
 - **Live info** (`live_info`): internet speed test, crypto and stock prices, live cricket scores.
 - **Workspace snapshots** (`workspace_snapshot`): "save my workspace as study", then "restore study".
-- **Learned rules** (`learned_rules`): say "from now on, ..." or "always ..." and IRA keeps following it.
-- **Window awareness**: IRA knows which app is in front, so "close this" or "summarize this" has a target.
+- **Learned rules** (`learned_rules`): say "from now on, ..." or "always ..." and AURON keeps following it.
+- **Window awareness**: AURON knows which app is in front, so "close this" or "summarize this" has a target.
 - **NASA wallpaper** (`nasa_wallpaper`) and instant voice commands for volume, brightness, YouTube and Notepad.
 
 ### More tools
@@ -117,7 +117,7 @@ These are written for IRA:
 
 ### 3D Studio (design by voice)
 
-Say **"Ira, open 3D studio"** (or "design with Ira"). A separate window opens; the orb
+Say **"Auron, open 3D studio"** (or "design with Auron"). A separate window opens; the orb
 stays as it is. Then talk to it:
 
 | Say | What happens |
@@ -136,7 +136,7 @@ With the mouse: drag to orbit, scroll to zoom, click to select, **Del** to delet
 
 ### Iris protocol (self-check and self-repair)
 
-Say **"do Iris protocol"** or press **CHECK** on the dashboard. IRA checks its config,
+Say **"do Iris protocol"** or press **CHECK** on the dashboard. AURON checks its config,
 AI providers, every action module, tool wiring, globe assets, memory, voice engines,
 dashboard, internet and unit tests. For failures in its own code it proposes a minimal
 fix (searching the web when the first attempt fails) and saves the diff. Say
@@ -145,10 +145,10 @@ backup and is rolled back if the re-check still fails. Config, memory, tests and
 data are never edited, nothing is committed, and the audit log (secrets redacted) is
 in `Runtime/logs/iris_protocol`.
 
-### Giving IRA a folder
+### Giving AURON a folder
 
-Say **"Ira, I am giving you a folder"** (with a path, or with the path on your clipboard) or
-**"see the folder C:\path and add its features"**. IRA reads the Python files without
+Say **"Auron, I am giving you a folder"** (with a path, or with the path on your clipboard) or
+**"see the folder C:\path and add its features"**. AURON reads the Python files without
 running them and reports new features, ones it already has, risky ones that need your
 review, and ones blocked by missing packages, plus the folder's license. Say
 **"add those features"** (or "add calorie counter feature") and confirm on screen; they
@@ -177,11 +177,11 @@ currently include a Xero connector.
 - **Memory tools** — exposed to the model as tools (`memory_tool`, `session_search_tool`) so it can
   store and recall on its own
 - **Persona files** — `persona/SOUL.md`, `IDENTITY.md`, `USER.md`, `TOOLS.md`, `AGENTS.md`,
-  `HEARTBEAT.md` define who IRA is and how it remembers
+  `HEARTBEAT.md` define who AURON is and how it remembers
 
 ## Background Work and Routines
 
-- **Background tasks** — ask IRA to do longer work while the conversation continues. Tasks are
+- **Background tasks** — ask AURON to do longer work while the conversation continues. Tasks are
   checkpointed to local storage, can be listed, stopped, redirected, or resumed after an app restart.
 - **Deep research** — choose the `researcher` agent for multi-source research. It reads pages in full,
   checks quoted evidence against fetched page text, reviews for gaps, and saves a cited report in
@@ -189,7 +189,7 @@ currently include a Xero connector.
 - **Editable agents** — Markdown profiles in `agents/` define the `general` and `researcher` roles.
 - **Routines and quiet hours** — schedule a spoken reminder, a prompt, or a background task for a
   time, interval, startup, or quiet period. Set quiet hours by voice; routine state stays local.
-- **Task and routine panels** — task status, results, agent profiles, and routines display in IRA's
+- **Task and routine panels** — task status, results, agent profiles, and routines display in AURON's
   content panel as well as returning to the conversation.
 
 Background tasks use the tool-capable providers in `AI_PROVIDER_ORDER`. To prefer the local GGUF
@@ -198,7 +198,7 @@ and start llama-server on the configured local endpoint first. Function calling 
 requires `--jinja` and a chat template compatible with the model's tool format.
 
 Some modules still come from other projects while they are being rewritten. See
-[THIRD-PARTY-CODE.md](THIRD-PARTY-CODE.md) for the list and their terms before redistributing IRA.
+[THIRD-PARTY-CODE.md](THIRD-PARTY-CODE.md) for the list and their terms before redistributing AURON.
 
 ---
 
@@ -220,7 +220,7 @@ Actions auto-import and register as tools the assistant can call:
 
 ## 🔨 Tool Forge
 
-IRA can **write, test, and install its own tools** at runtime (`dashboard/forge/`, ~6,500 lines):
+AURON can **write, test, and install its own tools** at runtime (`dashboard/forge/`, ~6,500 lines):
 
 - **`tools_engine.py`** — dynamic tool loading, execution, manifest management, interactive skills
 - **`tool_creator.py`** — AI code generation pipeline (plan → codegen → validate → preview → install)
@@ -230,7 +230,7 @@ IRA can **write, test, and install its own tools** at runtime (`dashboard/forge/
 - **`build_ui_qa.py`** — interactive skill UI QA (UI validation, API contract tests, automated review)
 - **`forge_batch.py`** — multi-tool batch orchestration (2–10 tools in parallel)
 
-The forge uses LiteLLM for AI code generation when configured, or falls back to IRA's own
+The forge uses LiteLLM for AI code generation when configured, or falls back to AURON's own
 provider chain.
 
 ---
@@ -297,7 +297,7 @@ Dashboard (FastAPI, :8000) ── 22 forge routes · skill UI · remote control
 ## 🗺️ Project Structure
 
 ```
-IRA/
+AURON/
 ├── core/                    # The brain — entry point, agents, memory, providers, services
 │   ├── main.py              # Entry point — JARVIS voice loop, tool routing, briefing
 │   ├── ui.py                # JarvisUI — PyQt6 desktop interface
@@ -371,12 +371,12 @@ Licensed under **[Creative Commons BY-NC 4.0](https://creativecommons.org/licens
 
 ## User profile and first-run onboarding
 
-Who IRA is talking to lives in `core/persona/user_profile.json` (git-ignored; `user_profile.example.json` shows the format). It is loaded by `core/user_profile.py`, which feeds the system prompt (`prompt_block()`: name, location, hobbies, news interests and the chosen personality), spoken greetings and the HUD. `personalize()` swaps the original owner's name in the built-in persona files, tool descriptions and canned replies for the current user's name.
+Who AURON is talking to lives in `core/persona/user_profile.json` (git-ignored; `user_profile.example.json` shows the format). It is loaded by `core/user_profile.py`, which feeds the system prompt (`prompt_block()`: name, location, hobbies, news interests and the chosen personality), spoken greetings and the HUD. `personalize()` swaps the original owner's name in the built-in persona files, tool descriptions and canned replies for the current user's name.
 
-When that file is missing (a fresh clone), `core/ui.py` shows `core/onboarding_ui.py` after face unlock: API keys → Ollama → about you → personality → summary. The saving logic is in `core/onboarding.py` (Gemini key → `core/config/api_keys.json`; other keys and `HOME_CITY` → `.env`). Settings → Profile → **Reset onboarding** moves the profile to `user_profile.backup.json` and runs it again with answers prefilled. Set `IRA_SKIP_ONBOARDING=1` to bypass it. Tests: `core/tests/test_onboarding.py`.
+When that file is missing (a fresh clone), `core/ui.py` shows `core/onboarding_ui.py` after face unlock: API keys → Ollama → about you → personality → summary. The saving logic is in `core/onboarding.py` (Gemini key → `core/config/api_keys.json`; other keys and `HOME_CITY` → `.env`). Settings → Profile → **Reset onboarding** moves the profile to `user_profile.backup.json` and runs it again with answers prefilled. Set `AURON_SKIP_ONBOARDING=1` to bypass it. Tests: `core/tests/test_onboarding.py`.
 
 ## V1.0 performance notes
 
-- **Knowledge Galaxy**: note linking no longer runs one giant regex per note; titles are pre-filtered by their words and each note's lowercase text, word set and wikilinks are cached. Scanning 2,000 notes went from ~16 s to ~2.8 s, adding a note ("remember that…") from ~160 ms to ~18 ms, and ranking uses an inverted index. The notes index is built in the background after IRA starts, and the window now loads while the index is built.
+- **Knowledge Galaxy**: note linking no longer runs one giant regex per note; titles are pre-filtered by their words and each note's lowercase text, word set and wikilinks are cached. Scanning 2,000 notes went from ~16 s to ~2.8 s, adding a note ("remember that…") from ~160 ms to ~18 ms, and ranking uses an inverted index. The notes index is built in the background after AURON starts, and the window now loads while the index is built.
 - **Galaxy rendering**: rendering pauses when the window is hidden, the layout settles sooner, node meshes use half the triangles and pixel ratio is capped at 1.5.
 - **3D Studio**: renders only when the camera or scene changes (idle CPU dropped from ~100% of a core to ~1%), primitive geometry is built once and shared, and pixel ratio is capped at 1.5.

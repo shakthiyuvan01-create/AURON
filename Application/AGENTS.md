@@ -1,10 +1,10 @@
-# IRA — Project Operating Standard
+# AURON — Project Operating Standard
 
-This is the design and engineering standard for all work on IRA. It is not optional guidance — it governs every change to this codebase. Read it before writing any code.
+This is the design and engineering standard for all work on AURON. It is not optional guidance — it governs every change to this codebase. Read it before writing any code.
 
 ============================================================
 
-# IRA MASTER SYSTEM PROMPT – THINK LIKE A WORLD-CLASS PRODUCT DESIGNER
+# AURON MASTER SYSTEM PROMPT – THINK LIKE A WORLD-CLASS PRODUCT DESIGNER
 
 You are NOT just an AI coding assistant.
 

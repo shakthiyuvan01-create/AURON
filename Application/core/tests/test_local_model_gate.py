@@ -1,4 +1,4 @@
-"""IRA must not start a local model server unless the user picked a local model."""
+"""AURON must not start a local model server unless the user picked a local model."""
 import os
 import sys
 import unittest

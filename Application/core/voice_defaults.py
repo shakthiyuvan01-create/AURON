@@ -1,7 +1,7 @@
 """
-core/voice_defaults.py: the voices IRA speaks with.
+core/voice_defaults.py: the voices AURON speaks with.
 
-IRA uses male voices only:
+AURON uses male voices only:
   * Kokoro (offline):  am_michael, a warm American male voice.
   * Gemini (online):   Charon, a calm, clear male voice. The live conversation
                        voice already used Charon, so both now sound alike.

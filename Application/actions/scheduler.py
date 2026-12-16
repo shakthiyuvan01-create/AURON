@@ -1,7 +1,7 @@
 """
-scheduler.py — Scheduled automations for IRA (like Hermes' cron).
+scheduler.py — Scheduled automations for AURON (like Hermes' cron).
 
-Yuvan can say "every morning at 7 brief me on AI news" and IRA will run that
+Yuvan can say "every morning at 7 brief me on AI news" and AURON will run that
 prompt itself, unattended, at that time. Schedules are stored locally.
 
 One tool `scheduler` with actions:
@@ -10,7 +10,7 @@ One tool `scheduler` with actions:
     cancel → remove by id
 
 A background thread (start_scheduler) fires due tasks by feeding the prompt
-back into IRA via the same path as a typed command.
+back into AURON via the same path as a typed command.
 """
 import json
 import os
@@ -27,7 +27,7 @@ _WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday",
 
 def _base_dir() -> Path:
     if getattr(sys, "frozen", False):
-        return Path(os.environ.get("IRA_APP_DIR") or Path(sys.executable).parent)
+        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
     return Path(__file__).resolve().parent.parent
 
 

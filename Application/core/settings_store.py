@@ -1,5 +1,5 @@
 """
-core/settings_store.py — read/write IRA's user-facing settings.
+core/settings_store.py — read/write AURON's user-facing settings.
 
 One place that owns where Settings-panel values live so core/ui.py stays
 presentation-only:
@@ -366,7 +366,7 @@ SPEECH_SPEEDS = (
 
 
 def load_speech_speed() -> float:
-    """IRA's speaking-rate multiplier (api_keys.json "speech_speed", default 1.2)."""
+    """AURON's speaking-rate multiplier (api_keys.json "speech_speed", default 1.2)."""
     from core.tts import speech_speed
     return speech_speed(_read_json(API_FILE))
 

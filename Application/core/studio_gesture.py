@@ -1,6 +1,6 @@
-"""Hand-gesture control for IRA 3D Studio.
+"""Hand-gesture control for AURON 3D Studio.
 
-Reuses IRA's MediaPipe hand tracker (actions/hand_gesture_control.HandTracker)
+Reuses AURON's MediaPipe hand tracker (actions/hand_gesture_control.HandTracker)
 and streams each frame's hand poses to the studio page, which moves, rotates
 and scales objects with them. The camera loop only measures hands; all motion
 smoothing happens in the page at the display's refresh rate, so objects glide
@@ -79,7 +79,7 @@ class StudioGestureService:
         backend = cv2.CAP_DSHOW if platform.system() == "Windows" else cv2.CAP_ANY
         cap = cv2.VideoCapture(self._camera_id, backend)
         if not cap.isOpened():
-            self._fail("I can't open the webcam. Close other apps or IRA features using it.")
+            self._fail("I can't open the webcam. Close other apps or AURON features using it.")
             return
         # Small frames and a 1-frame buffer keep hand-to-screen lag low.
         cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)

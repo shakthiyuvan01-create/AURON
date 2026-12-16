@@ -1,4 +1,4 @@
-"""Wire actions/camera_vision.py into IRA. Idempotent: safe to run twice.
+"""Wire actions/camera_vision.py into AURON. Idempotent: safe to run twice.
 
 Run from the Application folder:  python apply_patch.py
 """

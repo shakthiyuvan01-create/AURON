@@ -787,13 +787,13 @@ class HudCanvas(QWidget):
         self._spec_heights: list[float] = [0.0] * HudCanvas._SPEC_N
 
         # Live audio levels (0..1), written from audio threads, read each frame.
-        # mic_level: the user's voice; voice_level: IRA's own speech output.
+        # mic_level: the user's voice; voice_level: AURON's own speech output.
         self.mic_level = 0.0
         self.voice_level = 0.0
         self._mic_at = 0.0
         self._voice_at = 0.0
         self._drive = 0.0      # kept for paint code; the user's voice no longer drives the orb
-        self._ira_audible = False  # True only while IRA's voice is coming out
+        self._auron_audible = False  # True only while AURON's voice is coming out
 
         self._idle_mode = True
         self._tmr = QTimer(self)
@@ -985,15 +985,15 @@ class HudCanvas(QWidget):
     def _step(self):
         self._tick += 1
 
-        # The orb moves only while IRA's voice is actually coming out of the
+        # The orb moves only while AURON's voice is actually coming out of the
         # speakers (levels reported by the audio player). It stays calm while
-        # the user talks, while IRA is thinking or downloading speech, and
-        # while IRA's voice is paused because the user spoke over her.
+        # the user talks, while AURON is thinking or downloading speech, and
+        # while AURON's voice is paused because the user spoke over her.
         now = time.monotonic()
         voice_fresh = now - self._voice_at < 0.35
         voice = self.voice_level if voice_fresh else 0.0
-        self._ira_audible = voice_fresh and voice > 0.0
-        if self._ira_audible:
+        self._auron_audible = voice_fresh and voice > 0.0
+        if self._auron_audible:
             target, drive_target, k_up = 0.45 + voice * 0.55, 0.0, 12.0
         else:
             target, drive_target, k_up = 0.0, 0.0, 9.0
@@ -1016,7 +1016,7 @@ class HudCanvas(QWidget):
             self._tmr.setInterval(66 if should_be_idle else 33)
 
         # Advance only this center HUD's animation clock: slow while idle,
-        # close to real time while IRA speaks, and faster still while the user
+        # close to real time while AURON speaks, and faster still while the user
         # speaks. The rest of the interface is not tied to this clock.
         self._motion_time += (self._tmr.interval() / 1000.0) * (0.08 + e * 1.08 + d * 1.6)
 
@@ -1304,7 +1304,7 @@ class HudCanvas(QWidget):
         wx0 = (self.width() - total) / 2
 
         # ease each bar toward its target — smooth idle, snappy speech attack
-        k = 14.0 if self._ira_audible else (8.0 if not self.muted else 4.0)
+        k = 14.0 if self._auron_audible else (8.0 if not self.muted else 4.0)
         a = 1.0 - math.exp(-k * 0.033)
         prev = self._spec_heights
 
@@ -1313,7 +1313,7 @@ class HudCanvas(QWidget):
             if self.muted:
                 tgt = 2.0
                 cl = C.MUTED
-            elif self._ira_audible:
+            elif self._auron_audible:
                 # smooth traveling wave (no random flicker) — reads as speech energy
                 tgt = 3.0 + max_h * 0.5 + (
                     math.sin(self._motion_time * 2.2 + i * 0.6) * max_h * 0.32
@@ -1588,7 +1588,7 @@ class LogWidget(QTextEdit):
         self._pos = 0
         tl = self._text.lower()
         if   tl.startswith("you:"):    self._tag = "you"
-        elif tl.startswith("ira:"):    self._tag = "ai"
+        elif tl.startswith("auron:"):    self._tag = "ai"
         elif tl.startswith("file:"):   self._tag = "file"
         elif "err" in tl:              self._tag = "err"
         else:                          self._tag = "sys"
@@ -1791,7 +1791,7 @@ class FileDropZone(QWidget):
 
     def _browse(self):
         path, _ = QFileDialog.getOpenFileName(
-            self, "Select a file for IRA", str(Path.home()),
+            self, "Select a file for AURON", str(Path.home()),
             "All Files (*.*);;"
             "Images (*.jpg *.jpeg *.png *.gif *.webp *.bmp *.svg);;"
             "Documents (*.pdf *.docx *.txt *.md *.pptx);;"
@@ -2382,7 +2382,7 @@ class RemoteKeyOverlay(QWidget):
         self._qr_label.setStyleSheet(
             f"color: {C.GREEN}; background: #00140A; border-radius: 12px;"
         )
-        self._timer_lbl.setText("Phone connected — IRA ready")
+        self._timer_lbl.setText("Phone connected — AURON ready")
         self._timer_lbl.setStyleSheet(f"color: {C.GREEN}; background: transparent;")
 
     def _refresh_key(self):
@@ -2461,12 +2461,12 @@ class SmartHomeOverlay(QWidget):
 
 
 class HandControlOverlay(QWidget):
-    """Full-window IRA Hand Control — embeds the barehands air-board stage.
+    """Full-window AURON Hand Control — embeds the barehands air-board stage.
 
     The stage (hand-tracked 3D notes/3D-models board) is served by the external
-    barehands server; IRA brands it (ring = IRA) and points its orbs at the
+    barehands server; AURON brands it (ring = AURON) and points its orbs at the
     active user's per-user folder. We render it inside a QWebEngineView so it
-    is a true in-app panel (Approach A). barehands code is NOT copied into IRA.
+    is a true in-app panel (Approach A). barehands code is NOT copied into AURON.
     """
 
     closed = pyqtSignal()
@@ -2487,7 +2487,7 @@ class HandControlOverlay(QWidget):
         lay.setContentsMargins(14, 14, 14, 14)
         lay.setSpacing(10)
 
-        # ── Header (IRA brand, status, close) ──
+        # ── Header (AURON brand, status, close) ──
         hdr = QHBoxLayout()
         hdr.setSpacing(10)
         chip = QLabel()
@@ -2541,7 +2541,7 @@ class HandControlOverlay(QWidget):
             self._status.setStyleSheet(f"color: {C.ERROR}; background: transparent;")
 
     def set_ring_state(self, state: str):
-        """Let IRA drive the ring (its face on the board)."""
+        """Let AURON drive the ring (its face on the board)."""
         self._bridge.set_state(state)
 
     def keyPressEvent(self, event):
@@ -2859,7 +2859,7 @@ class SettingsOverlay(QWidget):
         t.setFont(_font(13, QFont.Weight.Bold))
         t.setStyleSheet(f"color: {C.TEXT}; background: transparent; letter-spacing: 1.2px;")
         col.addWidget(t)
-        s = QLabel("Configure IRA — providers, profile & preferences")
+        s = QLabel("Configure AURON — providers, profile & preferences")
         s.setFont(_font(8))
         s.setStyleSheet(f"color: {C.MUTED}; background: transparent;")
         col.addWidget(s)
@@ -3074,7 +3074,7 @@ class SettingsOverlay(QWidget):
     def _build_profile_page(self):
         scroll, lay = self._page()
         self._stack.addWidget(scroll)
-        lay.addLayout(self._page_title("PROFILE", "What IRA knows about you — injected into every conversation."))
+        lay.addLayout(self._page_title("PROFILE", "What AURON knows about you — injected into every conversation."))
 
         self._name = self._line()
         box, bl = self._make_field("user", "NAME")
@@ -3087,7 +3087,7 @@ class SettingsOverlay(QWidget):
         lay.addWidget(box)
 
         self._lang = self._combo()
-        box, bl = self._make_field("globe", "SPOKEN LANGUAGE", "How IRA should respond aloud")
+        box, bl = self._make_field("globe", "SPOKEN LANGUAGE", "How AURON should respond aloud")
         bl.addWidget(self._lang)
         lay.addWidget(box)
 
@@ -3114,7 +3114,7 @@ class SettingsOverlay(QWidget):
             f"QPushButton:hover {{ color: {C.PRI}; border-color: {C.BORDER_B}; }}"
         )
         self._autostart_btn.clicked.connect(self._on_autostart_click)
-        box, bl = self._make_field("power", "AUTO-START ON BOOT", "Launch IRA when Windows starts")
+        box, bl = self._make_field("power", "AUTO-START ON BOOT", "Launch AURON when Windows starts")
         bl.addWidget(self._autostart_btn)
         lay.addWidget(box)
         lay.addStretch(1)
@@ -3132,7 +3132,7 @@ class SettingsOverlay(QWidget):
     def _build_rules_page(self):
         scroll, lay = self._page()
         self._stack.addWidget(scroll)
-        lay.addLayout(self._page_title("RULES", "Standing instructions IRA must follow in every conversation."))
+        lay.addLayout(self._page_title("RULES", "Standing instructions AURON must follow in every conversation."))
         self._rules = self._textarea()
         self._rules.setPlaceholderText(
             "Never call before 9 am\n"
@@ -3149,7 +3149,7 @@ class SettingsOverlay(QWidget):
         self._stack.addWidget(scroll)
         lay.addLayout(self._page_title(
             "SYSTEM AUDIO",
-            "IRA uses the Windows default microphone and speaker. When unmuted, microphone audio and spoken reply text are sent to Gemini.",
+            "AURON uses the Windows default microphone and speaker. When unmuted, microphone audio and spoken reply text are sent to Gemini.",
         ))
 
         box, bl = self._make_field("speaker", "SPEAKER", "Windows default output — no device selection needed")
@@ -3213,7 +3213,7 @@ class SettingsOverlay(QWidget):
     def _build_remote_page(self):
         scroll, lay = self._page()
         self._stack.addWidget(scroll)
-        lay.addLayout(self._page_title("REMOTE & NEWS", "Control IRA from your phone, and set your news region."))
+        lay.addLayout(self._page_title("REMOTE & NEWS", "Control AURON from your phone, and set your news region."))
 
         self._news = self._line()
         self._news.setPlaceholderText("e.g. Kothagudem, Telangana")
@@ -3565,7 +3565,7 @@ class MainWindow(QMainWindow):
 
         dialog = QMessageBox(self)
         dialog.setIcon(QMessageBox.Icon.Warning)
-        dialog.setWindowTitle("IRA — Confirm action")
+        dialog.setWindowTitle("AURON — Confirm action")
         dialog.setText(title)
         dialog.setInformativeText(detail)
         dialog.setStandardButtons(
@@ -3661,7 +3661,7 @@ class MainWindow(QMainWindow):
         brand = QHBoxLayout(); brand.setSpacing(9)
         brand.addWidget(_BrandLogo())
         name_col = QVBoxLayout(); name_col.setSpacing(0)
-        name = QLabel("IRA")
+        name = QLabel("AURON")
         name.setFont(_font(16, QFont.Weight.Bold))
         name.setStyleSheet(f"color: {C.WHITE}; background: transparent; letter-spacing: 2px;")
         name_col.addWidget(name)
@@ -3688,7 +3688,7 @@ class MainWindow(QMainWindow):
         ]:
             card = _HeaderCard(icon, label, value)
             if label == "AI MODEL":
-                card.setToolTip("Shows the model used for IRA's latest reply: G = Gemini, X = Xkiro")
+                card.setToolTip("Shows the model used for AURON's latest reply: G = Gemini, X = Xkiro")
             self._header_cards[label] = card
             cards.addWidget(card, stretch=1)
         lay.addLayout(cards, stretch=1)
@@ -3789,7 +3789,7 @@ class MainWindow(QMainWindow):
             key = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
                 r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_READ)
             try:
-                winreg.QueryValueEx(key, "IRA")
+                winreg.QueryValueEx(key, "AURON")
                 return True
             except FileNotFoundError:
                 return False
@@ -3806,12 +3806,12 @@ class MainWindow(QMainWindow):
             reg = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
                 r"Software\Microsoft\Windows\CurrentVersion\Run", 0, winreg.KEY_ALL_ACCESS)
             if currently_on:
-                winreg.DeleteValue(reg, "IRA")
+                winreg.DeleteValue(reg, "AURON")
             else:
                 script = str(Path(__file__).resolve().parent / "main.py")
                 pythonw = Path(sys.executable).parent / "pythonw.exe"
                 exe = str(pythonw if pythonw.exists() else sys.executable)
-                winreg.SetValueEx(reg, "IRA", 0, winreg.REG_SZ, f'"{exe}" "{script}"')
+                winreg.SetValueEx(reg, "AURON", 0, winreg.REG_SZ, f'"{exe}" "{script}"')
             winreg.CloseKey(reg)
             return not currently_on
         except Exception as e:
@@ -4111,9 +4111,9 @@ class MainWindow(QMainWindow):
 
     def _on_see_screen(self):
         """
-        'See Screen' button: HIDE IRA's own window, capture the screen, restore
-        IRA, then send that exact shot to the vision module. Because the window
-        is provably hidden at the moment of capture, IRA's own interface is
+        'See Screen' button: HIDE AURON's own window, capture the screen, restore
+        AURON, then send that exact shot to the vision module. Because the window
+        is provably hidden at the moment of capture, AURON's own interface is
         excluded — it sees only the rest of the desktop.
         """
         try:
@@ -4320,7 +4320,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(_pill("12ms", C.BLUE))
         lay.addStretch()
 
-        ver = QLabel("IRA  V1.0")
+        ver = QLabel("AURON  V1.0")
         ver.setFont(_font(8))
         ver.setStyleSheet(f"color: {C.MUTED}; background: transparent; letter-spacing: 1px;")
         lay.addWidget(ver)
@@ -4335,7 +4335,7 @@ class MainWindow(QMainWindow):
             size = _fmt_size(p.stat().st_size)
         except OSError:
             size = "--"              # file vanished — keep the UI alive, log below
-        self._file_hint.setText(f"{icon_name}  {p.name}  ·  {size}  ·  Tell IRA what to do with it")
+        self._file_hint.setText(f"{icon_name}  {p.name}  ·  {size}  ·  Tell AURON what to do with it")
         self._log.append_log(f"FILE: {p.name} ({size}) loaded")
         if self.on_text_command:
             msg = (
@@ -4503,7 +4503,7 @@ class MainWindow(QMainWindow):
             self._overlay.hide()
             self._overlay = None
         self._apply_state("LISTENING")
-        self._log.append_log(f"SYS: Initialised. OS={os_name.upper()}. IRA online.")
+        self._log.append_log(f"SYS: Initialised. OS={os_name.upper()}. AURON online.")
 
 
 class _RootShim:
@@ -4598,11 +4598,11 @@ class JarvisUI:
         self._win.hud.set_mic_level(level)
 
     def set_output_level(self, level: float):
-        """IRA's speech loudness 0..1; makes the orb pulse with the voice."""
+        """AURON's speech loudness 0..1; makes the orb pulse with the voice."""
         self._win.hud.set_voice_level(level)
 
     def set_ai_provider(self, provider: str):
-        """Thread-safe update of the model badge in the IRA header."""
+        """Thread-safe update of the model badge in the AURON header."""
         self._win._provider_sig.emit(provider)
 
     def request_confirmation(self, title: str, detail: str):

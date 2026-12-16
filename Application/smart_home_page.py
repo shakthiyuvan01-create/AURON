@@ -731,7 +731,7 @@ class SmartHomePage(QWidget):
         self._device_columns_cached = 0
 
         self.setObjectName("SmartHomePage")
-        self.setStyleSheet(f"QWidget#IRAHomePageModern {{ background: transparent; }} QScrollArea {{ background: transparent; border: none; }}")
+        self.setStyleSheet(f"QWidget#AURONHomePageModern {{ background: transparent; }} QScrollArea {{ background: transparent; border: none; }}")
 
         root = QHBoxLayout(self)
         root.setContentsMargins(18, 16, 18, 16)
@@ -842,10 +842,10 @@ class SmartHomePage(QWidget):
         row = QHBoxLayout()
         row.setSpacing(12)
         text = QVBoxLayout()
-        title = QLabel("IRA HOME")
+        title = QLabel("AURON HOME")
         title.setFont(QFont("Segoe UI Variable Text", 24, QFont.Weight.Black))
         title.setStyleSheet(f"color: {TEXT}; letter-spacing: 1px;")
-        subtitle = QLabel("Control your smart home with IRA Echo.")
+        subtitle = QLabel("Control your smart home with AURON Echo.")
         subtitle.setFont(QFont("Segoe UI Variable Text", 11))
         subtitle.setStyleSheet(f"color: {TEXT_DIM};")
         text.addWidget(title)
@@ -987,7 +987,7 @@ class SmartHomePage(QWidget):
         lbl.setFont(QFont("Segoe UI Variable Text", 9))
         lbl.setStyleSheet(f"color: {TEXT_DIM};")
         
-        word = QLabel("Hey IRA")
+        word = QLabel("Hey AURON")
         word.setFont(QFont("Segoe UI Variable Text", 10, QFont.Weight.Bold))
         word.setStyleSheet(f"color: {ACCENT};")
         
@@ -1405,7 +1405,7 @@ class SmartHomePage(QWidget):
                 bar.setFixedHeight(max(6, min(24, height)))
                 bar.setStyleSheet(f"background: {'rgba(0, 175, 255,0.35)' if self._voice_state in ('Listening', 'Executing') else 'rgba(255,255,255,0.15)'}; border-radius: 2px;")
         if hasattr(self, "_voice_cmd_lbl") and self._voice_cmd_lbl:
-            self._voice_cmd_lbl.setText({"Idle": '"Hey IRA"', "Listening": '"Turn bedroom fan to speed 4"', "Thinking": '"Understanding..."', "Executing": '"Applying command..."', "Completed": '"Done"'}.get(self._voice_state, '"Hey IRA"'))
+            self._voice_cmd_lbl.setText({"Idle": '"Hey AURON"', "Listening": '"Turn bedroom fan to speed 4"', "Thinking": '"Understanding..."', "Executing": '"Applying command..."', "Completed": '"Done"'}.get(self._voice_state, '"Hey AURON"'))
         if hasattr(self, "_mic_orb") and self._mic_orb:
             self._mic_orb.setPixmap(_brand_pixmap("mic",
                 "#00FF88" if self._voice_state in ("Listening", "Executing") else "#5E646B", 40))

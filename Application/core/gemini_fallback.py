@@ -1,10 +1,10 @@
 """Keep Gemini-only features working when Gemini is busy or out of quota.
 
-About a dozen of IRA's actions (file processor, web search summaries, project
+About a dozen of AURON's actions (file processor, web search summaries, project
 review, coding helpers, YouTube summaries, flight parsing, ...) call the Gemini
 SDK directly. When Gemini answers 429 (quota) or 503 (overloaded) they used to
 fail outright. This wraps the SDK's generate_content once at startup: a
-text-only request that fails that way is answered by IRA's provider chain
+text-only request that fails that way is answered by AURON's provider chain
 (AI_PROVIDER_ORDER) instead. Requests with images, audio or tools still need
 Gemini and fail as before.
 """

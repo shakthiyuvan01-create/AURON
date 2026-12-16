@@ -1,8 +1,8 @@
 """PC health snapshot and spoken warnings when the PC is struggling.
 
 ``get_system_status()`` backs the system_status tool. ``SystemMonitor.check()``
-runs every few seconds from IRA's main loop; it returns one short sentence
-for IRA to say, or None. Each warning waits at least five minutes before it
+runs every few seconds from AURON's main loop; it returns one short sentence
+for AURON to say, or None. Each warning waits at least five minutes before it
 can repeat, and CPU must stay high for several checks in a row, so a brief
 spike never interrupts anyone.
 """
@@ -120,7 +120,7 @@ class SystemMonitor:
         return True
 
     def check(self) -> str | None:
-        """One sentence for IRA to say, or None when all is well."""
+        """One sentence for AURON to say, or None when all is well."""
         try:
             cpu = psutil.cpu_percent(interval=None)
             ram = psutil.virtual_memory().percent
