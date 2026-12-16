@@ -2045,9 +2045,9 @@ class JarvisLive:
         from core import tts as _tts
         try:
             if speed is None:
-                engine = _tts.EdgeTTSEngine(voice="en-US-AriaNeural")
+                engine = _tts.EdgeTTSEngine(voice="en-US-GuyNeural")
             else:
-                engine = _tts.EdgeTTSEngine(voice="en-US-AriaNeural", speed=speed)
+                engine = _tts.EdgeTTSEngine(voice="en-US-GuyNeural", speed=speed)
             with self._tts_lock:
                 if self._speech_cancelled(generation, token):
                     return True
@@ -2540,6 +2540,13 @@ class JarvisLive:
                 return
             self.set_speaking(True)
             voice = win32com.client.Dispatch("SAPI.SpVoice")
+            try:   # Windows defaults to a female voice (Zira); pick a male one
+                for v in voice.GetVoices():
+                    if any(n in v.GetDescription() for n in ("David", "Mark", "Guy", "George", "Ravi")):
+                        voice.Voice = v
+                        break
+            except Exception:
+                pass
             try:
                 voice.Rate = _tts.sapi_rate(_tts.speech_speed() if speed is None else speed)
             except Exception:
