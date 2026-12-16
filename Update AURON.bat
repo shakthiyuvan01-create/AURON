@@ -8,7 +8,7 @@ pushd "%ROOT%"
 set "PY=%ROOT%Runtime\.venv\Scripts\python.exe"
 if not exist "%PY%" set "PY=python"
 set "CORE=%ROOT%Application\core"
-set "RAW=https://raw.githubusercontent.com/shakthiyuvan01-create/Ira-V1.0/main/Application/core"
+set "RAW=https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/Application/core"
 
 echo ============================================
 echo   Updating AURON

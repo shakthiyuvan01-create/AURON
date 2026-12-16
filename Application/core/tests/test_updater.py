@@ -29,7 +29,7 @@ class ApplyTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp())
         self.dest = self.tmp / "AURON"
-        self.src = self.tmp / "dl" / "files" / "Ira-V1.0-abc"
+        self.src = self.tmp / "dl" / "files" / "AURON-abc"
         _write(self.dest, "Application/core/main.py", "old main")
         _write(self.dest, "Application/core/gone.py", "removed upstream")
         _write(self.dest, "Application/core/persona/USER.md", "my own notes")
@@ -177,7 +177,7 @@ class DownloadTests(unittest.TestCase):
             d = Path(d)
             z = d / "src.zip"
             with zipfile.ZipFile(z, "w") as zf:
-                zf.writestr("Ira-V1.0-c0ffee/Application/core/main.py", "x")
+                zf.writestr("AURON-c0ffee/Application/core/main.py", "x")
             info = updater.UpdateInfo(sha="c0ffee" * 2, version="1.0.7", url=z.as_uri())
             ups = d / "Runtime" / "updates"
             with mock.patch.multiple(updater, UPDATES_DIR=ups, FROZEN=False,

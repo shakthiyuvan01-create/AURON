@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-REPO   = "shakthiyuvan01-create/Ira-V1.0"
+REPO   = "shakthiyuvan01-create/AURON"
 BRANCH = "main"
 API    = f"https://api.github.com/repos/{REPO}"
 
