@@ -240,7 +240,7 @@ def download(on_progress: Optional[ProgressFn] = None,
 def remove_female_voices() -> List[str]:
     """Delete female Kokoro voice files (af_heart and the like) from the cache.
 
-    Older versions (when AURON was IRA) downloaded af_heart. Returns the names of the voices removed.
+    Older versions downloaded af_heart. Returns the names of the voices removed.
     Only files inside the Kokoro model's own cache folder are touched.
     """
     try:

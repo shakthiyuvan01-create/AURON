@@ -29,9 +29,7 @@ from pathlib import Path
 IS_MAC = sys.platform == "darwin"
 
 APP_NAME = "AURON"
-# Kept from the IRA days on purpose: macOS ties microphone, camera and
-# accessibility permissions to this id, so changing it would reset them.
-BUNDLE_ID = "com.ira.assistant"
+BUNDLE_ID = "com.auron.assistant"
 
 
 # ── Folders ─────────────────────────────────────────────────────────────────

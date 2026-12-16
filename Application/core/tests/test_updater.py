@@ -36,7 +36,7 @@ class ApplyTests(unittest.TestCase):
         _write(self.dest, "Application/core/config/api_keys.json", '{"key": "secret"}')
         _write(self.dest, "Application/requirements.txt", "a\n")
         (self.dest / "Runtime").mkdir()
-        (self.dest / "Runtime" / "ira_update_manifest.json").write_text(json.dumps([
+        (self.dest / "Runtime" / "auron_update_manifest.json").write_text(json.dumps([
             "Application/core/main.py", "Application/core/gone.py"]))
 
         _write(self.src, "Application/core/main.py", "new main")
@@ -60,7 +60,7 @@ class ApplyTests(unittest.TestCase):
         self.assertEqual((app / "persona" / "USER.md").read_text(), "my own notes")
         self.assertEqual((app / "persona" / "SOUL.md").read_text(), "starter soul")
         self.assertEqual((app / "config" / "api_keys.json").read_text(), '{"key": "secret"}')
-        state = json.loads((self.dest / "Runtime" / "ira_version.json").read_text())
+        state = json.loads((self.dest / "Runtime" / "auron_version.json").read_text())
         self.assertEqual((state["sha"], state["version"]), ("abc123", "1.0.9"))
         res = json.loads((self.dest / "Runtime" / "updates" / "last_result.json").read_text())
         self.assertTrue(res["ok"])
@@ -78,7 +78,7 @@ class ApplyTests(unittest.TestCase):
         app = self.dest / "Application" / "core"
         self.assertEqual((app / "main.py").read_text(), "old main")
         self.assertTrue((app / "gone.py").exists())
-        self.assertFalse((self.dest / "Runtime" / "ira_version.json").exists())
+        self.assertFalse((self.dest / "Runtime" / "auron_version.json").exists())
 
     @unittest.skipUnless(sys.platform == "win32", "hidden files are a Windows attribute")
     def test_overwrites_hidden_files(self):
@@ -103,7 +103,7 @@ class VersionTests(unittest.TestCase):
     def test_reads_runtime_state_then_git_head(self):
         with tempfile.TemporaryDirectory() as d:
             root = Path(d)
-            state = root / "Runtime" / "ira_version.json"
+            state = root / "Runtime" / "auron_version.json"
             git = root / ".git"
             (git / "refs" / "heads").mkdir(parents=True)
             (git / "HEAD").write_text("ref: refs/heads/main\n")

@@ -934,7 +934,7 @@ def start(task: str, *, log: Callable[[str], None] = print,
 # ── Recognising a task in what the user said or pasted ────────────────────
 
 _TASK_PREFIX = re.compile(
-    r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:(?:auron|aaron|aron|arun|ira)\s*[,:;]?\s+)?(?:please\s+|can\s+you\s+|could\s+you\s+)?"
+    r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:(?:auron|aaron|aron|arun)\s*[,:;]?\s+)?(?:please\s+|can\s+you\s+|could\s+you\s+)?"
     r"(?:do|perform|carry\s+out|complete|run|execute|follow)\s+(?:this|these|the\s+following|my)\s+"
     r"(?:task|tasks|steps|instructions)(?:\s+for\s+me)?(?:\s+on\s+my\s+(?:pc|computer|laptop))?\s*[:,.\-]?\s*",
     re.IGNORECASE,
@@ -945,7 +945,7 @@ _ACTION_START = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 STOP_RE = re.compile(
-    r"^\s*(?:(?:hey\s+)?(?:auron|aaron|aron|arun|ira)\s*[,:;]?\s+)?(?:stop|cancel|abort|end|quit)\s+(?:the\s+|this\s+|that\s+)?"
+    r"^\s*(?:(?:hey\s+)?(?:auron|aaron|aron|arun)\s*[,:;]?\s+)?(?:stop|cancel|abort|end|quit)\s+(?:the\s+|this\s+|that\s+)?"
     r"(?:task|steps|automation)(?:\s+(?:now|please))?\s*[.!]?\s*$",
     re.IGNORECASE,
 )

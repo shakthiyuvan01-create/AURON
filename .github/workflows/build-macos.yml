@@ -137,8 +137,4 @@ jobs:
         if: steps.rel.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        # IRA.dmg: the same file under the old name, which installed builds from
-        # before the rename look for.
-        run: |
-          cp dist/AURON.dmg dist/IRA.dmg
-          gh release upload "${{ steps.rel.outputs.tag }}" dist/AURON.dmg dist/IRA.dmg --clobber --repo "$GITHUB_REPOSITORY"
+        run: gh release upload "${{ steps.rel.outputs.tag }}" dist/AURON.dmg --clobber --repo "$GITHUB_REPOSITORY"

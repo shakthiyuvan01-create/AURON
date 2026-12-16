@@ -39,7 +39,7 @@ PHONE_LINK_APP = r"shell:AppsFolder\Microsoft.YourPhone_8wekyb3d8bbwe!App"
 # ── Recognising a call request ─────────────────────────────────────────────
 
 _CALL = re.compile(
-    r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:(?:auron|aaron|aron|arun|ira)\s*[,:;]?\s+)?(?:please\s+|can\s+you\s+|could\s+you\s+)?"
+    r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:(?:auron|aaron|aron|arun)\s*[,:;]?\s+)?(?:please\s+|can\s+you\s+|could\s+you\s+)?"
     r"(?:(?P<video>video\s+)?call|phone|ring|dial|make\s+a\s+(?P<video2>video\s+)?call\s+to)\s+"
     r"(?P<who>.+?)"
     r"(?:\s+(?:on|using|via|through|in|with)\s+(?P<app>whats\s*app|phone\s*link|(?:my\s+)?phone|mobile))?"

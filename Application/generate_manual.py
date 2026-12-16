@@ -298,7 +298,7 @@ def build_pdf():
     story.append(Paragraph("Chapter 4: Folder Structure & Directory Map", h1_style))
     story.append(Paragraph("The source tree is strictly organized to separate UI components, core reasoning logic, plugins, and memory storage.", body_style))
     
-    tree_text = """C:\\Users\\shakt\\Downloads\\IRA\\<br/>
+    tree_text = """C:\\Users\\shakt\\Downloads\\AURON\\<br/>
 ├── core/                  # Core runtime, LLM clients, configuration<br/>
 │   ├── agent/             # Autonomous agent loops<br/>
 │   ├── config/            # Settings and environment schemas<br/>

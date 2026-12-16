@@ -21,9 +21,9 @@ set -euo pipefail
 REPO="shakthiyuvan01-create/Ira-V1.0"
 BRANCH="${AURON_BRANCH:-main}"
 TARGET="${AURON_DIR:-$HOME/AURON}"
-# AURON used to be called IRA: keep using an existing ~/IRA install.
-if [ -z "${AURON_DIR:-}" ] && [ ! -e "$TARGET" ] && [ -f "$HOME/IRA/Application/core/main.py" ]; then
-  TARGET="$HOME/IRA"
+# AURON used to be called AURON: keep using an existing ~/AURON install.
+if [ -z "${AURON_DIR:-}" ] && [ ! -e "$TARGET" ] && [ -f "$HOME/AURON/Application/core/main.py" ]; then
+  TARGET="$HOME/AURON"
 fi
 APPS="$HOME/Applications"
 
@@ -117,7 +117,7 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 <dict>
   <key>CFBundleName</key><string>AURON</string>
   <key>CFBundleDisplayName</key><string>AURON</string>
-  <key>CFBundleIdentifier</key><string>com.ira.assistant.source</string>
+  <key>CFBundleIdentifier</key><string>com.auron.assistant.source</string>
   <key>CFBundleExecutable</key><string>AURON</string>
   <key>CFBundleIconFile</key><string>AURON</string>
   <key>CFBundlePackageType</key><string>APPL</string>

@@ -18,7 +18,7 @@ import re
 
 YT = r"(?:you\s*tube|yt)"
 IG = r"(?:insta(?:gram)?|ig)"
-_LEAD = (r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:(?:auron|aaron|aron|arun|ira)\s*[,:;]?\s+)?"
+_LEAD = (r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:(?:auron|aaron|aron|arun)\s*[,:;]?\s+)?"
          r"(?:please\s+|can\s+you\s+|could\s+you\s+|would\s+you\s+)?")
 _READ = r"(?:read(?:\s+out)?|show|check|get|list|tell\s+me|what\s+are|any)\s+(?:me\s+)?"
 _MY = r"(?:(?:my|the)\s+)?(?:(?:latest|new|recent|last)\s+)?"

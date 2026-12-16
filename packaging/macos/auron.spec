@@ -97,7 +97,7 @@ app = BUNDLE(
     coll,
     name="AURON.app",
     icon=str(APP / "assets" / "logo" / "auron-logo.png"),
-    bundle_identifier="com.ira.assistant",
+    bundle_identifier="com.auron.assistant",
     version=VERSION,
     info_plist={
         "CFBundleName": "AURON",

@@ -30,7 +30,7 @@ def _clean(command: str) -> str:
 
 
 _ADDRESS = re.compile(r"^\s*(?:hey\s+|ok\s+|okay\s+)?[a-z][\w'-]*\s*[,:]\s+", re.IGNORECASE)
-_PROTOCOL = re.compile(r"\b(?:iris|irish|iras|ira's|ira|auron's|auron|aaron's|aaron|aron|arun)\s+protocol\b", re.IGNORECASE)
+_PROTOCOL = re.compile(r"\b(?:iris|irish|auron's|auron|aaron's|aaron|aron|arun)\s+protocol\b", re.IGNORECASE)
 _FOLDER_GIVE = re.compile(
     r"\b(?:giv(?:e|ing)\s+(?:you\s+)?(?:a|the|this|my)?\s*folder|here(?:'s| is)\s+(?:a|the|my)\s+folder"
     r"|(?:take|use)\s+(?:this|the|my)\s+folder"

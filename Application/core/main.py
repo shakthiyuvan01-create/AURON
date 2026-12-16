@@ -2768,7 +2768,7 @@ class JarvisLive:
     async def _dispatch_open_command(self, text: str) -> str | None:
         """Run reliable direct routes for common app and project open commands."""
         command = re.sub(
-            r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:the\s+(?:auron|aaron|aron|arun|ira)|theira|their\s*a|(?:auron|aaron|aron|arun|ira))\s*[,;:]?\s*",
+            r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:the\s+(?:auron|aaron|aron|arun)|(?:auron|aaron|aron|arun))\s*[,;:]?\s*",
             "", text, flags=re.IGNORECASE,
         )
         project_match = re.match(

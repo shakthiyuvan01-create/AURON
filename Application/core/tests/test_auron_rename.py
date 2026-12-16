@@ -1,4 +1,4 @@
-"""AURON used to be called IRA: old folders carry over and both names still wake it."""
+"""AURON used to be called IRA: old folders carry over and "Aaron" is heard as AURON."""
 from pathlib import Path
 
 from core.legacy_name import adopt_legacy_dir
@@ -26,5 +26,5 @@ def test_no_old_folder(tmp_path: Path):
 
 
 def test_protocol_heard_with_either_name():
-    for said in ("auron protocol", "aaron protocol", "ira protocol", "iris protocol"):
+    for said in ("auron protocol", "aaron protocol", "iris protocol"):
         assert fast_intents._PROTOCOL.search(said), said
