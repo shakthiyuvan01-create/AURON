@@ -89,6 +89,7 @@ core/persona/contacts.json
 # AURON's logo ships with the app
 !assets/logo/*.png
 !assets/logo/*.ico
+!assets/logo/*.icns
 
 # ---- Build stamp written by the self-updater ----
 /version.json

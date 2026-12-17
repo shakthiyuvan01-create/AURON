@@ -96,7 +96,7 @@ coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="AURON")
 app = BUNDLE(
     coll,
     name="AURON.app",
-    icon=str(APP / "assets" / "logo" / "auron-logo.png"),
+    icon=str(APP / "assets" / "logo" / "AURON.icns"),
     bundle_identifier="com.ira.assistant",
     version=VERSION,
     info_plist={
