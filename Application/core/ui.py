@@ -2657,11 +2657,9 @@ class _BrandLogo(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
         self.setFixedSize(self._SIZE, self._SIZE)
-        try:
-            from core.branding import logo_pixmap
-            self._logo = logo_pixmap(self._SIZE * 2)   # 2x for crisp HiDPI
-        except Exception:
-            self._logo = None
+        # The AURON logo is only used as the app icon, never inside the window,
+        # so the header keeps its own sparkle badge.
+        self._logo = None
 
     def paintEvent(self, _):
         p = QPainter(self)

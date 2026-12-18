@@ -179,17 +179,6 @@ class OnboardingOverlay(QWidget):
         t = _label("Welcome to AURON", 20, C.TEXT, bold=True)
         top = QHBoxLayout()
         top.setSpacing(12)
-        try:
-            from core.branding import logo_pixmap
-            pm = logo_pixmap(44)
-        except Exception:
-            pm = None
-        if pm is not None:
-            logo = QLabel()
-            logo.setPixmap(pm)
-            logo.setFixedSize(44, 44)
-            logo.setStyleSheet("background: transparent;")
-            top.addWidget(logo)
         top.addWidget(t, 1)
         col.addLayout(top)
         col.addWidget(_label("Let's set AURON up for you. This takes about 5 minutes and "

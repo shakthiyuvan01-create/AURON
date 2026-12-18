@@ -2,8 +2,12 @@
 core/branding.py — AURON's logo, in one place.
 
 The artwork lives in assets/logo/:
-  auron-logo.png   512x512 logo (HUD header, face lock, onboarding, window icon)
-  auron.ico        multi-size Windows icon (taskbar, desktop shortcut)
+  auron-logo.png   512x512 logo (window/taskbar icon, README, install site)
+  auron.ico        multi-size Windows icon (taskbar, desktop shortcut, setup.exe)
+  AURON.icns       macOS icon (AURON.app and the .dmg)
+
+The logo is only used as an icon (shortcut, taskbar, window icon, installer, site).
+It is not drawn inside AURON's own window UI.
 """
 from __future__ import annotations
 

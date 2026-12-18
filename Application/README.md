@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="../Branding/AURON.png" alt="AURON Logo" width="160"/>
+<img src="assets/logo/auron-logo.png" alt="AURON logo" width="160"/>
 
 # 🤖 AURON
 
