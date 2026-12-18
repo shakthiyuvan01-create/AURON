@@ -130,8 +130,11 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
 </dict>
 </plist>
 PLIST
+ICNS="$TARGET/Application/assets/logo/AURON.icns"
 LOGO="$TARGET/Application/assets/logo/auron-logo.png"
-if [ -f "$LOGO" ] && command -v iconutil >/dev/null; then
+if [ -f "$ICNS" ]; then
+  cp "$ICNS" "$APP/Contents/Resources/AURON.icns"
+elif [ -f "$LOGO" ] && command -v iconutil >/dev/null; then
   SET="$(mktemp -d)/AURON.iconset"
   mkdir -p "$SET"
   for s in 16 32 128 256; do

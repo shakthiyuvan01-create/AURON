@@ -1,3 +1,5 @@
+<p align="center"><img src="Application/assets/logo/auron-logo.png" alt="AURON logo" width="220"/></p>
+
 # AURON V1.0
 
 > **Version 1.0.0**: a personal AI assistant for Windows and macOS that you talk to.
