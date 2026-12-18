@@ -292,7 +292,7 @@ class OnboardingOverlay(QWidget):
         """Fetch Kokoro in the background unless Setup AURON.bat already did."""
         if self._voice_state == "downloading":
             return
-        if not kokoro_setup.kokoro_installed():
+        if not kokoro_setup.can_install():
             self._voice_state = "unavailable"   # nothing to fetch: AURON speaks with its online voice
             self._sync_voice_strip()
             return
@@ -364,7 +364,7 @@ class OnboardingOverlay(QWidget):
             "downloading": "offline voice still downloading, AURON will switch to it when done",
             "failed": f"<span style='color:{C.WARN}'>offline voice not downloaded, "
                       "online voice will be used</span>",
-            "unavailable": "online voice (offline voice needs Python 3.10 to 3.12)",
+            "unavailable": "online voice (offline voice needs Python 3.10 to 3.13)",
         }.get(self._voice_state, "checking")
 
     # ── step 1: keys ──────────────────────────────────────────────────────

@@ -33,7 +33,12 @@ def fake_hub(tmp_path, monkeypatch):
     monkeypatch.setattr(ks, "_file_size", lambda f: sizes.get(f, 0))
     monkeypatch.setattr(ks, "_blobs_dir", lambda: blobs)
     monkeypatch.setattr(ks, "kokoro_installed", lambda: True)
+    monkeypatch.setattr(ks, "torch_kokoro_installed", lambda: True)
     monkeypatch.setattr(ks, "spacy_ready", lambda: True)
+    # These tests cover the older PyTorch path: no ONNX voice on this PC.
+    monkeypatch.setattr(ks, "onnx_installed", lambda: False)
+    monkeypatch.setattr(ks, "can_install", lambda: False)
+    monkeypatch.setattr(ks, "ONNX_DIR", tmp_path / "no-onnx")
     return {"cached": cached, "calls": calls, "sizes": sizes}
 
 
@@ -76,14 +81,17 @@ def test_download_retries_then_fails_cleanly(fake_hub, monkeypatch):
 
 def test_download_without_kokoro_package_says_why(monkeypatch):
     monkeypatch.setattr(ks, "kokoro_installed", lambda: False)
+    monkeypatch.setattr(ks, "onnx_installed", lambda: False)
+    monkeypatch.setattr(ks, "torch_kokoro_installed", lambda: False)
+    monkeypatch.setattr(ks, "can_install", lambda: False)
     seen = []
     assert ks.download(seen.append) is False
-    assert "Python 3.10 to 3.12" in seen[-1].stage
+    assert "Python 3.10 to 3.13" in seen[-1].stage
 
 
 def test_cli_check_reports_missing(fake_hub, capsys):
     assert ks.main(["--check"]) == 1
-    assert "kokoro-v1_0.pth" in capsys.readouterr().out
+    assert "kokoro-v1.0.onnx" in capsys.readouterr().out
     fake_hub["cached"].update(ks.needed_files())
     assert ks.main(["--check"]) == 0
 
@@ -121,3 +129,99 @@ def test_remove_female_voices_keeps_male_voices(tmp_path, monkeypatch):
     assert sorted(ks.remove_female_voices()) == ["af_heart", "bf_emma"]
     assert sorted(p.stem for p in voices.glob("*.pt")) == ["am_michael", "bm_george"]
     assert ks.remove_female_voices() == []
+
+
+# ── ONNX voice (the default on new installs) ─────────────────────────────
+
+class _FakeResponse:
+    def __init__(self, data: bytes, status: int = 200):
+        self.data, self.status_code = data, status
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *a):
+        return False
+
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise OSError(f"HTTP {self.status_code}")
+
+    def iter_content(self, n):
+        for i in range(0, len(self.data), n):
+            yield self.data[i:i + n]
+
+
+@pytest.fixture()
+def fake_onnx(tmp_path, monkeypatch):
+    import requests
+    sizes = {ks.ONNX_MODEL: 3000, ks.ONNX_VOICES: 500}
+    calls = []
+
+    def fake_get(url, headers=None, **_):
+        name = url.rsplit("/", 1)[-1]
+        calls.append((name, dict(headers or {})))
+        start = int((headers or {}).get("Range", "bytes=0-")[6:-1] or 0)
+        status = 206 if start else 200
+        return _FakeResponse(b"x" * (sizes[name] - start), status)
+
+    monkeypatch.setattr(requests, "get", fake_get)
+    monkeypatch.setattr(ks, "ONNX_SIZES", sizes)
+    monkeypatch.setattr(ks, "ONNX_DIR", tmp_path / "kokoro-onnx")
+    monkeypatch.setattr(ks, "onnx_installed", lambda: True)
+    monkeypatch.setattr(ks.time, "sleep", lambda s: None)
+    monkeypatch.delenv("KOKORO_ONNX_MODEL", raising=False)
+    monkeypatch.delenv("KOKORO_ONNX_VOICES", raising=False)
+    return {"calls": calls, "sizes": sizes, "dir": tmp_path / "kokoro-onnx"}
+
+
+def test_onnx_download_fetches_both_files_with_progress(fake_onnx):
+    seen = []
+    assert ks.download(seen.append) is True
+    assert [c[0] for c in fake_onnx["calls"]] == [ks.ONNX_VOICES, ks.ONNX_MODEL]
+    assert ks.is_ready()
+    assert any(p.fraction == 1.0 for p in seen if p.total_bytes)
+    assert seen[-1].stage == "AURON's offline voice is ready"
+
+
+def test_onnx_download_resumes_a_partial_file(fake_onnx):
+    fake_onnx["dir"].mkdir(parents=True)
+    (fake_onnx["dir"] / (ks.ONNX_MODEL + ".part")).write_bytes(b"x" * 1000)
+    assert ks.download_onnx() is True
+    model_call = [h for n, h in fake_onnx["calls"] if n == ks.ONNX_MODEL][0]
+    assert model_call == {"Range": "bytes=1000-"}
+    assert (fake_onnx["dir"] / ks.ONNX_MODEL).stat().st_size == 3000
+
+
+def test_onnx_truncated_file_is_not_ready(fake_onnx):
+    fake_onnx["dir"].mkdir(parents=True)
+    (fake_onnx["dir"] / ks.ONNX_MODEL).write_bytes(b"x" * 10)
+    (fake_onnx["dir"] / ks.ONNX_VOICES).write_bytes(b"x" * 500)
+    assert not ks.onnx_ready()
+
+
+def test_missing_engine_is_installed_by_retry(fake_onnx, monkeypatch):
+    """An install without kokoro-onnx gets it from pip, so RETRY really fixes it."""
+    state = {"installed": False}
+    monkeypatch.setattr(ks, "onnx_installed", lambda: state["installed"])
+    monkeypatch.setattr(ks, "can_install", lambda: True)
+
+    def fake_run(cmd, **_):
+        assert cmd[1:4] == ["-m", "pip", "install"] and ks.ONNX_PACKAGE in cmd
+        state["installed"] = True
+        import types
+        return types.SimpleNamespace(returncode=0, stdout="", stderr="")
+
+    monkeypatch.setattr(ks.subprocess, "run", fake_run)
+    assert ks.download() is True
+    assert ks.is_ready()
+
+
+def test_env_paths_win_when_they_point_at_files(tmp_path, monkeypatch):
+    model, voices = tmp_path / "m.onnx", tmp_path / "v.bin"
+    model.write_bytes(b"1")
+    voices.write_bytes(b"2")
+    monkeypatch.setenv("KOKORO_ONNX_MODEL", str(model))
+    monkeypatch.setenv("KOKORO_ONNX_VOICES", str(voices))
+    assert ks.onnx_paths() == (model, voices)
+    assert ks.onnx_files_ready()

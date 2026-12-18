@@ -82,6 +82,21 @@ def _compress_silence(
     return np.concatenate(out) if out else arr
 
 
+def _soften_edges(arr: np.ndarray, sample_rate: int = 24_000, fade_ms: float = 8.0) -> np.ndarray:
+    """Fade the first and last few ms of a sentence so joins between sentences
+    don't click. Kokoro sentences can start or stop mid-waveform."""
+    n = min(int(sample_rate * fade_ms / 1000), len(arr) // 4)
+    if n < 2:
+        return arr
+    out = np.array(arr, dtype=np.float32, copy=True)
+    ramp = np.linspace(0.0, 1.0, n, dtype=np.float32)
+    if out.ndim > 1:
+        ramp = ramp[:, None]
+    out[:n] *= ramp
+    out[-n:] *= ramp[::-1]
+    return out
+
+
 _level_hook: Optional[Callable[[float], None]] = None
 
 
@@ -1056,21 +1071,30 @@ class KokoroOnnxEngine:
 
     Measured on a 12-thread laptop CPU: first sound after 0.9 s and 0.6 s of
     compute per second of speech, versus 1.8 s and 0.85 s for PyTorch Kokoro.
-    Enabled when KOKORO_ONNX_MODEL and KOKORO_ONNX_VOICES point at the model
-    files (kept outside Git, for example on D:) and kokoro-onnx is installed.
+    Uses the model files in Runtime/kokoro-onnx (fetched by Setup AURON and
+    first-run setup, see core/kokoro_setup.py), or KOKORO_ONNX_MODEL and
+    KOKORO_ONNX_VOICES when they point at files elsewhere.
     """
 
     _LANGS = {"a": "en-us", "b": "en-gb", "e": "es", "f": "fr-fr", "h": "hi",
               "i": "it", "j": "ja", "p": "pt-br", "z": "cmn"}
 
     @staticmethod
+    def paths() -> tuple[str, str]:
+        try:
+            from core.kokoro_setup import onnx_paths
+        except ImportError:
+            from kokoro_setup import onnx_paths
+        model, voices = onnx_paths()
+        return str(model), str(voices)
+
+    @staticmethod
     def configured() -> bool:
-        model = os.getenv("KOKORO_ONNX_MODEL", "").strip()
-        voices = os.getenv("KOKORO_ONNX_VOICES", "").strip()
-        if not (model and voices and os.path.isfile(model) and os.path.isfile(voices)):
-            return False
-        import importlib.util
-        return importlib.util.find_spec("kokoro_onnx") is not None
+        try:
+            from core.kokoro_setup import onnx_ready
+        except ImportError:
+            from kokoro_setup import onnx_ready
+        return onnx_ready()
 
     def __init__(self, voice: str = KOKORO_VOICE, speed: float = 1.0):
         from kokoro_onnx import Kokoro
@@ -1079,7 +1103,7 @@ class KokoroOnnxEngine:
         self.lang = self._LANGS.get((voice or "a")[0].lower(), "en-us")
         self._stop_event = threading.Event()
         print("[TTS] Kokoro (ONNX) — loading…")
-        self._kokoro = Kokoro(os.environ["KOKORO_ONNX_MODEL"], os.environ["KOKORO_ONNX_VOICES"])
+        self._kokoro = Kokoro(*self.paths())
         self._kokoro.create("ready", voice=self.voice, speed=self.speed, lang=self.lang)
         started = time.monotonic()
         self._kokoro.create(KOKORO_SPEED_PROBE, voice=self.voice, speed=self.speed, lang=self.lang)
@@ -1110,7 +1134,7 @@ class KokoroOnnxEngine:
                                                         speed=self.speed, lang=self.lang)
                     arr = _compress_silence(_to_numpy(samples), sample_rate=int(rate))
                     if arr.size > 0:
-                        audio_q.put((arr, rate))
+                        audio_q.put((_soften_edges(arr, int(rate)), rate))
             except Exception as exc:
                 synth_error.append(exc)
             finally:

@@ -15,7 +15,7 @@ METHODS = {
     "_GEMINI_MIC_MODELS", "_gemini_mic_models", "_gemini_mic_model_missing",
     "_speak_configured_tts", "_speak_edge_fallback", "_tts_signature",
     "_get_configured_tts_player", "_kokoro_player_if_ready",
-    "_load_kokoro_background", "_kokoro_status_note",
+    "_load_kokoro_background", "_kokoro_status_note", "_ensure_offline_voice_files",
 }
 
 
@@ -98,8 +98,14 @@ def _voice(monkeypatch, create_player):
     tts_mod.speech_speed = _FakeTTS.speech_speed
     tts_mod.speak_parts = _FakeTTS.speak_parts
     core_pkg.tts = tts_mod
+    setup_mod = _types.ModuleType("core.kokoro_setup")
+    setup_mod.is_ready = lambda: True          # voice files already on disk
+    setup_mod.can_install = lambda: True
+    setup_mod.download = lambda report=None: True
+    core_pkg.kokoro_setup = setup_mod
     monkeypatch.setitem(sys.modules, "core", core_pkg)
     monkeypatch.setitem(sys.modules, "core.tts", tts_mod)
+    monkeypatch.setitem(sys.modules, "core.kokoro_setup", setup_mod)
     Voice = _voice_class({"time": time, "threading": threading})
     v = Voice()
     v._tts_engine_lock = threading.Lock()
@@ -159,3 +165,30 @@ def test_kokoro_used_once_loaded(monkeypatch):
         time.sleep(0.02)
     v._speak_configured_tts("from kokoro", cfg, 0)
     assert spoken == ["from kokoro"] and v.sapi == []
+
+
+def test_missing_offline_voice_is_fetched_before_loading(monkeypatch):
+    """A new PC whose setup did not finish the voice fetches it in the background."""
+    import sys
+    loaded = []
+    v = _voice(monkeypatch, lambda config: loaded.append("player") or "player")
+    setup = sys.modules["core.kokoro_setup"]
+    calls = []
+    setup.is_ready = lambda: False
+    setup.download = lambda report=None: calls.append("download") or True
+    v._kokoro_player_if_ready({"tts_engine": "kokoro"})
+    for _ in range(50):
+        if loaded:
+            break
+        time.sleep(0.02)
+    assert calls == ["download"] and loaded == ["player"]
+
+
+def test_failed_voice_download_is_reported(monkeypatch):
+    import sys
+    v = _voice(monkeypatch, lambda config: "player")
+    setup = sys.modules["core.kokoro_setup"]
+    setup.is_ready = lambda: False
+    setup.download = lambda report=None: False
+    v._load_kokoro_background({"tts_engine": "kokoro"}, ("sig",))
+    assert "not installed" in v._kokoro_status_note()

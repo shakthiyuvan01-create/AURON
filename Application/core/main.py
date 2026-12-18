@@ -2122,7 +2122,8 @@ class JarvisLive:
         """Load (and on first run download) Kokoro without holding the voice locks."""
         from core.tts import create_tts_player
         try:
-            print("[TTS] Loading Kokoro voice in the background (first run downloads ~330 MB)...")
+            print("[TTS] Loading Kokoro voice in the background (first run downloads ~350 MB)...")
+            self._ensure_offline_voice_files()
             player = create_tts_player(config)
             with self._tts_engine_lock:
                 self._configured_tts_player = player
@@ -2153,6 +2154,23 @@ class JarvisLive:
                 pass
         finally:
             self._kokoro_loading = False
+
+    @staticmethod
+    def _ensure_offline_voice_files() -> None:
+        """Fetch the offline voice if setup did not finish it (new PC, failed RETRY)."""
+        from core import kokoro_setup
+        if kokoro_setup.is_ready() or not kokoro_setup.can_install():
+            return
+        last = {"pct": -10}
+
+        def show(p):
+            pct = int(p.fraction * 100) if p.total_bytes else -1
+            if pct < 0 or pct >= last["pct"] + 10 or pct == 100:
+                last["pct"] = max(pct, last["pct"])
+                print(f"[TTS] {p.text()}")
+
+        if not kokoro_setup.download(show):
+            raise RuntimeError("Offline voice is not installed yet (download did not finish)")
 
     def _kokoro_status_note(self) -> str:
         if getattr(self, "_kokoro_loading", False):
