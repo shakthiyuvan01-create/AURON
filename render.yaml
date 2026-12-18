@@ -3,7 +3,7 @@
 services:
   - type: web
     runtime: static
-    name: ira-install-guide   # live Render service; rename it together with the repo
+    name: ira-install-guide   # live Render service name, kept so the site keeps its address
     branch: main
     rootDir: install-site
     buildCommand: echo "Static site, nothing to build"

@@ -49,7 +49,7 @@ _DETAIL_RE = re.compile(r"\b(?:in\s+detail|detailed|more\s+detail|describe\s+eve
 _NOT_CAMERA_RE = re.compile(r"\b(?:screen|monitor|display|desktop|calorie|calories|nutrition|"
                             r"food|meal|image\s+file|picture\s+file|photo\s+file)\b", re.IGNORECASE)
 
-_WAKE_RE = re.compile(r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:the\s+(?:auron|aaron|aron|arun|ira)|auron|aaron|aron|arun|ira|aira|iris)\b\s*[,;:.!]?\s*", re.IGNORECASE)
+_WAKE_RE = re.compile(r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:the\s+(?:auron|aaron|aron|arun)|auron|aaron|aron|arun|iris)\b\s*[,;:.!]?\s*", re.IGNORECASE)
 
 FOLLOW_UP_WINDOW = 120.0  # seconds after a camera look in which "and now?" means "look again"
 _last_look = 0.0

@@ -1,7 +1,7 @@
 # AURON install guide website
 
 A friendly, step-by-step website that shows anyone (even total beginners) how to install
-[AURON](https://github.com/shakthiyuvan01-create/Ira-V1.0) on a Windows PC.
+[AURON](https://github.com/shakthiyuvan01-create/AURON) on a Windows PC.
 
 Plain static site: `index.html`, `styles.css`, `app.js` and an `assets/` folder. No framework, no build step.
 
@@ -48,7 +48,7 @@ Screenshots worth capturing for the rest (blur any API keys first):
 | File | Screenshot |
 | --- | --- |
 | `python-installer` | Python 3.11 installer first screen, "Add python.exe to PATH" ticked |
-| `github-download` | Ira-V1.0 GitHub page with the Code menu open |
+| `github-download` | AURON GitHub page with the Code menu open |
 | `extract-zip` | Right-click menu on the ZIP showing "Extract All" |
 | `pip-install` | The `Setup AURON.bat` window showing "Setup finished!" |
 | `gemini-key` | aistudio.google.com/apikey with "Create API key" |

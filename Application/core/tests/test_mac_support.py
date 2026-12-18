@@ -52,7 +52,7 @@ def test_autostart_writes_and_removes_launch_agent(monkeypatch, tmp_path):
     monkeypatch.setattr(mac_support, "IS_MAC", True)
     monkeypatch.setattr(mac_support.Path, "home", classmethod(lambda cls: tmp_path))
     assert mac_support.set_autostart(True) is True
-    plist = tmp_path / "Library" / "LaunchAgents" / "com.ira.assistant.plist"
+    plist = tmp_path / "Library" / "LaunchAgents" / "com.auron.assistant.plist"
     assert plist.exists()
     assert mac_support.set_autostart(False) is False
     assert not plist.exists()

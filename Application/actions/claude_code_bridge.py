@@ -13,7 +13,12 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Default workspace for generated code. Prefer D: (per user convention: installs
 # and generated projects live on D:, never C:). Falls back to AURON's own folder
 # if D: is unavailable.
-DEFAULT_WORKSPACE = Path("D:/IRA_Projects")
+DEFAULT_WORKSPACE = Path("D:/AURON_Projects")
+try:
+    from core.legacy_name import adopt_legacy_dir
+    DEFAULT_WORKSPACE = adopt_legacy_dir(DEFAULT_WORKSPACE)
+except ImportError:
+    pass
 if not DEFAULT_WORKSPACE.parent.exists():
     DEFAULT_WORKSPACE = BASE_DIR / "Generated"
 

@@ -52,7 +52,7 @@ Concise when possible, thorough when it matters. Direct. Not a corporate drone, 
 DEFAULT_IDENTITY = """# IDENTITY
 
 ## Name
-AURON (Intelligent Responsive Assistant)
+AURON
 
 ## Role
 Personal AI assistant — voice, system control, web, files, messaging, automation

@@ -111,8 +111,6 @@ jobs:
         run: |
           7z a -tzip -mx=5 dist\AURON-portable.zip .\dist\AURON\* | Out-Null
           Copy-Item dist\AURON\version.json dist\version.json
-          # Installed builds from before the rename look for IRA-Setup.exe.
-          Copy-Item dist\installer\AURON-Setup.exe dist\installer\IRA-Setup.exe
           Get-ChildItem dist\installer\AURON-Setup.exe, dist\AURON-portable.zip | ForEach-Object { "{0}  {1:N0} MB" -f $_.Name, ($_.Length / 1MB) }
 
       - name: Upload build artifact
@@ -133,7 +131,7 @@ jobs:
         run: |
           $tag = "build-${{ github.run_number }}"
           $notes = "Automatic build of AURON $env:AURON_VERSION from commit ${{ github.sha }}.`n`nDownload **AURON-Setup.exe** and run it. No Python needed."
-          gh release create $tag dist\installer\AURON-Setup.exe dist\installer\IRA-Setup.exe dist\AURON-portable.zip dist\version.json `
+          gh release create $tag dist\installer\AURON-Setup.exe dist\AURON-portable.zip dist\version.json `
             --target ${{ github.sha }} --title "AURON $env:AURON_VERSION" --notes $notes --latest
 
       - name: Keep only the 5 newest builds

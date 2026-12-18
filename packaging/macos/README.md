@@ -2,7 +2,7 @@
 
 Users install AURON with **AURON.dmg** (drag to Applications, no Python needed), or with the one-line Terminal installer `install-mac.sh` at the repository root (source install into `~/AURON`, also works on Intel Macs).
 
-Download: https://github.com/shakthiyuvan01-create/Ira-V1.0/releases/latest/download/AURON.dmg
+Download: https://github.com/shakthiyuvan01-create/AURON/releases/latest/download/AURON.dmg
 
 ## How it's built
 

@@ -22,7 +22,7 @@ _TARGET = r"(?:the\s+)?(.+?)"
 
 OPEN_RE = re.compile(
     r"^(?:open|start|launch|show)\s+(?:the\s+|my\s+)?(?:3d|3-d|three\s*d)\s+(?:studio|designer|design(?:er)?|editor)$"
-    r"|^design\s+with\s+(?:auron|aaron|aron|arun|ira)$|^(?:let'?s\s+)?design\s+(?:something\s+)?in\s+3d$|^3d\s+studio$",
+    r"|^design\s+with\s+(?:auron|aaron|aron|arun)$|^(?:let'?s\s+)?design\s+(?:something\s+)?in\s+3d$|^3d\s+studio$",
     re.IGNORECASE,
 )
 
@@ -56,7 +56,7 @@ def is_open_command(text: str) -> bool:
 
 def _clean(text: str) -> str:
     text = re.sub(r"\s+", " ", str(text or "")).strip().rstrip(".!?").lower()
-    text = re.sub(r"^(?:hey\s+)?(?:auron|aaron|aron|arun|ira)\s*[,:]?\s+", "", text)
+    text = re.sub(r"^(?:hey\s+)?(?:auron|aaron|aron|arun)\s*[,:]?\s+", "", text)
     text = re.sub(r"\s+(?:please|now|for me)$", "", text)
     return re.sub(r"^(?:please|can you|could you)\s+", "", text).strip()
 

@@ -12,7 +12,7 @@ uses only the standard library.  Steps:
        * files that the previous update installed but the new build dropped are removed
      If anything fails, the backup is restored and AURON starts on the old build.
   4. install Python packages when Application/requirements.txt changed
-  5. record the new version in Runtime/ira_version.json and start AURON again
+  5. record the new version in Runtime/auron_version.json and start AURON again
 
 Everything is logged to Runtime/updates/update.log.
 """
@@ -171,7 +171,7 @@ def plan(src: Path, dest: Path, old_manifest: list[str]) -> tuple[list[str], lis
 
 
 def install(src: Path, dest: Path, backup: Path, state_dir: Path) -> list[str]:
-    manifest_file = state_dir / "ira_update_manifest.json"
+    manifest_file = state_dir / "auron_update_manifest.json"
     try:
         old_manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
     except Exception:
@@ -272,6 +272,13 @@ def main(argv: list[str] | None = None) -> int:
 
     src, dest = Path(a.src), Path(a.dest)
     state_dir = dest / "Runtime"
+    for old, new in (("ira_version.json", "auron_version.json"),
+                     ("ira_update_manifest.json", "auron_update_manifest.json")):
+        if (state_dir / old).exists() and not (state_dir / new).exists():
+            try:   # written before the rename to AURON
+                (state_dir / old).rename(state_dir / new)
+            except OSError:
+                pass
     updates = state_dir / "updates"
     updates.mkdir(parents=True, exist_ok=True)
     LOG = updates / "update.log"
@@ -300,7 +307,7 @@ def main(argv: list[str] | None = None) -> int:
         new_req = _sha(req) if req.exists() else ""
         if new_req != old_req:
             install_requirements(dest)
-        (state_dir / "ira_version.json").write_text(json.dumps({
+        (state_dir / "auron_version.json").write_text(json.dumps({
             "version": a.version, "sha": a.sha, "source": a.source,
             "installed": time.strftime("%Y-%m-%dT%H:%M:%S"),
         }, indent=2), encoding="utf-8")

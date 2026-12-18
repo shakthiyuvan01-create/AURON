@@ -2044,10 +2044,14 @@ class JarvisLive:
         """
         from core import tts as _tts
         try:
+            from core.voice_defaults import EDGE_VOICE as edge_voice
+        except ImportError:
+            edge_voice = "en-GB-RyanNeural"
+        try:
             if speed is None:
-                engine = _tts.EdgeTTSEngine(voice="en-US-AriaNeural")
+                engine = _tts.EdgeTTSEngine(voice=edge_voice)
             else:
-                engine = _tts.EdgeTTSEngine(voice="en-US-AriaNeural", speed=speed)
+                engine = _tts.EdgeTTSEngine(voice=edge_voice, speed=speed)
             with self._tts_lock:
                 if self._speech_cancelled(generation, token):
                     return True
@@ -2180,10 +2184,8 @@ class JarvisLive:
     def _gemini_tts_style(config: dict | None) -> str:
         """The Gemini voice style, with a pace instruction from the speech speed setting."""
         from core.tts import speech_speed
-        style = (config or {}).get(
-            "gemini_tts_style",
-            "Natural, warm, emotionally expressive conversation. Let the emotion fit the meaning; be friendly and engaging by default, gently enthusiastic for good news, and sincere and empathetic for sensitive topics. Use natural pauses, varied pitch and emphasis, and avoid theatrical overacting.",
-        )
+        from core.voice_defaults import gemini_style
+        style = gemini_style((config or {}).get("gemini_tts_style"))
         speed = speech_speed(config)
         if speed >= 1.45:
             pace = "Speak very fast, with short pauses, while staying clear."
@@ -2471,7 +2473,7 @@ class JarvisLive:
         """Speak via neural voice — synthesizes to temp .mp3 then plays via OS."""
         import subprocess, tempfile, os, threading, shutil
 
-        voice = "en-US-AndrewNeural"
+        from core.voice_defaults import EDGE_VOICE as voice
         from core import tts as _tts_rate
         rate = _tts_rate.edge_rate(_tts_rate.speech_speed(self._voice_route()[1]))
         volume = "+0%"
@@ -2540,6 +2542,16 @@ class JarvisLive:
                 return
             self.set_speaking(True)
             voice = win32com.client.Dispatch("SAPI.SpVoice")
+            try:   # Windows defaults to a female voice (Zira); pick the best male one
+                from core.voice_defaults import SAPI_MALE_VOICES
+                found = {v.GetDescription(): v for v in voice.GetVoices()}
+                for name in SAPI_MALE_VOICES:
+                    match = next((v for d, v in found.items() if name in d), None)
+                    if match is not None:
+                        voice.Voice = match
+                        break
+            except Exception:
+                pass
             try:
                 voice.Rate = _tts.sapi_rate(_tts.speech_speed() if speed is None else speed)
             except Exception:
@@ -2768,7 +2780,7 @@ class JarvisLive:
     async def _dispatch_open_command(self, text: str) -> str | None:
         """Run reliable direct routes for common app and project open commands."""
         command = re.sub(
-            r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:the\s+(?:auron|aaron|aron|arun|ira)|theira|their\s*a|(?:auron|aaron|aron|arun|ira))\s*[,;:]?\s*",
+            r"^\s*(?:(?:hey|hi|ok|okay)\s+)?(?:the\s+(?:auron|aaron|aron|arun)|(?:auron|aaron|aron|arun))\s*[,;:]?\s*",
             "", text, flags=re.IGNORECASE,
         )
         project_match = re.match(

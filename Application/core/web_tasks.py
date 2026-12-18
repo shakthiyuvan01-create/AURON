@@ -70,7 +70,7 @@ GO_TO_RE = re.compile(
 
 def _clean(text: str) -> str:
     text = re.sub(r"\s+", " ", str(text or "")).strip()
-    text = re.sub(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:auron|aaron|aron|arun|ira)\s*[,:;]?\s+", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"^(?:(?:hey|hi|ok|okay)\s+)?(?:auron|aaron|aron|arun)\s*[,:;]?\s+", "", text, flags=re.IGNORECASE)
     text = re.sub(r"^(?:please|can you|could you|would you)\s+", "", text, flags=re.IGNORECASE)
     text = re.sub(r"[.!?]+$", "", text).strip()
     return re.sub(r"\s+(?:please|for me)$", "", text, flags=re.IGNORECASE).strip()

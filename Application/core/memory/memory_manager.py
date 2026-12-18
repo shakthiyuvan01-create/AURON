@@ -19,7 +19,12 @@ MAX_VALUE_LENGTH = 380
 MEMORY_MAX_CHARS = 2200
 
 # Chat history on D: drive for persistence (falls back to local memory/ if D: unavailable)
-_CHAT_HISTORY_DIR_CANDIDATE = Path("D:/IRA_Memory")
+_CHAT_HISTORY_DIR_CANDIDATE = Path("D:/AURON_Memory")
+try:
+    from core.legacy_name import adopt_legacy_dir
+    _CHAT_HISTORY_DIR_CANDIDATE = adopt_legacy_dir(_CHAT_HISTORY_DIR_CANDIDATE)
+except ImportError:
+    pass
 CHAT_HISTORY_DIR = _CHAT_HISTORY_DIR_CANDIDATE if _CHAT_HISTORY_DIR_CANDIDATE.exists() else BASE_DIR / "core" / "memory"
 
 def _empty_memory() -> dict:

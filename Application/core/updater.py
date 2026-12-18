@@ -9,7 +9,7 @@ How it works
    ``main`` is used instead (GitHub serves a zip of any commit).
 2. On launch, and every few hours, AURON asks GitHub for the latest build and
    compares it with the installed one (``Application/version.json``, then
-   ``Runtime/ira_version.json``, then ``git HEAD``).
+   ``Runtime/auron_version.json``, then ``git HEAD``).
 3. A newer build is downloaded in the background and unpacked into
    ``Runtime/updates/``.  Nothing in the running install is touched.
 4. When AURON closes (or the user clicks "Restart now") a small helper,
@@ -40,7 +40,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-REPO   = "shakthiyuvan01-create/Ira-V1.0"
+REPO   = "shakthiyuvan01-create/AURON"
 BRANCH = "main"
 API    = f"https://api.github.com/repos/{REPO}"
 
@@ -75,7 +75,12 @@ else:
     RUNTIME_DIR = ROOT_DIR / "Runtime"
     APP_VERSION_FILE = APP_DIR / "version.json"
 UPDATES_DIR = RUNTIME_DIR / "updates"
-STATE_FILE  = RUNTIME_DIR / "ira_version.json"
+STATE_FILE  = RUNTIME_DIR / "auron_version.json"
+if not STATE_FILE.exists() and (RUNTIME_DIR / "ira_version.json").exists():
+    try:   # written before the rename to AURON
+        (RUNTIME_DIR / "ira_version.json").rename(STATE_FILE)
+    except OSError:
+        pass
 UI_SETTINGS = APP_DIR / "core" / "config" / "ui_settings.json"
 
 CHECK_EVERY_S = 3 * 60 * 60          # periodic re-check while AURON is open

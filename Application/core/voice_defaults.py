@@ -14,6 +14,22 @@ from __future__ import annotations
 
 KOKORO_VOICE = "am_michael"
 GEMINI_VOICE = "Charon"
+# Online fallback (Edge): a British male neural voice, calm and polished.
+EDGE_VOICE = "en-GB-RyanNeural"
+# Last-resort Windows voices, best first (the Windows default, Zira, is female).
+SAPI_MALE_VOICES = ("George", "Ryan", "David", "Mark", "Guy", "Ravi")
+
+# How Gemini should deliver AURON's replies: a composed, JARVIS-like male voice.
+GEMINI_STYLE = (
+    "A calm, confident, refined male voice with a deep, warm tone, like a polished "
+    "British AI butler. Clear diction and a measured pace, with a hint of dry wit. "
+    "Friendly and attentive, sincere on serious topics, quietly pleased by good news. "
+    "Natural pauses, never rushed, never theatrical."
+)
+# Earlier default style text. A setting that still holds it gets GEMINI_STYLE.
+_OLD_DEFAULT_STYLES = (
+    "Natural, warm, emotionally expressive conversation. Let the emotion fit the meaning; be friendly and engaging by default, gently enthusiastic for good news, and sincere and empathetic for sensitive topics. Use natural pauses, varied pitch and emphasis, and avoid theatrical overacting.",
+)
 
 # Gemini's prebuilt male voices.
 GEMINI_MALE_VOICES = (
@@ -33,6 +49,12 @@ def kokoro_voice(voice: str | None = None) -> str:
     """The Kokoro voice to use: the given one when it is male, otherwise am_michael."""
     v = (voice or "").strip().lower()
     return v if is_male_kokoro_voice(v) else KOKORO_VOICE
+
+
+def gemini_style(style: str | None = None) -> str:
+    """The Gemini delivery style: the user's own text, or GEMINI_STYLE."""
+    s = (style or "").strip()
+    return GEMINI_STYLE if not s or s in _OLD_DEFAULT_STYLES else s
 
 
 def gemini_voice(voice: str | None = None) -> str:

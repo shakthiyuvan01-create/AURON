@@ -20,7 +20,7 @@
 
 ## 1. What AURON is
 
-AURON (Intelligent Responsive Assistant) is an AI assistant that lives on your Windows PC. You talk to it with your voice or type to it, and it answers out loud in its own voice, **Iris**. AURON opens straight to its main screen: there is no face scan or password to get in. It uses online AI services (Gemini and Xkiro) for its brain, and can also use a free AI model that runs on your own computer (Ollama), so it keeps working when the internet doesn't. The first time AURON starts on a new computer, it asks who you are and how you'd like it to talk. After that it calls you by your name.
+AURON is an AI assistant that lives on your Windows PC. You talk to it with your voice or type to it, and it answers out loud in its own voice, **Iris**. AURON opens straight to its main screen: there is no face scan or password to get in. It uses online AI services (Gemini and Xkiro) for its brain, and can also use a free AI model that runs on your own computer (Ollama), so it keeps working when the internet doesn't. The first time AURON starts on a new computer, it asks who you are and how you'd like it to talk. After that it calls you by your name.
 
 ### What AURON can do
 
@@ -57,7 +57,7 @@ You need a Windows 10 or 11 PC with a microphone and speakers, about **10 GB of 
 Open **PowerShell** (Start menu, type `PowerShell`, press Enter; no admin needed), paste this line and press Enter:
 
 ```powershell
-irm https://raw.githubusercontent.com/shakthiyuvan01-create/Ira-V1.0/main/Install-AURON.ps1 | iex
+irm https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/Install-AURON.ps1 | iex
 ```
 
 It installs Python 3.11 if you don't have it, downloads AURON to `C:\Users\<you>\AURON`, removes Windows' "downloaded from the internet" mark from the files, runs the setup and puts an **AURON** icon on your Desktop. Then skip to [Step 4](#step-4-start-auron). To install somewhere else, run `$env:AURON_DIR = "D:\AURON"` first.
@@ -66,7 +66,7 @@ Prefer to do it by hand? Follow steps 1 to 3 below.
 
 ### Step 2: Download AURON
 
-1. Open <https://github.com/shakthiyuvan01-create/Ira-V1.0>.
+1. Open <https://github.com/shakthiyuvan01-create/AURON>.
 2. Click the green **Code** button, then **Download ZIP**.
 3. **Before extracting:** right-click the downloaded ZIP, choose **Properties**, tick **Unblock** at the bottom, and click **OK**. This stops Smart App Control from blocking `Setup AURON.bat` (see [Troubleshooting](#8-troubleshooting)). If there is no Unblock box, the file is already fine.
 4. Right-click the ZIP again, choose **Extract All…**, and extract it somewhere easy, such as `C:\AURON`.
@@ -83,7 +83,7 @@ After setup, everything else in the folder is hidden so only these three are lef
 
 <!-- TODO: screenshot docs/images/github-download-zip.png -->
 
-(If you know Git: `git clone https://github.com/shakthiyuvan01-create/Ira-V1.0.git`.)
+(If you know Git: `git clone https://github.com/shakthiyuvan01-create/AURON.git`.)
 
 ### Step 3: Run the setup
 
@@ -131,12 +131,12 @@ AURON updates itself. A few seconds after it starts, and every 3 hours while it 
 
 AURON runs on macOS 12 (Monterey) or newer. The app is built for Apple Silicon (M1 and later). On an Intel Mac, use the install line.
 
-**Option A: the app (no Python needed).** Download **[AURON.dmg](https://github.com/shakthiyuvan01-create/Ira-V1.0/releases/latest/download/AURON.dmg)**, open it and drag **AURON** onto **Applications**. The first time, macOS says AURON "can't be opened" because the app is not signed with an Apple Developer ID yet. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to AURON (on macOS 14 or older, right-clicking AURON in Applications and choosing **Open** also works). It only asks once.
+**Option A: the app (no Python needed).** Download **[AURON.dmg](https://github.com/shakthiyuvan01-create/AURON/releases/latest/download/AURON.dmg)**, open it and drag **AURON** onto **Applications**. The first time, macOS says AURON "can't be opened" because the app is not signed with an Apple Developer ID yet. Open **System Settings → Privacy & Security**, scroll down and click **Open Anyway** next to AURON (on macOS 14 or older, right-clicking AURON in Applications and choosing **Open** also works). It only asks once.
 
 **Option B: one line in Terminal.** Open **Terminal** (Spotlight, type `Terminal`), paste this line and press Enter:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/shakthiyuvan01-create/Ira-V1.0/main/install-mac.sh | bash
+curl -fsSL https://raw.githubusercontent.com/shakthiyuvan01-create/AURON/main/install-mac.sh | bash
 ```
 
 It finds Python 3.11 or 3.12 (and installs it with Homebrew if you have Homebrew), downloads AURON to `~/AURON`, installs its packages, the browser for web tasks and the offline voice, and puts **AURON** in `~/Applications`, so you can start it from Launchpad or Spotlight. Run the same line again to repair an install. To install somewhere else, put `AURON_DIR=~/Apps/AURON` in front of `bash`.

@@ -2651,36 +2651,6 @@ class _DropCanvas(QWidget):
 #  Header widgets — brand logo, online pill, floating stat cards
 # ─────────────────────────────────────────────────────────────────────────────
 
-class _BrandLogo(QWidget):
-    _SIZE = 40
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setFixedSize(self._SIZE, self._SIZE)
-        # The AURON logo is only used as the app icon, never inside the window,
-        # so the header keeps its own sparkle badge.
-        self._logo = None
-
-    def paintEvent(self, _):
-        p = QPainter(self)
-        p.setRenderHint(QPainter.RenderHint.Antialiasing)
-        if self._logo is not None:
-            p.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
-            path = QPainterPath()
-            path.addRoundedRect(QRectF(0, 0, self._SIZE, self._SIZE), 10, 10)
-            p.setClipPath(path)
-            p.drawPixmap(self.rect(), self._logo)
-            return
-        r = QRectF(0.5, 0.5, 31, 31)
-        g = _linear(0, 0, 31, 31,
-                    [(0.0, qcol(C.BLUE, 60)), (1.0, qcol(C.GREEN, 36))])
-        p.setBrush(QBrush(g))
-        p.setPen(_pen(C.WHITE, 1.0, 26))
-        p.drawRoundedRect(r, 9, 9)
-        pm = icon_pm("sparkles", C.WHITE, 17)
-        p.drawPixmap(int((32 - 17) / 2), int((32 - 17) / 2), pm)
-
-
 class _StatusPill(QWidget):
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -5143,7 +5113,6 @@ class MainWindow(QMainWindow):
 
         # Left: brand + version + online pill
         brand = QHBoxLayout(); brand.setSpacing(9)
-        brand.addWidget(_BrandLogo())
         name_col = QVBoxLayout(); name_col.setSpacing(0)
         name = QLabel("AURON")
         name.setFont(_font(16, QFont.Weight.Bold))

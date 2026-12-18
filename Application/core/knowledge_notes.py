@@ -346,7 +346,7 @@ class NotesIndex:
 
     # remember-that
     def remember(self, text: str) -> dict:
-        text = re.sub(r"^\s*(?:(?:auron|aaron|aron|arun|ira)\s*[,:]?\s*)?remember\s+(?:that\s+)?", "", text.strip(), flags=re.IGNORECASE)
+        text = re.sub(r"^\s*(?:(?:auron|aaron|aron|arun)\s*[,:]?\s*)?remember\s+(?:that\s+)?", "", text.strip(), flags=re.IGNORECASE)
         text = text.strip().rstrip(".") + "."
         if len(text) < 3:
             raise ValueError("there was nothing to remember")

@@ -30,7 +30,12 @@ def _get_base_dir() -> Path:
 
 BASE_DIR = _get_base_dir()
 DATA_DIR = BASE_DIR / "core" / "data"
-DB_PATH = DATA_DIR / "ira_content.db"
+DB_PATH = DATA_DIR / "auron_content.db"
+try:
+    from core.legacy_name import adopt_legacy_dir
+    DB_PATH = adopt_legacy_dir(DB_PATH)
+except ImportError:
+    pass
 
 
 class Database:
