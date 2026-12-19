@@ -15,7 +15,7 @@ import psutil
 
 from PyQt6.QtCore import (
     QEasingCurve, QMimeData, QObject, QPointF, QRect, QRectF, QSize, Qt,
-    QTimer, QUrl, pyqtSignal,
+    QPropertyAnimation, QTimer, QUrl, pyqtSignal,
 )
 from PyQt6.QtGui import (
     QBrush, QColor, QDragEnterEvent, QDropEvent, QFont, QFontDatabase,
@@ -26,7 +26,7 @@ from PyQt6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QFrame, QGridLayout, QHBoxLayout,
     QLabel, QLineEdit, QMainWindow, QPushButton, QScrollArea, QSizePolicy,
     QMessageBox, QStackedWidget, QTextEdit, QVBoxLayout, QWidget, QProgressBar,
-    QGraphicsDropShadowEffect, QColorDialog,
+    QGraphicsDropShadowEffect, QGraphicsOpacityEffect, QColorDialog,
 )
 from PyQt6.QtSvg import QSvgRenderer
 from PyQt6.QtWebEngineWidgets import QWebEngineView
@@ -4851,6 +4851,203 @@ class SettingsOverlay(QWidget):
 
 
 # ─────────────────────────────────────────────────────────────────────────────
+#  HUD overlays: side-panel toggles and the answer card
+# ─────────────────────────────────────────────────────────────────────────────
+
+class _PanelToggle(QWidget):
+    """A glass button on the HUD's left or right edge, half way down.
+
+    Press it to open its side panel; press it again to close the panel. While
+    the panel is open the button lights up in the accent colour.
+    """
+
+    clicked = pyqtSignal()
+    _W, _H = 64, 64
+
+    def __init__(self, side: str, label: str, icon: str, parent=None):
+        super().__init__(parent)
+        self._side = side            # "left" or "right"
+        self._label = label.upper()
+        self._icon = icon
+        self._open = False
+        self._hover = False
+        self._down = False
+        self.setFixedSize(self._W, self._H)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+    def set_open(self, on: bool):
+        self._open = bool(on)
+        verb = "Close" if self._open else "Open"
+        self.setToolTip(f"{verb} {self._label.title()}")
+        self.update()
+
+    def enterEvent(self, _e):
+        self._hover = True
+        self.update()
+
+    def leaveEvent(self, _e):
+        self._hover = False
+        self._down = False
+        self.update()
+
+    def mousePressEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self._down = True
+            self.update()
+
+    def mouseReleaseEvent(self, e):
+        was_down, self._down = self._down, False
+        self.update()
+        if (was_down and e.button() == Qt.MouseButton.LeftButton
+                and self.rect().contains(e.position().toPoint())):
+            self.clicked.emit()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        inset = 1.5 if self._down else 0.5
+        r = QRectF(inset, inset, self.width() - 2 * inset, self.height() - 2 * inset)
+        lit = self._open or self._hover
+        _paint_glass(p, r, R.LG, fill=C.PANEL, fill_a=210 if lit else 165,
+                     border_a=0)
+        border = QColor(C.BLUE) if lit else QColor(255, 255, 255)
+        border.setAlpha(170 if self._open else (100 if self._hover else 36))
+        p.setPen(QPen(border, 1.2))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(r, R.LG, R.LG)
+
+        col = C.BLUE if lit else C.SECONDARY
+        pm = icon_pm(self._icon, col, 20)
+        p.drawPixmap(int((self.width() - 20) / 2), 12, pm)
+        p.setFont(_font(T.MICRO - 1, QFont.Weight.DemiBold, 0.8))
+        p.setPen(QColor(col))
+        p.drawText(QRectF(0, 38, self.width(), 16), Qt.AlignmentFlag.AlignCenter, self._label)
+        p.end()
+
+
+class _AnswerCard(QWidget):
+    """A glass card at the bottom of the HUD that shows AURON's latest answer.
+
+    Only AURON's reply is shown (no questions, system lines or errors). It fades
+    in, stays for ``HOLD_MS`` and fades out; a newer answer replaces it and
+    restarts the clock. Clicking the card dismisses it early.
+    """
+
+    HOLD_MS = 20_000
+    _MAX_CHARS = 900
+    _SKIP = {"thinking...", "thinking…", "(no response)"}
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Click to dismiss")
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(22, 14, 22, 16)
+        lay.setSpacing(6)
+
+        head = QHBoxLayout()
+        head.setSpacing(S.SM)
+        ic = QLabel()
+        ic.setPixmap(icon_pm("sparkles", C.BLUE, 12))
+        ic.setStyleSheet("background: transparent;")
+        head.addWidget(ic)
+        cap = QLabel("ANSWER")
+        cap.setFont(_font(T.MICRO, QFont.Weight.DemiBold, 1.4))
+        cap.setStyleSheet(f"color: {C.BLUE}; background: transparent;")
+        head.addWidget(cap)
+        head.addStretch()
+        lay.addLayout(head)
+
+        self._text = QLabel()
+        self._text.setWordWrap(True)
+        self._text.setTextFormat(Qt.TextFormat.PlainText)
+        self._text.setFont(_font(T.TITLE))
+        self._text.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
+        lay.addWidget(self._text)
+
+        self._fx = QGraphicsOpacityEffect(self)
+        self._fx.setOpacity(0.0)
+        self.setGraphicsEffect(self._fx)
+        self._anim = QPropertyAnimation(self._fx, b"opacity", self)
+        self._anim.setDuration(260)
+        self._anim.setEasingCurve(QEasingCurve.Type.OutCubic)
+        self._anim.finished.connect(self._after_fade)
+
+        self._hold = QTimer(self)
+        self._hold.setSingleShot(True)
+        self._hold.timeout.connect(self.dismiss)
+        self.hide()
+
+    @classmethod
+    def answer_from_log(cls, line: str) -> str:
+        """The answer text in an activity-log line, or "" if it isn't one."""
+        s = str(line or "").strip()
+        if not s.lower().startswith("auron:"):
+            return ""
+        body = s[len("auron:"):].strip()
+        if not body or body.lower() in cls._SKIP:
+            return ""
+        if len(body) > cls._MAX_CHARS:
+            body = body[: cls._MAX_CHARS].rstrip() + "…"
+        return body
+
+    def show_answer(self, text: str):
+        self._text.setText(text)
+        self.reposition()
+        self.show()
+        self.raise_()
+        self._fade(1.0)
+        self._hold.start(self.HOLD_MS)
+
+    def dismiss(self):
+        self._hold.stop()
+        if self.isVisible():
+            self._fade(0.0)
+
+    def _fade(self, to: float):
+        self._anim.stop()
+        self._anim.setStartValue(self._fx.opacity())
+        self._anim.setEndValue(to)
+        self._anim.start()
+
+    def _after_fade(self):
+        if self._fx.opacity() <= 0.01:
+            self.hide()
+
+    def reposition(self):
+        host = self.parentWidget()
+        if host is None:
+            return
+        w = max(260, min(760, host.width() - 2 * (_PanelToggle._W + 40)))
+        self.setFixedWidth(w)
+        lay = self.layout()
+        m = lay.contentsMargins()
+        text_h = self._text.heightForWidth(w - m.left() - m.right())
+        h = m.top() + m.bottom() + lay.spacing() + 16 + max(text_h, 20)
+        h = min(h, int(host.height() * 0.45))
+        self.setFixedHeight(h)
+        self.move((host.width() - w) // 2, host.height() - h - 24)
+
+    def mouseReleaseEvent(self, e):
+        if e.button() == Qt.MouseButton.LeftButton:
+            self.dismiss()
+
+    def paintEvent(self, _):
+        p = QPainter(self)
+        _paint_glass(p, QRectF(0.5, 0.5, self.width() - 1, self.height() - 1),
+                     R.LG, fill=C.PANEL2, fill_a=238, border_a=0)
+        edge = QColor(C.BLUE)
+        edge.setAlpha(70)
+        p.setPen(QPen(edge, 1.0))
+        p.setBrush(Qt.BrushStyle.NoBrush)
+        p.drawRoundedRect(QRectF(0.5, 0.5, self.width() - 1, self.height() - 1), R.LG, R.LG)
+        p.end()
+
+
+# ─────────────────────────────────────────────────────────────────────────────
 #  Main window
 # ─────────────────────────────────────────────────────────────────────────────
 
@@ -4963,6 +5160,17 @@ class MainWindow(QMainWindow):
         root.addLayout(body, stretch=1)
         root.addWidget(self._build_footer())
 
+        # Side panels start closed so the HUD fills the window. A glass tab on
+        # each edge of the HUD (half way down) opens its panel; press again to close.
+        self._left_toggle = _PanelToggle("left", "Controls", "layout", self.hud)
+        self._left_toggle.clicked.connect(lambda: self._toggle_side_panel("left"))
+        self._right_toggle = _PanelToggle("right", "Activity", "list", self.hud)
+        self._right_toggle.clicked.connect(lambda: self._toggle_side_panel("right"))
+        self._answer_card = _AnswerCard(self.hud)
+        self.hud.installEventFilter(self)
+        self._set_side_panel("left", False)
+        self._set_side_panel("right", False)
+
         self._clock_tmr = QTimer(self)
         self._clock_tmr.timeout.connect(self._tick_clock)
         self._clock_tmr.start(1000)
@@ -4974,6 +5182,7 @@ class MainWindow(QMainWindow):
         self._update_metrics()
 
         self._log_sig.connect(self._log.append_log)
+        self._log_sig.connect(self._show_answer_card)
         self._state_sig.connect(self._apply_state)
         self._invoke_sig.connect(lambda fn: fn())
         self._provider_sig.connect(self._apply_ai_provider)
@@ -6127,7 +6336,44 @@ class MainWindow(QMainWindow):
         self._ready = True
         self._apply_state("LISTENING")
 
+    # ── Side panels and the answer card ────────────────────────────────────
+    def _toggle_side_panel(self, side: str):
+        panel = self._left_panel if side == "left" else self._right_panel
+        self._set_side_panel(side, panel.isHidden())
+
+    def _set_side_panel(self, side: str, open_: bool):
+        """Open or close a side panel. The left tab also carries the system
+        status card, so with both panels closed the HUD has the whole window."""
+        if side == "left":
+            self._left_panel.setVisible(open_)
+            self._sys_card.setVisible(open_)
+            self._left_toggle.set_open(open_)
+        else:
+            self._right_panel.setVisible(open_)
+            self._right_toggle.set_open(open_)
+        self._place_hud_overlays()
+
+    def _place_hud_overlays(self):
+        hud = getattr(self, "hud", None)
+        if hud is None or not hasattr(self, "_answer_card"):
+            return
+        gap = 8
+        y = (hud.height() - _PanelToggle._H) // 2
+        self._left_toggle.move(gap, y)
+        self._right_toggle.move(hud.width() - _PanelToggle._W - gap, y)
+        self._left_toggle.raise_()
+        self._right_toggle.raise_()
+        if self._answer_card.isVisible():
+            self._answer_card.reposition()
+
+    def _show_answer_card(self, line: str):
+        answer = _AnswerCard.answer_from_log(line)
+        if answer:
+            self._answer_card.show_answer(answer)
+
     def eventFilter(self, obj, event):
+        if event.type() == event.Type.Resize and obj is getattr(self, "hud", None):
+            self._place_hud_overlays()
         if (event.type() == event.Type.Resize and obj is self.centralWidget()
                 and getattr(self, "_onboard_dim", None) is not None):
             self._layout_onboarding()
