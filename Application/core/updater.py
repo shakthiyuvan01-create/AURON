@@ -456,6 +456,9 @@ def _log(event: str, ok: bool, info: "UpdateInfo | None" = None, detail: str = "
         try:
             from core import update_history
         except ImportError:                          # run as a script by "Update AURON.bat"
+            # sys.path[0] is Application/core here, so "core" first resolved to
+            # the unrelated Application/core/core folder; forget it and retry.
+            sys.modules.pop("core", None)
             sys.path.insert(0, str(APP_DIR))
             from core import update_history
         update_history.record(event, ok, version=info.version if info else "",
