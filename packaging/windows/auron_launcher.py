@@ -211,8 +211,8 @@ def _selftest(report_path: str) -> int:
         "playwright.sync_api",
         "mediapipe",
         "openwakeword",
-        "kokoro",
-        "en_core_web_sm",
+        "kokoro_onnx",   # offline voice (Kokoro on ONNX Runtime)
+        "onnxruntime",
     ]
     lines, failed = [], 0
     for name in modules:
