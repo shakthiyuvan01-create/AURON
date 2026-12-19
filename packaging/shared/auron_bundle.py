@@ -41,7 +41,7 @@ IDENT = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 # Third-party packages whose data files / binaries PyInstaller misses on its own.
 # Names that are not installed on the build machine are skipped (e.g. pycaw on a Mac).
 COLLECT_ALL = [
-    "kokoro", "misaki", "espeakng_loader", "phonemizer", "en_core_web_sm",
+    "kokoro_onnx", "onnxruntime", "kokoro", "misaki", "espeakng_loader", "phonemizer", "en_core_web_sm",
     "spacy", "thinc", "language_tags", "mediapipe", "openwakeword",
     "edge_tts", "miniaudio", "soundfile", "sounddevice", "pycaw", "comtypes",
     "pywinauto", "win10toast", "duckduckgo_search", "kasa", "tinytuya",
@@ -50,7 +50,7 @@ COLLECT_ALL = [
 ]
 
 METADATA = [
-    "kokoro", "misaki", "spacy", "transformers", "torch", "tqdm", "regex",
+    "kokoro-onnx", "onnxruntime", "kokoro", "misaki", "spacy", "transformers", "torch", "tqdm", "regex",
     "requests", "packaging", "filelock", "numpy", "tokenizers",
     "huggingface-hub", "safetensors", "pyyaml", "google-genai",
     "google-generativeai", "google-api-python-client", "playwright",
