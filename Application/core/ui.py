@@ -19,7 +19,7 @@ from PyQt6.QtCore import (
 )
 from PyQt6.QtGui import (
     QBrush, QColor, QDesktopServices, QDragEnterEvent, QDropEvent, QFont, QFontDatabase,
-    QFontMetrics, QKeySequence, QLinearGradient, QPainter, QPainterPath,
+    QFontMetrics, QImage, QKeySequence, QLinearGradient, QPainter, QPainterPath,
     QPalette, QPen, QPixmap, QRadialGradient, QShortcut, QTextBlockFormat,
 )
 from PyQt6.QtWidgets import (
@@ -2906,7 +2906,7 @@ class SetupOverlay(QWidget):
 class RemoteKeyOverlay(QWidget):
     closed = pyqtSignal()
 
-    _OW, _OH = 400, 500
+    _OW, _OH = 400, 520
 
     def __init__(self, url: str, key: str, auto_login_url: str = "",
                  manual_url: str = "", expiry_secs: int = 600, status: str = "",
@@ -2978,6 +2978,7 @@ class RemoteKeyOverlay(QWidget):
             Qt.TextInteractionFlag.TextSelectableByMouse)
         lay.addWidget(self._url_lbl)
 
+        lay.addWidget(_lbl("PAIRING CODE", 7, True, color=C.TEXT_DIM))
         self._key_lbl = QLabel(key)
         self._key_lbl.setFont(_font(28, QFont.Weight.Bold))
         self._key_lbl.setStyleSheet(f"""
@@ -3041,40 +3042,45 @@ class RemoteKeyOverlay(QWidget):
         self._on_new_key = fn
 
     def _update_qr(self, url: str) -> None:
+        """Draw the QR straight from its module matrix with QPainter.
+
+        No Pillow or image plugins are needed, so the QR shows in the
+        installed app too. If the qrcode package is missing, the 6-character
+        code below still lets the phone connect.
+        """
+        self._qr_label.setStyleSheet("background: white; border-radius: 12px; padding: 4px;")
         if not url:
             self._qr_label.setText("—")
             return
         try:
             import qrcode as _qrmod
-            from io import BytesIO
-            qr = _qrmod.QRCode(
-                box_size=5, border=2,
-                error_correction=_qrmod.constants.ERROR_CORRECT_M,
-            )
+            qr = _qrmod.QRCode(border=2, error_correction=_qrmod.constants.ERROR_CORRECT_M)
             qr.add_data(url)
             qr.make(fit=True)
-            img = qr.make_image(fill_color="black", back_color="white")
-            buf = BytesIO()
-            img.save(buf, format="PNG")
-            px = QPixmap()
-            px.loadFromData(buf.getvalue())
-            self._qr_label.setPixmap(
-                px.scaled(172, 172,
-                          Qt.AspectRatioMode.KeepAspectRatio,
-                          Qt.TransformationMode.SmoothTransformation)
-            )
-        except ImportError:
-            self._qr_label.setText("pip install\nqrcode[pil]")
-            self._qr_label.setFont(QFont("Courier New", 8))
+            matrix = qr.get_matrix()
+        except Exception as e:
+            print(f"[Remote] QR not drawn: {e}")
+            self._qr_label.setText("QR unavailable\nUse the code below")
+            self._qr_label.setFont(_font(9, QFont.Weight.DemiBold))
             self._qr_label.setStyleSheet(
-                "color: #888; background: white; border-radius: 12px; padding: 4px;"
-            )
-        except Exception:
-            self._qr_label.setText(url[:28])
-            self._qr_label.setFont(QFont("Courier New", 7))
-            self._qr_label.setStyleSheet(
-                f"color: {C.PRI}; background: white; border-radius: 12px; padding: 4px;"
-            )
+                f"color: {C.TEXT_MED}; background: rgba(16, 18, 20, 0.5);"
+                " border: 1px dashed rgba(255, 255, 255, 0.12); border-radius: 12px;")
+            return
+        n = len(matrix)
+        side = 170
+        cell = max(1, side // n)
+        size = cell * n
+        img = QImage(size, size, QImage.Format.Format_RGB32)
+        img.fill(QColor("white"))
+        painter = QPainter(img)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor("black"))
+        for y, row in enumerate(matrix):
+            for x, dark in enumerate(row):
+                if dark:
+                    painter.drawRect(x * cell, y * cell, cell, cell)
+        painter.end()
+        self._qr_label.setPixmap(QPixmap.fromImage(img))
 
     def _tick(self):
         remaining = max(0, int(self._expiry - time.time()))
@@ -6525,6 +6531,7 @@ class MainWindow(QMainWindow):
         )
         ov.closed.connect(lambda: setattr(self, '_remote_overlay', None))
         ov.show()
+        ov.raise_()
         self._remote_overlay = ov
         self._log.append_log(f"SYS: Remote key generated — manual: {manual or url}")
 
