@@ -46,6 +46,7 @@ COLLECT_ALL = [
     "edge_tts", "miniaudio", "soundfile", "sounddevice", "pycaw", "comtypes",
     "pywinauto", "win10toast", "duckduckgo_search", "kasa", "tinytuya",
     "composio", "google.genai", "googleapiclient", "youtube_transcript_api",
+    "qrcode",  # phone-remote QR in Settings > Remote
     "kernels",  # transformers imports it; it reads python_depends.json at import
 ]
 
