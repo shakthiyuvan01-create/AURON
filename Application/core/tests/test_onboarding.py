@@ -139,3 +139,9 @@ def test_creator_stays_yuvan_for_other_users(sandbox):
     prompt = (up.Path(up.__file__).parent / "prompt.txt").read_text(encoding="utf-8")
     assert "You were created by Yuvan" in up.personalize(prompt)
     assert "(Yuvan built AURON)" in up.personalize(prompt)
+
+
+def test_validate_accepts_new_aq_key_format():
+    new_key = "AQ.Ab8RN6" + "q" * 40
+    assert not any("doesn't look right" in w for w in ob.validate_keys(new_key, "k", ""))
+    assert any("doesn't look right" in w for w in ob.validate_keys("ABC" + "q" * 40, "k", ""))
