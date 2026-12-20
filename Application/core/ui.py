@@ -2906,10 +2906,11 @@ class SetupOverlay(QWidget):
 class RemoteKeyOverlay(QWidget):
     closed = pyqtSignal()
 
-    _OW, _OH = 400, 468
+    _OW, _OH = 400, 500
 
     def __init__(self, url: str, key: str, auto_login_url: str = "",
-                 manual_url: str = "", expiry_secs: int = 600, parent=None):
+                 manual_url: str = "", expiry_secs: int = 600, status: str = "",
+                 parent=None):
         super().__init__(parent)
         self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         self.setStyleSheet(f"""
@@ -2957,14 +2958,17 @@ class RemoteKeyOverlay(QWidget):
 
         self._update_qr(auto_login_url)
 
-        lay.addWidget(_lbl("Scan with phone camera to connect instantly", 8, color=C.TEXT_DIM))
+        lay.addWidget(_lbl("Scan with your phone camera to connect", 8, color=C.TEXT_DIM))
+        self._status_lbl = _lbl(status or "Phone must be on the same Wi-Fi as this PC.",
+                                8, color=C.TEXT_MED)
+        lay.addWidget(self._status_lbl)
 
         sep2 = QFrame(); sep2.setFrameShape(QFrame.Shape.HLine)
         sep2.setStyleSheet(f"color: {C.BORDER}; margin: 1px 0;")
         lay.addWidget(sep2)
 
-        lay.addWidget(_lbl("Or enter manually:", 7, color=C.TEXT_DIM,
-                           align=Qt.AlignmentFlag.AlignLeft))
+        lay.addWidget(_lbl("Or open this address on the phone and type the key:", 7,
+                           color=C.TEXT_DIM, align=Qt.AlignmentFlag.AlignLeft))
 
         self._url_lbl = QLabel(self._manual_url)
         self._url_lbl.setFont(QFont("Courier New", 8))
@@ -3106,10 +3110,14 @@ class RemoteKeyOverlay(QWidget):
                 key    = result[1]
                 auto   = result[2] if len(result) >= 3 else ""
                 manual = result[3] if len(result) >= 4 else url
+                if len(result) >= 5 and result[4]:
+                    self._status_lbl.setText(result[4])
                 self._manual_url     = manual or url
                 self._url_lbl.setText(self._manual_url)
                 self._key_lbl.setText(key)
                 self._auto_login_url = auto
+                self._qr_label.setStyleSheet(
+                    "background: white; border-radius: 12px; padding: 4px;")
                 self._update_qr(auto or url)
                 self._expiry = time.time() + 600
                 self._key_lbl.setStyleSheet(f"""
@@ -6502,12 +6510,13 @@ class MainWindow(QMainWindow):
         key    = result[1]
         auto   = result[2] if len(result) >= 3 else ""
         manual = result[3] if len(result) >= 4 else url
+        status = result[4] if len(result) >= 5 else ""
         if self._remote_overlay:
             self._remote_overlay._do_close()
         cw  = self.centralWidget()
         ow, oh = RemoteKeyOverlay._OW, RemoteKeyOverlay._OH
         ov  = RemoteKeyOverlay(url, key, auto_login_url=auto, manual_url=manual,
-                               expiry_secs=600, parent=cw)
+                               expiry_secs=600, status=status, parent=cw)
         ov.set_new_key_callback(self.on_remote_clicked)
         ov.setGeometry(
             (cw.width()  - ow) // 2,

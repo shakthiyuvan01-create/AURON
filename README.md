@@ -221,6 +221,18 @@ A summary shows everything you chose. Click **Edit** to change any step, then **
 
 ![Step 5: Summary](docs/images/onboarding-step5.png)
 
+### Step 6: Pair your phone (remote control)
+
+Control AURON from your phone: type commands, get the answers, and send files to the PC.
+
+1. Put your **phone and PC on the same Wi-Fi**.
+2. In AURON open **Settings → Remote → OPEN REMOTE CONTROL**. A QR code and a 6-letter key appear.
+3. The first time, Windows asks to change the firewall so your phone can reach AURON. Click **Yes**.
+4. Scan the QR code with your phone's camera and tap the link. The phone shows **Connected** and the PC shows **CONNECTED**.
+5. Test it: send *"what time is it"* from the phone.
+
+The phone stays paired: open the same address again later (bookmark it) and it reconnects, even after AURON restarts. Each QR works once, for 10 minutes; press **NEW KEY** for another. If the page doesn't load, check the phone isn't on mobile data or a guest Wi-Fi, then open Remote Control again and accept the firewall prompt. Office and hotel Wi-Fi often block phones from reaching PCs.
+
 ### Changing your answers later
 
 Open **Settings** (gear icon, top right) → **Profile** → **Reset onboarding** (click it twice to confirm). The welcome window opens again with your current answers filled in. Your old profile is kept as `Application\core\persona\user_profile.backup.json`.

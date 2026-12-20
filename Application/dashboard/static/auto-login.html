@@ -1,0 +1,54 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="robots" content="noindex">
+  <title>AURON Remote</title>
+  <style>
+    html, body { height: 100%; margin: 0; background: #07090f; color: #dde3ed;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      display: flex; align-items: center; justify-content: center; }
+    .card { width: 300px; padding: 40px 28px; text-align: center;
+      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 22px; }
+    .logo { font-size: 26px; font-weight: 700; letter-spacing: 10px; margin-bottom: 18px; }
+    .logo em { color: #6366f1; font-style: normal; }
+    .spin { width: 28px; height: 28px; margin: 0 auto 16px; border-radius: 50%;
+      border: 3px solid rgba(99,102,241,0.2); border-top-color: #6366f1; animation: s 0.8s linear infinite; }
+    @keyframes s { to { transform: rotate(360deg); } }
+    p { font-size: 13px; color: #8a94a6; line-height: 1.5; margin: 0; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="logo"><em>A</em>URON</div>
+    <div class="spin" id="spin"></div>
+    <p id="msg">Connecting to your PC…</p>
+  </div>
+  <script>
+    (async function () {
+      const key = (new URLSearchParams(location.search).get('key') || '').trim().toUpperCase();
+      // Drop the key from the address bar and history.
+      history.replaceState(null, '', '/auto-login');
+      if (!key) { location.replace('/login'); return; }
+      try {
+        const r = await fetch('/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ pin: key })
+        });
+        const d = await r.json();
+        if (d.ok && d.token) {
+          sessionStorage.setItem('auron_key', d.key || key);
+          sessionStorage.setItem('auron_token', d.token);
+          if (d.device_token) localStorage.setItem('auron_device_token', d.device_token);
+          location.replace('/');
+          return;
+        }
+      } catch (_) {}
+      // Expired or used key: a phone that was paired before still gets in.
+      location.replace(localStorage.getItem('auron_device_token') ? '/login' : '/login?expired=1');
+    })();
+  </script>
+</body>
+</html>

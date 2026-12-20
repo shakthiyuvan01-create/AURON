@@ -7,7 +7,7 @@
 <meta name="description" content="A friendly, step-by-step guide to installing AURON, the personal voice AI assistant, on a Windows PC or a Mac. No experience needed.">
 <meta name="theme-color" content="#0b0d1f">
 <meta property="og:title" content="Install AURON in minutes">
-<meta property="og:description" content="Your personal AI assistant. Follow 8 simple steps, with pictures.">
+<meta property="og:description" content="Your personal AI assistant. Follow 9 simple steps, with pictures.">
 <meta property="og:image" content="assets/auron.png">
 <link rel="icon" href="favicon.ico" sizes="any">
 <link rel="icon" type="image/png" href="assets/favicon.png">
@@ -81,6 +81,7 @@
       <li><a href="#step-6"><b>6</b> Install Ollama</a></li>
       <li><a href="#step-7"><b>7</b> Launch AURON</a></li>
       <li><a href="#step-8"><b>8</b> First-time setup</a></li>
+      <li><a href="#step-9"><b>9</b> Control AURON from your phone</a></li>
       <li><a href="#help">Help, something broke</a></li>
     </ol>
   </nav>
@@ -256,6 +257,29 @@ Runtime\.venv\Scripts\python.exe Application\core\kokoro_setup.py</code></pre>
   </div>
   <div class="callout tip">Your keys and answers stay on your PC. To change them later: <strong>Settings → Profile</strong>, or <strong>Reset onboarding</strong> to run this setup again.</div>
   <label class="done-check"><input type="checkbox" data-done="8"> I finished this step</label>
+</section>
+
+<section class="step" id="step-9" data-step="9">
+  <div class="step-head"><span class="num">9</span><div><h2>Control AURON from your phone</h2><p class="meta">⏱ 1 minute · type commands and send files from your phone</p></div></div>
+  <p>Your phone becomes a remote for AURON. It works inside your home Wi-Fi; nothing goes through the internet.</p>
+  <ol class="do">
+    <li>Connect your <strong>phone and PC to the same Wi-Fi</strong>. (Not mobile data, and not a "guest" Wi-Fi.)</li>
+    <li>In AURON, open <strong>Settings → Remote</strong> and click <strong>OPEN REMOTE CONTROL</strong>. A QR code and a 6-letter key appear.</li>
+    <li>The first time, Windows may ask <em>"Do you want to allow this app to make changes?"</em> for the firewall. Click <strong>Yes</strong>. This lets your phone reach AURON.</li>
+    <li>Open your phone's <strong>camera</strong>, point it at the QR code and tap the link that appears. The AURON remote opens and says <strong>Connected</strong>; the PC shows <strong>CONNECTED</strong> too.</li>
+    <li>Test it: type <em>"what time is it"</em> on your phone and tap <strong>SEND</strong>. AURON answers on the PC and on your phone.</li>
+  </ol>
+  <div class="callout tip"><strong>Next time:</strong> your phone stays paired. Just open the same address again (bookmark it or add it to your home screen) and it reconnects, even after AURON restarts. To talk instead of typing, tap the microphone on your phone's keyboard.</div>
+  <details class="explain"><summary>The QR code doesn't open, or the page never loads</summary>
+    <ul>
+      <li><strong>Same Wi-Fi?</strong> The phone must be on the same network as the PC. Turn off mobile data on the phone if it keeps switching.</li>
+      <li><strong>Firewall:</strong> close the QR window and click <strong>OPEN REMOTE CONTROL</strong> again, then click <strong>Yes</strong> on the Windows prompt.</li>
+      <li><strong>"Expired or already used":</strong> each QR works once, for 10 minutes. Click <strong>NEW KEY</strong> on the PC and scan again.</li>
+      <li><strong>Camera can't read it:</strong> type the address shown under the QR (like <code>http://192.168.1.5:8000</code>) into your phone's browser, then type the 6-letter key.</li>
+      <li><strong>Office or hotel Wi-Fi</strong> often blocks devices from seeing each other. Use your phone's hotspot for the PC instead.</li>
+    </ul>
+  </details>
+  <label class="done-check"><input type="checkbox" data-done="9"> I finished this step</label>
   <div class="celebrate" id="celebrate" hidden>🎉 <strong>You did it!</strong> AURON is installed. Try saying <em>"What's the weather today?"</em> or <em>"Open Notepad and type hello"</em>.</div>
 </section>
 
