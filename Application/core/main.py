@@ -1453,10 +1453,11 @@ from actions.food_nutrition import TOOL as _FOOD_NUTRITION_TOOL
 from actions.folder_organizer import TOOL as _FOLDER_ORGANIZER_TOOL
 from actions.pronunciation import TOOL as _PRONUNCIATION_TOOL
 from actions.video_player import TOOL as _VIDEO_PLAYER_TOOL
+from actions.quick_notes import TOOL as _QUICK_NOTES_TOOL
 _HANDLER_TOOLS = {t["name"]: t for t in (_SCREEN_AGENT_TOOL, _APP_CONTROL_TOOL, _PROJECT_CHECK_TOOL,
                                          _DESIGN_3D_TOOL, _FOOD_NUTRITION_TOOL, _FOLDER_ORGANIZER_TOOL,
                                          _KNOWLEDGE_GALAXY_TOOL, _PRONUNCIATION_TOOL,
-                                         _VIDEO_PLAYER_TOOL)}
+                                         _VIDEO_PLAYER_TOOL, _QUICK_NOTES_TOOL)}
 
 try:
     # HTTPS that also trusts certifi's roots, so a Windows certificate store that
@@ -2913,6 +2914,30 @@ class JarvisLive:
                 return await loop.run_in_executor(None, mouse_intents.handle, mouse_command)
         except Exception as mouse_error:
             print(f"[Mouse] fast command skipped: {mouse_error}")
+
+        # Quick notes: "remember this ...", "what did I ask you to remember?", "what's my note
+        # about X?", "forget my note about X". Saved with a timestamp in AURON's data folder and
+        # listed in Settings > Notes. While the Knowledge Galaxy is open (or its mic is focused),
+        # "remember that ..." stays a galaxy capture.
+        try:
+            from core import galaxy_intents, quick_notes
+            from core.galaxy_window import GalaxyWindow
+            galaxy_busy = GalaxyWindow.is_open() or galaxy_intents.has_focus()
+            notes_command = quick_notes.match(command, pending=quick_notes.take_pending())
+            if notes_command and galaxy_busy and notes_command["action"] == "save" \
+                    and re.match(r"^\W*(?:\w+\W+)?remember\s+that\b", command, re.IGNORECASE):
+                notes_command = None
+            if notes_command:
+                self.ui.write_log(f"SYS: Notes: {notes_command['action']}")
+                loop = asyncio.get_running_loop()
+                reply = await loop.run_in_executor(None, quick_notes.handle, notes_command)
+                try:
+                    self.ui.notes_changed()
+                except Exception:
+                    pass
+                return reply
+        except Exception as notes_error:
+            print(f"[Notes] fast command skipped: {notes_error}")
 
         # Knowledge Galaxy: "open knowledge galaxy", "ask my notes ...", "butler mode on" always;
         # "remember that ..." while it is open; the next sentence after its mic button.
@@ -4650,6 +4675,8 @@ class JarvisLive:
                 handler = _HANDLER_TOOLS[name]["handler"]
                 r = await loop.run_in_executor(None, lambda: handler(parameters=args, player=self.ui))
                 result = r or "Done."
+                if name == "quick_notes":
+                    self.ui.notes_changed()
 
             elif name == "iris_protocol":
                 result = await self._run_iris_protocol(apply=bool(args.get("apply")))
