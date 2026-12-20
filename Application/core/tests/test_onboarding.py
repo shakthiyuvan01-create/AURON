@@ -126,6 +126,21 @@ def test_ollama_status_never_raises(sandbox, monkeypatch):
     assert s["running"] is False and s["model"]
 
 
+def test_creator_stays_yuvan_for_other_users(sandbox):
+    up.save_profile({"name": "Praveen"})
+    assert up.personalize("Done, Yuvan.") == "Done, Praveen."
+    assert up.personalize("I was created by Yuvan.") == "I was created by Yuvan."
+    assert up.personalize("Yuvan built AURON for Yuvan.") == "Yuvan built AURON for Praveen."
+    assert up.personalize("My creator is Yuvan, Yuvan.") == "My creator is Yuvan, Praveen."
+    assert up.personalize("Yuvan is my creator.") == "Yuvan is my creator."
+    block = up.prompt_block()
+    assert "created by Yuvan" in block and "Praveen is the person using AURON" in block
+    assert "created by Yuvan" in up.personalize(block)
+    prompt = (up.Path(up.__file__).parent / "prompt.txt").read_text(encoding="utf-8")
+    assert "You were created by Yuvan" in up.personalize(prompt)
+    assert "(Yuvan built AURON)" in up.personalize(prompt)
+
+
 def test_validate_accepts_new_aq_key_format():
     new_key = "AQ.Ab8RN6" + "q" * 40
     assert not any("doesn't look right" in w for w in ob.validate_keys(new_key, "k", ""))

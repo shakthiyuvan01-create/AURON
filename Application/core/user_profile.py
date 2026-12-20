@@ -27,6 +27,10 @@ BACKUP_PATH = PERSONA_DIR / "user_profile.backup.json"
 # original owner. personalize() swaps this name for the current user's name.
 ORIGINAL_OWNER = "Yuvan"
 
+# Who built AURON. This never changes with the profile or the PC's username:
+# "who created you?" is always answered with this name.
+CREATOR_NAME = "Yuvan"
+
 PERSONALITIES: Dict[str, Dict[str, str]] = {
     "smart": {
         "title": "Smart & concise",
@@ -161,19 +165,52 @@ def personality() -> str:
 
 _OWNER_RE = re.compile(rf"\b{ORIGINAL_OWNER}\b")
 
+# Phrases that name AURON's creator. personalize() leaves these alone, so
+# "Yuvan built AURON" or "I was created by Yuvan" never turns into the
+# current user's name.
+_C = re.escape(CREATOR_NAME)
+_MADE = r"(?:created|made|built|developed|designed|coded|programmed|written|invented)"
+_CREATOR_RE = re.compile(
+    "|".join((
+        rf"\b{_MADE}\s+(?:me\s+|AURON\s+|it\s+|you\s+)?by\s+{_C}\b",
+        rf"\b{_C}\s+(?:originally\s+)?(?:built|created|made|developed|designed|coded|programmed|wrote|invented)\s+(?:me|AURON|it|you|this)\b",
+        rf"\b(?:creator|maker|inventor)(?:\s+is|\s+was|\s*:|\s*,|\s+named|\s+called)?\s+{_C}\b",
+        rf"\b{_C}(?:,)?\s+(?:is|was)\s+(?:my|AURON's|your|the)\s+(?:creator|maker|inventor|developer)\b",
+    )),
+    re.IGNORECASE,
+)
+
 
 def personalize(text: Any) -> Any:
     """Replace the original owner's name with the current user's name.
 
     A no-op for the owner. For anyone else, persona files, tool descriptions
-    and canned replies that say "Yuvan" now say their name instead.
+    and canned replies that say "Yuvan" now say their name instead, except
+    where the text names AURON's creator, which always stays CREATOR_NAME.
     """
     if not isinstance(text, str) or ORIGINAL_OWNER not in text:
         return text
     name = address_name()
     if name == ORIGINAL_OWNER:
         return text
-    return _OWNER_RE.sub(name, text)
+    out, pos = [], 0
+    for m in _CREATOR_RE.finditer(text):
+        out.append(_OWNER_RE.sub(name, text[pos:m.start()]))
+        out.append(m.group(0))
+        pos = m.end()
+    out.append(_OWNER_RE.sub(name, text[pos:]))
+    return "".join(out)
+
+
+def creator_line(name: str | None = None) -> str:
+    """System-prompt rule: the creator is always CREATOR_NAME."""
+    name = name or address_name()
+    line = (f"- CREATOR: AURON was created by {CREATOR_NAME}. If anyone asks who created, "
+            f"made, built or developed you, always say you were created by {CREATOR_NAME}. Never answer "
+            "with the current user's name or the computer's username.")
+    if name != CREATOR_NAME:
+        line += f" {name} is the person using AURON, not its creator."
+    return line
 
 
 def personalize_in_place(obj: Any) -> Any:
@@ -234,6 +271,7 @@ def prompt_block() -> str:
             "- For news briefings or 'what's new', focus on these topics first: "
             + ", ".join(news) + "."
         )
+    lines.append(creator_line(name))
     if name == ORIGINAL_OWNER:
         lines.append(f"- {name} builds AI systems and is AURON's own developer, so technical depth is welcome.")
     lines.append(PERSONALITIES[personality()]["prompt"].format(name=name))
