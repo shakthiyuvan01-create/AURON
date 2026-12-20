@@ -378,7 +378,7 @@ class OnboardingOverlay(QWidget):
             "Keys stay on this computer only. You can skip one and add it later "
             "in Settings.")
         have = ob.current_keys()
-        self._k_gem = _line("AIza…", secret=True)
+        self._k_gem = _line("AQ.…", secret=True)
         self._k_gem.setText(have.get("gemini", ""))
         self._field(lay, "GEMINI API KEY  (recommended)", self._k_gem, ob.GEMINI_KEY_URL,
                     "Powers AURON's live voice. Free from Google AI Studio.")
