@@ -110,14 +110,18 @@ def current_keys() -> Dict[str, str]:
     return keys
 
 
+# Google AI Studio now issues "AQ." auth keys; older keys start with "AIza".
+GEMINI_KEY_PREFIXES = ("AQ.", "AIza")
+
+
 def validate_keys(gemini: str, xkiro: str, other: str) -> List[str]:
     """Warnings (not errors) about the entered keys. Every key may be skipped."""
     warn: list[str] = []
     gemini, xkiro, other = gemini.strip(), xkiro.strip(), other.strip()
     if not gemini:
         warn.append("No Gemini key: live voice chat will not work until you add one.")
-    elif not gemini.startswith("AIza") or len(gemini) < 30:
-        warn.append("The Gemini key doesn't look right (it normally starts with 'AIza').")
+    elif not gemini.startswith(GEMINI_KEY_PREFIXES) or len(gemini) < 30:
+        warn.append("The Gemini key doesn't look right (it normally starts with 'AQ.' or 'AIza').")
     if not xkiro:
         warn.append("No Xkiro key: AURON loses its cloud fallback brain.")
     if not (gemini or xkiro or other):

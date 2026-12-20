@@ -2803,7 +2803,7 @@ class SetupOverlay(QWidget):
                                align=Qt.AlignmentFlag.AlignLeft))
         self._key_input = QLineEdit()
         self._key_input.setEchoMode(QLineEdit.EchoMode.Password)
-        self._key_input.setPlaceholderText("AIza…")
+        self._key_input.setPlaceholderText("AQ.…")
         self._key_input.setFont(_font(11))
         self._key_input.setFixedHeight(38)
         self._key_input.setStyleSheet(f"""
@@ -3894,8 +3894,8 @@ class SettingsOverlay(QWidget):
             "GEMINI",
             "Powers live voice, transcription and AURON's main brain. Keys stay on this PC."))
 
-        box, bl = self._make_field("key", "API KEY", "From Google AI Studio — starts with 'AIza'")
-        self._gem_key = self._secret(placeholder="AIza…")
+        box, bl = self._make_field("key", "API KEY", "From Google AI Studio — starts with 'AQ.' (older keys: 'AIza')")
+        self._gem_key = self._secret(placeholder="AQ.…")
         self._gem_test = self._ghost_btn("TEST KEY", 104)
         self._gem_test.clicked.connect(self._test_gemini)
         bl.addLayout(self._row(self._gem_key, self._gem_test))

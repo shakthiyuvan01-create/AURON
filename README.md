@@ -237,7 +237,7 @@ Gemini is Google's AI. Its key is free and powers AURON's live voice.
 2. Sign in with your Google (Gmail) account.
 3. If asked, accept the terms of service.
 4. Click **Create API key**. If it asks you to pick a Google Cloud project, choose **Create API key in new project** (or the default project).
-5. A long key that starts with **`AIza`** appears. Click **Copy**.
+5. A long key that starts with **`AQ.`** appears (older keys start with `AIza`; both work). Click **Copy**.
 6. Paste it into the **Gemini API key** field in AURON's welcome window (or **Settings → Providers** later).
 
 <!-- TODO: screenshot docs/images/gemini-create-key.png -->
@@ -438,7 +438,7 @@ Run **`Application\tools\Launch AURON (debug).bat`** and read the error in the b
 <details>
 <summary><b>"API key not valid", "quota exceeded" or "429" errors</b></summary>
 
-- Re-copy the key: no spaces before or after it. Gemini keys start with `AIza`.
+- Re-copy the key: no spaces before or after it. Gemini keys start with `AQ.` (or `AIza` for older keys).
 - Fix keys in **Settings → Providers**, or re-run **Settings → Profile → Reset onboarding**.
 - "Quota exceeded" or "429" means the free daily limit was reached. AURON switches to the next provider in `AI_PROVIDER_ORDER`. Add an Xkiro key or install Ollama so it always has a fallback.
 </details>

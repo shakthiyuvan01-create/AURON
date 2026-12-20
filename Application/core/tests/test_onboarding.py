@@ -124,3 +124,9 @@ def test_ollama_status_never_raises(sandbox, monkeypatch):
     monkeypatch.setenv("OLLAMA_URL", "http://127.0.0.1:9")
     s = ob.ollama_status(timeout=0.3)
     assert s["running"] is False and s["model"]
+
+
+def test_validate_accepts_new_aq_key_format():
+    new_key = "AQ.Ab8RN6" + "q" * 40
+    assert not any("doesn't look right" in w for w in ob.validate_keys(new_key, "k", ""))
+    assert any("doesn't look right" in w for w in ob.validate_keys("ABC" + "q" * 40, "k", ""))
