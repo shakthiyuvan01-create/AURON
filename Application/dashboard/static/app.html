@@ -2,170 +2,350 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>AURON Dashboard</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content">
+  <meta name="theme-color" content="#02050b">
+  <title>AURON Remote</title>
   <script src="/static/crypto.js"></script>
   <style>
-    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
     :root {
-      --bg:      #07090f;
-      --surface: rgba(255,255,255,0.04);
-      --border:  rgba(255,255,255,0.07);
-      --accent:  #6366f1;
-      --adim:    rgba(99,102,241,0.14);
-      --text:    #dde3ed;
-      --muted:   #5e6a7e;
-      --green:   #22c55e;
-      --gdim:    rgba(34,197,94,0.14);
+      --bg:      #02050b;
+      --bg2:     #061222;
+      --cyan:    #22d3ee;
+      --cyan-hi: #7df3ff;
+      --blue:    #2f7bff;
+      --violet:  #a855f7;
+      --gold:    #fbbf24;
+      --red:     #ff5a5a;
+      --green:   #2ee6a6;
+      --glass:   rgba(10, 32, 52, 0.42);
+      --glass2:  rgba(8, 22, 38, 0.72);
+      --line:    rgba(34, 211, 238, 0.22);
+      --line-hi: rgba(34, 211, 238, 0.55);
+      --text:    #d9f6ff;
+      --muted:   #5d8297;
+      --mono:    ui-monospace, 'SF Mono', 'Cascadia Mono', Consolas, 'Roboto Mono', monospace;
+      --rc:      var(--cyan);            /* reactor colour, set per state */
     }
     html, body {
       height: 100%; background: var(--bg); color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-      display: flex; flex-direction: column; overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overflow: hidden; overscroll-behavior: none;
     }
+    body {
+      display: flex; flex-direction: column;
+      background:
+        radial-gradient(120% 60% at 50% 0%, rgba(34,211,238,0.10), transparent 60%),
+        radial-gradient(90% 50% at 50% 110%, rgba(47,123,255,0.10), transparent 60%),
+        var(--bg);
+    }
+    /* HUD grid + scan lines + moving sweep */
+    .fx { position: fixed; inset: 0; pointer-events: none; z-index: 0; }
+    .fx-grid {
+      background-image:
+        linear-gradient(rgba(34,211,238,0.045) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(34,211,238,0.045) 1px, transparent 1px);
+      background-size: 28px 28px;
+      mask-image: radial-gradient(ellipse at 50% 30%, #000 30%, transparent 80%);
+      -webkit-mask-image: radial-gradient(ellipse at 50% 30%, #000 30%, transparent 80%);
+    }
+    .fx-scan { background: repeating-linear-gradient(0deg, rgba(0,0,0,0.18) 0 1px, transparent 1px 3px); opacity: .55; }
+    .fx-sweep::after {
+      content: ''; position: absolute; left: 0; right: 0; height: 140px; top: -140px;
+      background: linear-gradient(180deg, transparent, rgba(34,211,238,0.06), transparent);
+      animation: sweep 7s linear infinite;
+    }
+    @keyframes sweep { to { transform: translateY(calc(100vh + 140px)); } }
+    #particles { position: fixed; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 0; }
+    header, .core, main, .quick, footer { position: relative; z-index: 1; }
 
     /* ── HEADER ── */
     header {
       flex-shrink: 0; display: flex; align-items: center; gap: 10px;
-      padding: 12px 16px; border-bottom: 1px solid var(--border);
-      background: rgba(7,9,15,0.95);
+      padding: calc(10px + env(safe-area-inset-top)) 14px 10px;
+      border-bottom: 1px solid var(--line);
+      background: linear-gradient(180deg, rgba(2,5,11,0.92), rgba(2,5,11,0.55));
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
     }
-    .logo { font-size: 15px; font-weight: 700; letter-spacing: 6px; }
-    .logo em { color: var(--accent); font-style: normal; }
-    .pill {
-      display: flex; align-items: center; gap: 6px; padding: 4px 11px;
-      border-radius: 99px; background: var(--surface); border: 1px solid var(--border);
-      font-size: 10px; font-weight: 700; letter-spacing: 1.5px; text-transform: uppercase;
-      color: var(--muted); transition: all 0.3s;
+    header::after {
+      content: ''; position: absolute; left: 14px; bottom: -1px; width: 64px; height: 2px;
+      background: var(--cyan); box-shadow: 0 0 10px var(--cyan);
     }
-    .pill.on { background: var(--gdim); border-color: rgba(34,197,94,0.3); color: var(--green); }
-    .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); transition: background 0.3s; }
-    .pill.on .dot { background: var(--green); animation: blink 2s infinite; }
-    @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.4} }
+    .logo { font-size: 15px; font-weight: 800; letter-spacing: 6px; color: var(--cyan-hi);
+      text-shadow: 0 0 12px rgba(34,211,238,0.7); }
+    .logo small { display: block; font: 600 8px/1 var(--mono); letter-spacing: 3px; color: var(--muted); text-shadow: none; margin-top: 3px; }
     .spacer { flex: 1; }
-    .enc-badge {
-      font-size: 9px; font-weight: 700; letter-spacing: 1.5px; padding: 3px 8px;
-      border-radius: 4px; display: none;
+    .chip {
+      display: flex; align-items: center; gap: 6px; padding: 5px 10px; height: 26px;
+      border: 1px solid var(--line); border-radius: 4px; background: var(--glass);
+      font: 700 9.5px/1 var(--mono); letter-spacing: 1.6px; text-transform: uppercase; color: var(--muted);
+      clip-path: polygon(6px 0, 100% 0, 100% calc(100% - 6px), calc(100% - 6px) 100%, 0 100%, 0 6px);
+      transition: color .3s, border-color .3s, background .3s;
     }
-    .enc-badge.on  { display: block; background: rgba(34,197,94,0.1); border: 1px solid rgba(34,197,94,0.25); color: var(--green); }
-    .enc-badge.off { display: block; background: rgba(255,100,100,0.08); border: 1px solid rgba(255,100,100,0.2); color: #f87171; }
-    .url { font-size: 10px; font-family: monospace; color: var(--muted); padding: 4px 9px; background: var(--surface); border: 1px solid var(--border); border-radius: 6px; }
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); position: relative; }
+    .pill.on   { color: var(--green); border-color: rgba(46,230,166,0.45); background: rgba(46,230,166,0.08); }
+    .pill.on .dot { background: var(--green); box-shadow: 0 0 8px var(--green); }
+    .pill.on .dot::after { content: ''; position: absolute; inset: -4px; border-radius: 50%;
+      border: 1px solid var(--green); animation: ping 1.8s ease-out infinite; }
+    .pill.sleep { color: var(--gold); border-color: rgba(251,191,36,0.4); background: rgba(251,191,36,0.07); }
+    .pill.sleep .dot { background: var(--gold); box-shadow: 0 0 8px var(--gold); }
+    .pill.lost { color: var(--red); border-color: rgba(255,90,90,0.45); background: rgba(255,90,90,0.07); }
+    .pill.lost .dot { background: var(--red); animation: blink .8s steps(2) infinite; }
+    @keyframes ping { from { transform: scale(.6); opacity: 1; } to { transform: scale(1.8); opacity: 0; } }
+    @keyframes blink { 50% { opacity: .2; } }
+    .enc-badge { display: none; }
+    .enc-badge.on  { display: flex; color: var(--cyan); border-color: var(--line-hi); }
+    .enc-badge.off { display: flex; color: var(--red); border-color: rgba(255,90,90,0.4); }
+    .enc-badge svg { width: 11px; height: 11px; }
+
+    /* ── CORE PANEL (arc reactor + telemetry) ── */
+    .core {
+      flex-shrink: 0; display: flex; align-items: center; gap: 14px;
+      margin: 10px 12px 4px; padding: 10px 14px;
+      background: var(--glass); border: 1px solid var(--line); border-radius: 14px;
+      backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+      box-shadow: inset 0 1px 0 rgba(125,243,255,0.08), 0 10px 30px rgba(0,0,0,0.35);
+      transition: max-height .35s ease, padding .35s ease, margin .35s ease, opacity .3s;
+      max-height: 140px; overflow: hidden;
+    }
+    body.typing .core { max-height: 0; padding-top: 0; padding-bottom: 0; margin-top: 0; opacity: 0; border-width: 0; }
+    .reactor { position: relative; width: 92px; height: 92px; flex-shrink: 0; }
+    .reactor .glow { position: absolute; inset: 8px; border-radius: 50%;
+      background: radial-gradient(circle, var(--rc) 0%, transparent 68%); opacity: .35; filter: blur(6px);
+      animation: breathe 3.2s ease-in-out infinite; transition: background .5s; }
+    .reactor svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    .reactor circle { fill: none; stroke: var(--rc); transition: stroke .5s; transform-origin: 60px 60px; }
+    .r1 { stroke-width: 1;   stroke-dasharray: 2 5; opacity: .6; animation: spin 24s linear infinite; }
+    .r2 { stroke-width: 2;   stroke-dasharray: 70 14 24 14 40 14; opacity: .85; animation: spin 11s linear infinite reverse; }
+    .r3 { stroke-width: 1;   opacity: .35; }
+    .r4 { stroke-width: 8;   stroke-dasharray: 13.6 4; opacity: .9; animation: spin 18s linear infinite;
+          filter: drop-shadow(0 0 3px var(--rc)); }
+    .r-core { fill: var(--rc) !important; stroke: none !important; opacity: .95;
+      filter: drop-shadow(0 0 6px var(--rc)) drop-shadow(0 0 14px var(--rc)); animation: breathe 3.2s ease-in-out infinite; }
+    .r-hole { fill: #e9fdff !important; stroke: none !important; opacity: .9; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes breathe { 50% { opacity: .55; transform: scale(.96); } }
+    .reactor[data-state="thinking"] { --rc: var(--violet); }
+    .reactor[data-state="thinking"] .r2 { animation-duration: 2.2s; }
+    .reactor[data-state="thinking"] .r4 { animation-duration: 3s; }
+    .reactor[data-state="speaking"] { --rc: var(--gold); }
+    .reactor[data-state="speaking"] .glow, .reactor[data-state="speaking"] .r-core { animation-duration: .7s; }
+    .reactor[data-state="standby"]  { --rc: #4e7f96; }
+    .reactor[data-state="standby"] .r1, .reactor[data-state="standby"] .r2, .reactor[data-state="standby"] .r4 { animation-duration: 60s; }
+    .reactor[data-state="lost"] { --rc: var(--red); }
+    .reactor[data-state="lost"] .r-core, .reactor[data-state="lost"] .glow { animation: flicker 1.1s steps(3) infinite; }
+    @keyframes flicker { 30% { opacity: .2; } 60% { opacity: .9; } }
+
+    .tele { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 7px; }
+    .tele-state { font: 800 15px/1 var(--mono); letter-spacing: 3px; color: var(--rc-txt, var(--cyan-hi));
+      text-shadow: 0 0 10px currentColor; transition: color .4s; }
+    .tele-sub { font: 500 10.5px/1.3 var(--mono); color: var(--muted); letter-spacing: .5px;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .tele-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .stat { border-left: 2px solid var(--line-hi); padding: 2px 0 2px 7px; }
+    .stat b { display: block; font: 700 13px/1.1 var(--mono); color: var(--text); }
+    .stat span { font: 600 8px/1 var(--mono); letter-spacing: 1.5px; color: var(--muted); }
+    .bars { display: flex; gap: 2px; align-items: flex-end; height: 12px; }
+    .bars i { width: 3px; background: var(--line); border-radius: 1px; }
+    .bars i:nth-child(1){height:4px}.bars i:nth-child(2){height:7px}.bars i:nth-child(3){height:10px}.bars i:nth-child(4){height:12px}
+    .bars.on i { background: var(--green); box-shadow: 0 0 4px var(--green); }
 
     /* ── FEED ── */
-    main { flex: 1; overflow-y: auto; padding: 14px 16px 8px; display: flex; flex-direction: column; gap: 10px; }
-    main::-webkit-scrollbar { width: 3px; }
-    main::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
-    .msg { max-width: 82%; padding: 10px 14px; border-radius: 14px; font-size: 14px; line-height: 1.55; animation: pop 0.18s ease; }
-    @keyframes pop { from { opacity:0; transform:translateY(4px); } }
-    .msg-j   { align-self:flex-start; background:var(--adim);   border:1px solid rgba(99,102,241,0.18); border-bottom-left-radius:4px; }
-    .msg-u   { align-self:flex-end;   background:var(--surface); border:1px solid var(--border);        border-bottom-right-radius:4px; }
-    .msg-sys { align-self:center; font-size:11px; color:var(--muted); padding:2px 0; background:transparent; border:none; letter-spacing:0.3px; }
-    .lbl { font-size:9px; font-weight:700; letter-spacing:2px; text-transform:uppercase; opacity:0.45; margin-bottom:4px; }
-    .msg-j .lbl { color:var(--accent); }
-    .msg-u .lbl { color:var(--muted); text-align:right; }
+    main { flex: 1; overflow-y: auto; padding: 12px 12px 8px; display: flex; flex-direction: column; gap: 10px;
+      scroll-behavior: smooth; -webkit-overflow-scrolling: touch;
+      mask-image: linear-gradient(180deg, transparent 0, #000 14px, #000 calc(100% - 10px), transparent);
+      -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 14px, #000 calc(100% - 10px), transparent); }
+    main::-webkit-scrollbar { width: 2px; }
+    main::-webkit-scrollbar-thumb { background: var(--line-hi); }
+    .msg { position: relative; max-width: 86%; padding: 10px 13px 11px; font-size: 15px; line-height: 1.5;
+      animation: materialise .35s cubic-bezier(.2,.8,.2,1); word-wrap: break-word; }
+    @keyframes materialise { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } }
+    .lbl { display: flex; align-items: center; gap: 8px; margin-bottom: 5px;
+      font: 700 9px/1 var(--mono); letter-spacing: 2px; text-transform: uppercase; }
+    .lbl time { font-weight: 500; letter-spacing: 1px; color: var(--muted); }
+    .msg-j {
+      align-self: flex-start; background: linear-gradient(135deg, rgba(34,211,238,0.12), rgba(10,32,52,0.5));
+      border: 1px solid var(--line); border-left: 2px solid var(--cyan); border-radius: 2px 12px 12px 12px;
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+      box-shadow: -4px 0 18px -8px var(--cyan);
+    }
+    .msg-j .lbl { color: var(--cyan); }
+    .msg-j .lbl::before { content: ''; width: 6px; height: 6px; background: var(--cyan); transform: rotate(45deg); box-shadow: 0 0 6px var(--cyan); }
+    .msg-u {
+      align-self: flex-end; background: linear-gradient(135deg, rgba(47,123,255,0.20), rgba(47,123,255,0.07));
+      border: 1px solid rgba(47,123,255,0.35); border-radius: 12px 2px 12px 12px;
+    }
+    .msg-u .lbl { color: #8fb4ff; justify-content: flex-end; }
+    /* corner brackets */
+    .msg-j::after, .msg-u::after { content: ''; position: absolute; width: 10px; height: 10px; bottom: -1px; }
+    .msg-j::after { right: -1px; border-right: 2px solid var(--line-hi); border-bottom: 2px solid var(--line-hi); border-radius: 0 0 12px 0; }
+    .msg-u::after { left: -1px; border-left: 2px solid rgba(47,123,255,0.7); border-bottom: 2px solid rgba(47,123,255,0.7); border-radius: 0 0 0 12px; }
+    .msg-sys { align-self: center; max-width: 94%; text-align: center; padding: 3px 10px;
+      font: 500 10.5px/1.45 var(--mono); color: var(--muted); letter-spacing: .4px; }
+    .msg-sys::before { content: '// '; color: var(--cyan); opacity: .7; }
+    .typing-ind { align-self: flex-start; display: none; gap: 5px; padding: 10px 14px; border: 1px solid rgba(168,85,247,0.35);
+      border-left: 2px solid var(--violet); border-radius: 2px 12px 12px 12px; background: rgba(168,85,247,0.08);
+      font: 700 9px/1 var(--mono); letter-spacing: 2px; color: var(--violet); align-items: center; }
+    .typing-ind.show { display: flex; }
+    .typing-ind i { width: 5px; height: 5px; background: var(--violet); border-radius: 50%; animation: hop 1s infinite; }
+    .typing-ind i:nth-child(3){animation-delay:.15s}.typing-ind i:nth-child(4){animation-delay:.3s}
+    @keyframes hop { 50% { transform: translateY(-4px); opacity: .4; } }
 
     /* ── FILE CARD ── */
     .msg-file {
-      align-self: flex-end;
-      background: var(--surface); border: 1px solid var(--border);
-      border-radius: 14px; border-bottom-right-radius: 4px;
-      padding: 11px 14px; display: flex; align-items: center; gap: 12px;
-      max-width: 82%; animation: pop 0.18s ease;
+      align-self: flex-end; position: relative; display: flex; align-items: center; gap: 12px; max-width: 88%;
+      padding: 11px 13px; border: 1px solid var(--line); border-radius: 12px 2px 12px 12px;
+      background: var(--glass2); animation: materialise .35s ease;
     }
-    .fc-icon { font-size: 26px; flex-shrink: 0; }
+    .fc-icon { width: 40px; height: 46px; flex-shrink: 0; position: relative; display: grid; place-items: end center;
+      padding-bottom: 7px; border: 1px solid var(--line-hi); border-radius: 3px;
+      clip-path: polygon(0 0, 70% 0, 100% 26%, 100% 100%, 0 100%);
+      background: linear-gradient(180deg, rgba(34,211,238,0.14), rgba(34,211,238,0.02));
+      font: 800 9px/1 var(--mono); letter-spacing: .5px; color: var(--cyan-hi); }
     .fc-meta { flex: 1; min-width: 0; }
-    .fc-lbl  { font-size:9px; font-weight:700; letter-spacing:2px; text-transform:uppercase; opacity:0.45; color:var(--muted); margin-bottom:4px; }
-    .fc-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .fc-size { font-size: 11px; color: var(--muted); margin-top: 2px; }
-    .fc-bar-wrap { height: 3px; background: var(--border); border-radius: 2px; margin-top: 7px; overflow: hidden; }
-    .fc-bar { height: 100%; width: 0%; background: var(--accent); border-radius: 2px; transition: width 0.12s linear; }
-    .fc-status { font-size: 10px; font-weight: 700; letter-spacing: 1px; flex-shrink: 0; color: var(--muted); }
-    .fc-status.done { color: var(--green); }
-    .fc-status.err  { color: #f87171; }
-    .fc-dl { display:block; margin-top:6px; font-size:11px; color:var(--accent); text-decoration:none; font-weight:600; }
-    .fc-dl:hover { opacity: 0.8; }
+    .fc-lbl  { font: 700 9px/1 var(--mono); letter-spacing: 2px; text-transform: uppercase; color: var(--muted); margin-bottom: 5px; }
+    .fc-name { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .fc-size { font: 500 11px/1.3 var(--mono); color: var(--muted); margin-top: 2px; }
+    .fc-bar-wrap { height: 3px; background: rgba(34,211,238,0.1); margin-top: 8px; overflow: hidden; }
+    .fc-bar { height: 100%; width: 0%; background: var(--cyan); box-shadow: 0 0 8px var(--cyan); transition: width .12s linear; }
+    .fc-status { font: 800 11px/1 var(--mono); letter-spacing: 1px; flex-shrink: 0; color: var(--cyan); }
+    .fc-status.done { color: var(--green); text-shadow: 0 0 8px var(--green); }
+    .fc-status.err  { color: var(--red); }
+    .fc-dl { display: inline-block; margin-top: 8px; padding: 5px 9px; border: 1px solid var(--line-hi); border-radius: 4px;
+      font: 700 10px/1 var(--mono); letter-spacing: 1px; color: var(--cyan); text-decoration: none; text-transform: uppercase; }
 
-    /* ── FOOTER ── */
-    footer { flex-shrink:0; padding:10px 14px; border-top:1px solid var(--border); background:rgba(7,9,15,0.95); display:flex; gap:8px; align-items:center; }
-    #inp { flex:1; padding:11px 14px; background:var(--surface); border:1.5px solid var(--border); border-radius:12px; color:var(--text); font-size:14px; outline:none; transition:border-color 0.15s; }
-    #inp:focus { border-color: var(--accent); }
-    #inp::placeholder { color: var(--muted); }
-    .btn { padding:11px 15px; border:none; border-radius:12px; font-size:11px; font-weight:700; letter-spacing:1.5px; cursor:pointer; transition:opacity 0.15s,transform 0.1s; }
-    .btn:active { transform: scale(0.96); }
-    .btn:hover  { opacity: 0.82; }
-    .btn-send { background: var(--accent); color: #fff; }
-    .btn-check { background: var(--surface); border: 1px solid var(--border); color: var(--muted); }
-    .btn-wake { background:var(--surface); border:1px solid var(--border); color:var(--muted); display:none; }
-    .btn-wake.show { display:block; color:var(--green); border-color:rgba(34,197,94,0.35); }
-    .btn-attach {
-      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
-      padding: 11px 13px; font-size: 16px; line-height: 1; border-radius: 12px;
-      cursor: pointer; transition: opacity 0.15s, transform 0.1s; display: flex;
-      align-items: center; justify-content: center; flex-shrink: 0;
+    /* ── QUICK COMMANDS ── */
+    .quick { flex-shrink: 0; display: flex; gap: 8px; overflow-x: auto; padding: 4px 12px 8px; scrollbar-width: none; }
+    .quick::-webkit-scrollbar { display: none; }
+    .q {
+      flex-shrink: 0; display: flex; align-items: center; gap: 7px; height: 36px; padding: 0 13px;
+      border: 1px solid var(--line); background: var(--glass); color: var(--text); cursor: pointer;
+      font: 700 10px/1 var(--mono); letter-spacing: 1.5px; text-transform: uppercase;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      transition: background .15s, border-color .15s, transform .1s;
     }
-    .btn-attach:hover  { opacity: 0.82; border-color: var(--accent); color: var(--accent); }
-    .btn-attach:active { transform: scale(0.96); }
+    .q svg { width: 14px; height: 14px; color: var(--cyan); }
+    .q:active { transform: scale(.95); background: rgba(34,211,238,0.18); border-color: var(--cyan); }
+    .btn-wake { display: none; color: var(--gold); border-color: rgba(251,191,36,0.5); background: rgba(251,191,36,0.09); }
+    .btn-wake svg { color: var(--gold); }
+    .btn-wake.show { display: flex; animation: wakepulse 1.6s ease-in-out infinite; }
+    @keyframes wakepulse { 50% { box-shadow: 0 0 16px rgba(251,191,36,0.5) inset; } }
 
-    /* ── MIC BUTTON ── */
-    #mic-btn {
-      background: var(--surface); border: 1px solid var(--border); color: var(--muted);
-      padding: 11px 13px; font-size: 16px; line-height: 1; border-radius: 12px;
-      cursor: pointer; transition: opacity 0.15s, transform 0.1s, background 0.2s, border-color 0.2s;
-      display: flex; align-items: center; justify-content: center; flex-shrink: 0;
+    /* ── COMMAND DECK ── */
+    footer {
+      flex-shrink: 0; display: flex; gap: 8px; align-items: center;
+      padding: 10px 12px calc(10px + env(safe-area-inset-bottom));
+      border-top: 1px solid var(--line);
+      background: linear-gradient(0deg, rgba(2,5,11,0.95), rgba(2,5,11,0.7));
+      backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
     }
-    #mic-btn:hover  { opacity: 0.82; border-color: var(--accent); color: var(--accent); }
-    #mic-btn:active { transform: scale(0.96); }
-    #mic-btn.recording {
-      background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.45); color: #ef4444;
-      animation: mic-pulse 1s ease-in-out infinite;
+    footer::before { content: ''; position: absolute; top: -1px; left: 50%; width: 90px; height: 2px; margin-left: -45px;
+      background: var(--cyan); box-shadow: 0 0 10px var(--cyan); }
+    .field { flex: 1; min-width: 0; position: relative; }
+    #inp {
+      width: 100%; height: 48px; padding: 0 14px 0 30px; font-size: 16px; color: var(--text);
+      background: rgba(6,18,34,0.8); border: 1px solid var(--line); border-radius: 24px; outline: none;
+      caret-color: var(--cyan); transition: border-color .2s, box-shadow .2s;
     }
-    #mic-btn.unsupported { opacity: 0.3; cursor: not-allowed; }
-    .btn-attach svg, #mic-btn svg { width: 18px; height: 18px; }
-    #inp { min-width: 0; }
-
-    /* ── PHONE ── */
-    @media (max-width: 560px) {
-      header { gap: 8px; padding: 10px 12px; }
-      .logo { font-size: 14px; letter-spacing: 4px; }
-      .url, .enc-badge { display: none; }
-      footer { padding: 8px 10px calc(8px + env(safe-area-inset-bottom)); gap: 6px; flex-wrap: wrap; }
-      #inp { flex: 1 1 100%; order: -1; font-size: 16px; }
-      .btn { padding: 11px 12px; }
-      .btn-send { flex: 1; }
-      .msg { max-width: 92%; }
+    #inp::placeholder { color: var(--muted); font: 500 12px var(--mono); letter-spacing: 1px; }
+    #inp:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34,211,238,0.12), 0 0 18px rgba(34,211,238,0.18); }
+    .field > svg { position: absolute; left: 12px; top: 50%; width: 14px; height: 14px; margin-top: -7px;
+      color: var(--cyan); filter: drop-shadow(0 0 4px var(--cyan)); pointer-events: none; }
+    .q:focus-visible, .rbtn:focus-visible, .fc-dl:focus-visible { outline: 2px solid var(--cyan-hi); outline-offset: 2px; }
+    .fc-status svg { width: 16px; height: 16px; display: block; }
+    .fc-dl svg { width: 11px; height: 11px; vertical-align: -1px; margin-right: 4px; }
+    .rbtn {
+      width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+      border: 1px solid var(--line); background: var(--glass); color: var(--cyan);
+      transition: transform .1s, background .15s, border-color .15s;
     }
-    @keyframes mic-pulse { 0%,100%{opacity:1;transform:scale(1)} 50%{opacity:0.65;transform:scale(0.97)} }
+    .rbtn svg { width: 19px; height: 19px; }
+    .rbtn:active { transform: scale(.92); background: rgba(34,211,238,0.18); border-color: var(--cyan); }
+    .btn-send {
+      width: 52px; height: 52px; border: none; color: #021018;
+      background: radial-gradient(circle at 50% 40%, #b8fbff, var(--cyan) 55%, #0891b2);
+      box-shadow: 0 0 0 3px rgba(34,211,238,0.18), 0 0 22px rgba(34,211,238,0.55);
+    }
+    .btn-send svg { width: 22px; height: 22px; }
+    .btn-send:active { background: radial-gradient(circle, #e6feff, var(--cyan)); }
+    #mic-btn.recording { color: var(--red); border-color: var(--red); animation: blink 1s infinite; }
+    #mic-btn.unsupported { opacity: .3; }
 
     /* ── TOAST ── */
     #toast {
-      position:fixed; top:66px; left:50%; transform:translateX(-50%) translateY(-8px);
-      background:rgba(34,197,94,0.16); border:1px solid rgba(34,197,94,0.4);
-      color:var(--green); font-size:12px; font-weight:700; letter-spacing:1px;
-      padding:7px 18px; border-radius:99px;
-      opacity:0; transition:opacity 0.22s,transform 0.22s;
-      pointer-events:none; white-space:nowrap;
+      position: fixed; z-index: 10; bottom: calc(132px + env(safe-area-inset-bottom)); left: 50%;
+      transform: translateX(-50%) translateY(10px); opacity: 0; pointer-events: none; white-space: nowrap;
+      padding: 8px 16px; border: 1px solid var(--cyan); background: rgba(2,14,24,0.92); color: var(--cyan-hi);
+      font: 700 11px/1 var(--mono); letter-spacing: 1.5px; text-transform: uppercase;
+      clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+      box-shadow: 0 0 20px rgba(34,211,238,0.35); transition: opacity .22s, transform .22s;
     }
-    #toast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    @media (min-width: 700px) {
+      body > header, .core, main, .quick, footer { width: 100%; max-width: 680px; margin-left: auto; margin-right: auto; }
+      .core { width: calc(100% - 24px); }
+    }
+    @media (max-height: 560px) { .core { display: none; } }
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation-duration: 0s !important; animation-iteration-count: 1 !important; }
+      #particles { display: none; }
+    }
   </style>
 </head>
 <body>
-  <div id="toast"></div>
+  <div class="fx fx-grid"></div>
+  <canvas id="particles" aria-hidden="true"></canvas>
+  <div class="fx fx-scan"></div>
+  <div class="fx fx-sweep"></div>
+  <div id="toast" role="status" aria-live="polite"></div>
+
   <header>
-    <div class="logo"><em>A</em>URON</div>
-    <div class="pill" id="pill"><span class="dot"></span><span id="st">Connecting</span></div>
-    <div class="enc-badge" id="enc">AES-256</div>
+    <div class="logo">AURON<small>REMOTE&nbsp;LINK</small></div>
     <div class="spacer"></div>
-    <div class="url">__IP__:__PORT__</div>
+    <div class="chip enc-badge" id="enc"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg><span id="enc-t">AES-256</span></div>
+    <div class="chip pill" id="pill"><span class="dot"></span><span id="st">Linking</span></div>
   </header>
-  <main id="feed"></main>
+
+  <section class="core" aria-label="AURON status">
+    <div class="reactor" id="reactor" data-state="standby">
+      <div class="glow"></div>
+      <svg viewBox="0 0 120 120" aria-hidden="true">
+        <circle class="r1" cx="60" cy="60" r="57"/>
+        <circle class="r2" cx="60" cy="60" r="48"/>
+        <circle class="r3" cx="60" cy="60" r="38"/>
+        <circle class="r4" cx="60" cy="60" r="28"/>
+        <circle class="r-core" cx="60" cy="60" r="15"/>
+        <circle class="r-hole" cx="60" cy="60" r="6"/>
+      </svg>
+    </div>
+    <div class="tele">
+      <div class="tele-state" id="tele-state">LINKING</div>
+      <div class="tele-sub" id="tele-sub">Handshake with __IP__:__PORT__</div>
+      <div class="tele-grid">
+        <div class="stat"><b id="t-up">00:00</b><span>UPLINK</span></div>
+        <div class="stat"><b id="t-cmd">0</b><span>CMDS</span></div>
+        <div class="stat"><b id="t-lat">--</b><span>RESP</span></div>
+      </div>
+    </div>
+  </section>
+
+  <main id="feed" aria-live="polite"></main>
+
+  <nav class="quick" aria-label="Quick commands">
+    <button class="q btn-wake" id="wake" onclick="doWake()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18.36 6.64a9 9 0 1 1-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>Wake AURON</button>
+    <button class="q" onclick="doCheck()" title="Run the Iris protocol health check (dry run)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>Diagnostics</button>
+    <button class="q" onclick="quick('what is my system status')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>System</button>
+    <button class="q" onclick="quick('what is the weather today')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17.5 19H9a7 7 0 1 1 6.71-9h1.79a4.5 4.5 0 1 1 0 9z"/></svg>Weather</button>
+    <button class="q" onclick="quick('give me my daily briefing')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4h16v16H4z"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>Briefing</button>
+  </nav>
+
   <footer>
-    <input id="inp" placeholder="Send a command to AURON…" autocomplete="off">
-    <label class="btn-attach" for="file-inp" title="Send a file to the PC" aria-label="Send a file to the PC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></label>
+    <label class="rbtn btn-attach" for="file-inp" title="Send a file to the PC" aria-label="Send a file to the PC"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg></label>
     <input type="file" id="file-inp" multiple accept="*/*" style="display:none">
-    <button id="mic-btn" onclick="doMic()" title="Speak a command" aria-label="Speak a command"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>
-    <button class="btn btn-wake" id="wake" onclick="doWake()">WAKE</button>
-    <button class="btn btn-check" onclick="doCheck()" title="Run the Iris protocol health check (dry run)">CHECK</button>
-    <button class="btn btn-send" onclick="doSend()">SEND</button>
+    <div class="field"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><input id="inp" placeholder="COMMAND AURON…" autocomplete="off" enterkeyhint="send"></div>
+    <button class="rbtn" id="mic-btn" onclick="doMic()" title="Speak a command" aria-label="Speak a command"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M19 10v1a7 7 0 0 1-14 0v-1"/><line x1="12" y1="18" x2="12" y2="22"/></svg></button>
+    <button class="rbtn btn-send" onclick="doSend()" title="Send" aria-label="Send command"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
   </footer>
 
   <script>
@@ -213,15 +393,46 @@
 
     const _encReady = _sessionKey ? _initCrypto(_sessionKey) : false;
     const encBadge  = document.getElementById('enc');
-    if (_encReady) { encBadge.className = 'enc-badge on'; }
-    else           { encBadge.className = 'enc-badge off'; encBadge.textContent = 'NO ENC'; }
+    if (_encReady) { encBadge.className = 'chip enc-badge on'; }
+    else           { encBadge.className = 'chip enc-badge off'; document.getElementById('enc-t').textContent = 'NO ENC'; }
+
+    // ── HUD state: reactor + telemetry ────────────────────────────────────────
+    const feed    = document.getElementById('feed');
+    const pill    = document.getElementById('pill');
+    const stTxt   = document.getElementById('st');
+    const wake    = document.getElementById('wake');
+    const reactor = document.getElementById('reactor');
+    const teleSt  = document.getElementById('tele-state');
+    const teleSub = document.getElementById('tele-sub');
+    const STATES = {
+      online:   ['ONLINE',     'Standing by for your command',      '#7df3ff'],
+      standby:  ['STANDBY',    'AURON is asleep. Tap Wake AURON.',   '#8fb3c4'],
+      thinking: ['PROCESSING', 'Working on your command…',           '#c99bff'],
+      speaking: ['RESPONDING', 'Incoming transmission',             '#ffd66b'],
+      lost:     ['LINK LOST',  'Re-establishing link…',             '#ff8a8a'],
+      linking:  ['LINKING',    'Handshake with __IP__:__PORT__',     '#7df3ff'],
+    };
+    let _awake = true, _linked = false, _hudState = 'linking', _speakTimer = null;
+    function hud(state) {
+      _hudState = state;
+      const [label, sub, col] = STATES[state];
+      reactor.dataset.state = state === 'linking' ? 'standby' : state;
+      teleSt.textContent = label; teleSt.style.color = col; teleSub.textContent = sub;
+    }
+    function _restState() { return !_linked ? 'lost' : (_awake ? 'online' : 'standby'); }
+
+    let _upStart = null, _cmds = 0, _sentAt = 0;
+    setInterval(() => {
+      if (!_upStart) return;
+      const s = Math.floor((Date.now() - _upStart) / 1000);
+      const h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, ss = s % 60;
+      document.getElementById('t-up').textContent =
+        (h ? h + ':' + String(m).padStart(2, '0') : String(m).padStart(2, '0')) + ':' + String(ss).padStart(2, '0');
+    }, 1000);
+
+    function _setPill(cls, text) { pill.className = 'chip pill ' + cls; stTxt.textContent = text; }
 
     // ── WebSocket ─────────────────────────────────────────────────────────────
-    const feed  = document.getElementById('feed');
-    const pill  = document.getElementById('pill');
-    const stTxt = document.getElementById('st');
-    const wake  = document.getElementById('wake');
-
     const _wsProto = location.protocol === 'https:' ? 'wss' : 'ws';
     const _wsUrl   = `${_wsProto}://${location.host}/ws?token=${encodeURIComponent(_authToken)}`;
     let ws = null, _wsTries = 0, _wsWasOpen = false;
@@ -229,13 +440,16 @@
     function _connectWs() {
       ws = new WebSocket(_wsUrl);
       ws.onopen = () => {
-        _wsTries = 0;
-        pill.className = 'pill on'; stTxt.textContent = 'Connected';
-        if (!_wsWasOpen) { sys('Remote session active.'); toast('Connected to AURON'); }
+        _wsTries = 0; _linked = true;
+        if (!_upStart) _upStart = Date.now();
+        _setPill(_awake ? 'on' : 'sleep', _awake ? 'Linked' : 'Asleep');
+        hud(_restState());
+        if (!_wsWasOpen) { sys('Secure uplink established.'); toast('Link established'); }
         _wsWasOpen = true;
       };
       ws.onclose = (e) => {
-        pill.className = 'pill'; stTxt.textContent = 'Reconnecting';
+        _linked = false;
+        _setPill('lost', 'Offline'); hud('lost'); _typing(false);
         // 4001: AURON restarted and forgot this session; the login page
         // signs this paired phone back in on its own.
         if (e.code === 4001) { sessionStorage.removeItem('auron_token'); location.replace('/login'); return; }
@@ -256,50 +470,67 @@
     if (_authToken) _connectWs();
 
     function setStatus(s) {
-      if (s === 'active') {
-        pill.className = 'pill on'; stTxt.textContent = 'Active'; wake.classList.remove('show');
-      } else {
-        pill.className = 'pill'; stTxt.textContent = 'Sleeping'; wake.classList.add('show');
-      }
+      _awake = (s === 'active');
+      if (_awake) { wake.classList.remove('show'); }
+      else        { wake.classList.add('show'); }
+      if (_linked) _setPill(_awake ? 'on' : 'sleep', _awake ? 'Linked' : 'Asleep');
+      if (_hudState !== 'thinking' && _hudState !== 'speaking') hud(_restState());
     }
+
+    function _now() {
+      const d = new Date();
+      return [d.getHours(), d.getMinutes(), d.getSeconds()].map(n => String(n).padStart(2, '0')).join(':');
+    }
+
+    // "AURON is working" indicator, shown between a command and its reply.
+    const _typingEl = document.createElement('div');
+    _typingEl.className = 'typing-ind';
+    _typingEl.innerHTML = 'PROCESSING<i></i><i></i><i></i>';
+    function _typing(on) {
+      _typingEl.classList.toggle('show', on);
+      if (on) { feed.appendChild(_typingEl); _scroll(); }
+    }
+    function _scroll() { feed.scrollTop = feed.scrollHeight; }
 
     function append(speaker, text) {
       const d = document.createElement('div');
       if (speaker === 'jarvis') {
         d.className = 'msg msg-j';
-        d.innerHTML = `<div class="lbl">AURON</div>${esc(text)}`;
+        d.innerHTML = `<div class="lbl">AURON<time>${_now()}</time></div>${esc(text)}`;
+        _typing(false);
+        if (_sentAt) {
+          const ms = Date.now() - _sentAt; _sentAt = 0;
+          document.getElementById('t-lat').textContent = ms < 1000 ? ms + 'ms' : (ms / 1000).toFixed(1) + 's';
+        }
+        hud('speaking');
+        clearTimeout(_speakTimer);
+        _speakTimer = setTimeout(() => hud(_restState()), 1800);
       } else {
         d.className = 'msg msg-u';
-        d.innerHTML = `<div class="lbl">You</div>${esc(text)}`;
+        d.innerHTML = `<div class="lbl"><time>${_now()}</time>YOU</div>${esc(text)}`;
       }
-      feed.appendChild(d);
-      feed.scrollTop = feed.scrollHeight;
+      feed.insertBefore(d, _typingEl.parentNode === feed ? _typingEl : null);
+      _scroll();
     }
 
     function sys(text) {
       const d = document.createElement('div');
       d.className = 'msg msg-sys'; d.textContent = text;
-      feed.appendChild(d); feed.scrollTop = feed.scrollHeight;
+      feed.insertBefore(d, _typingEl.parentNode === feed ? _typingEl : null); _scroll();
     }
 
     function esc(s) {
-      return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
     }
 
     // ── File helpers ──────────────────────────────────────────────────────────
     function _fileIcon(name) {
-      const ext = (name.split('.').pop() || '').toLowerCase();
-      if (['jpg','jpeg','png','gif','webp','heic','heif','avif','bmp','svg'].includes(ext)) return '🖼️';
-      if (['mp4','mov','avi','mkv','webm','m4v','3gp'].includes(ext))                       return '🎬';
-      if (['mp3','m4a','wav','flac','aac','ogg','opus'].includes(ext))                      return '🎵';
-      if (['pdf'].includes(ext))                                                             return '📋';
-      if (['doc','docx','txt','md','rtf','odt'].includes(ext))                              return '📝';
-      if (['xls','xlsx','csv','ods'].includes(ext))                                         return '📊';
-      if (['ppt','pptx','odp'].includes(ext))                                               return '📑';
-      if (['zip','rar','7z','tar','gz','bz2','xz'].includes(ext))                          return '📦';
-      if (['apk','exe','dmg','deb','rpm','msi'].includes(ext))                              return '⚙️';
-      return '📎';
+      const ext = (name.includes('.') ? name.split('.').pop() : '').toUpperCase();
+      return esc(ext && ext.length <= 4 ? ext : 'FILE');
     }
+
+    const ICON_OK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-label="Done"><path d="M5 12l5 5L20 7"/></svg>';
+    const ICON_DL = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v12M6 10l6 6 6-6M5 20h14"/></svg>';
 
     function _fmtSize(bytes) {
       if (bytes < 1024)             return bytes + ' B';
@@ -312,23 +543,23 @@
     function _uploadFile(file) {
       const id = 'fc_' + Date.now() + '_' + Math.random().toString(36).slice(2);
 
-      // Create file card in feed
       const card = document.createElement('div');
       card.className = 'msg-file';
       card.id = id;
       card.innerHTML = `
         <div class="fc-icon">${_fileIcon(file.name)}</div>
         <div class="fc-meta">
-          <div class="fc-lbl">Sending</div>
+          <div class="fc-lbl">Transmitting</div>
           <div class="fc-name">${esc(file.name)}</div>
           <div class="fc-size">${_fmtSize(file.size)}</div>
           <div class="fc-bar-wrap"><div class="fc-bar" id="${id}_bar"></div></div>
         </div>
         <div class="fc-status" id="${id}_st">0%</div>
       `;
-      feed.appendChild(card);
-      feed.scrollTop = feed.scrollHeight;
+      feed.insertBefore(card, _typingEl.parentNode === feed ? _typingEl : null);
+      _scroll();
 
+      _ownUploads.push(file.size);
       const xhr = new XMLHttpRequest();
       xhr.open('POST', '/api/upload');
       xhr.setRequestHeader('Authorization', `Bearer ${_authToken}`);
@@ -352,21 +583,23 @@
           try { savedName = JSON.parse(xhr.responseText).name || file.name; } catch {}
           const dlUrl = `/uploads/${encodeURIComponent(savedName)}?token=${encodeURIComponent(_authToken)}`;
           if (bar)  { bar.style.width = '100%'; bar.style.background = 'var(--green)'; }
-          if (st)   { st.textContent = '✓'; st.className = 'fc-status done'; }
-          if (lbl)  lbl.textContent = 'Sent';
+          if (st)   { st.innerHTML = ICON_OK; st.className = 'fc-status done'; }
+          if (lbl)  lbl.textContent = 'Delivered to PC';
           if (meta) meta.insertAdjacentHTML('beforeend',
-            `<a class="fc-dl" href="${dlUrl}" download="${esc(savedName)}">⬇ Download back</a>`);
-          toast('File sent!');
+            `<a class="fc-dl" href="${dlUrl}" download="${esc(savedName)}">${ICON_DL}Download back</a>`);
+          toast('File delivered');
         } else {
+          _forgetUpload(file.size);
           let errMsg = 'Upload failed';
           try { errMsg = JSON.parse(xhr.responseText).error || errMsg; } catch {}
-          if (bar) bar.style.background = '#f87171';
+          if (bar) bar.style.background = 'var(--red)';
           if (st)  { st.textContent = 'ERR'; st.className = 'fc-status err'; }
           if (lbl) lbl.textContent = errMsg;
         }
       };
 
       xhr.onerror = () => {
+        _forgetUpload(file.size);
         const st  = document.getElementById(`${id}_st`);
         const lbl = card.querySelector('.fc-lbl');
         if (st)  { st.textContent = 'ERR'; st.className = 'fc-status err'; }
@@ -378,27 +611,32 @@
       xhr.send(fd);
     }
 
-    // File received by another WebSocket client (e.g., second open tab)
+    // File received by another WebSocket client (e.g., second open tab).
+    // This phone's own uploads already have a card, so skip their echo
+    // (it arrives before the upload request returns, so match on size).
+    const _ownUploads = [];
+    function _forgetUpload(size) { const i = _ownUploads.indexOf(size); if (i !== -1) _ownUploads.splice(i, 1); }
     function _onFileReceived(m) {
+      const own = _ownUploads.indexOf(m.size);
+      if (own !== -1) { _ownUploads.splice(own, 1); return; }
       const dlUrl = `/uploads/${encodeURIComponent(m.name)}?token=${encodeURIComponent(_authToken)}`;
       const card  = document.createElement('div');
       card.className = 'msg-file';
       card.innerHTML = `
         <div class="fc-icon">${_fileIcon(m.name)}</div>
         <div class="fc-meta">
-          <div class="fc-lbl">Received</div>
+          <div class="fc-lbl">Received on PC</div>
           <div class="fc-name">${esc(m.name)}</div>
           <div class="fc-size">${_fmtSize(m.size)}</div>
-          <a class="fc-dl" href="${dlUrl}" download="${esc(m.name)}">⬇ Download</a>
+          <a class="fc-dl" href="${dlUrl}" download="${esc(m.name)}">${ICON_DL}Download</a>
         </div>
-        <div class="fc-status done">✓</div>
+        <div class="fc-status done">${ICON_OK}</div>
       `;
-      feed.appendChild(card);
-      feed.scrollTop = feed.scrollHeight;
-      toast('File received on computer!');
+      feed.insertBefore(card, _typingEl.parentNode === feed ? _typingEl : null);
+      _scroll();
+      toast('File received on PC');
     }
 
-    // File input change handler
     document.getElementById('file-inp').addEventListener('change', function () {
       Array.from(this.files).forEach(_uploadFile);
       this.value = ''; // reset so the same file can be re-sent
@@ -413,6 +651,8 @@
       sendText(txt);
     }
 
+    function quick(txt) { sendText(txt); }
+
     function doCheck() {
       sys('Starting the Iris protocol health check. Fixes are proposed, not applied.');
       sendText('do iris protocol');
@@ -420,6 +660,11 @@
 
     function sendText(txt) {
       append('user', txt);
+      _cmds += 1; document.getElementById('t-cmd').textContent = _cmds;
+      _sentAt = Date.now();
+      clearTimeout(_speakTimer);
+      hud('thinking'); _typing(true);
+      if (navigator.vibrate) { try { navigator.vibrate(12); } catch (_) {} }
       const enc  = _encrypt(txt);
       const body = enc ? { enc } : { text: txt };
       _authFetch('/api/command', {
@@ -428,8 +673,8 @@
         body: JSON.stringify(body)
       }).then(r => {
         if (r.status === 401) { sessionStorage.removeItem('auron_token'); location.replace('/login'); }
-        else if (!r.ok) sys('AURON could not read that command. Try again.');
-      }).catch(() => sys('Not sent: AURON is not reachable. Check the Wi-Fi.'));
+        else if (!r.ok) { _typing(false); hud(_restState()); sys('AURON could not read that command. Try again.'); }
+      }).catch(() => { _typing(false); hud(_restState()); sys('Not sent: AURON is not reachable. Check the Wi-Fi.'); });
     }
 
     function doWake() {
@@ -437,9 +682,13 @@
       _authFetch('/api/wake', { method: 'POST' });
     }
 
-    document.getElementById('inp').addEventListener('keydown', e => {
+    const _inp = document.getElementById('inp');
+    _inp.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); doSend(); }
     });
+    // Fold the reactor panel away while the keyboard is up so the chat keeps its room.
+    _inp.addEventListener('focus', () => { document.body.classList.add('typing'); setTimeout(_scroll, 350); });
+    _inp.addEventListener('blur',  () => document.body.classList.remove('typing'));
 
     // ── Toast ─────────────────────────────────────────────────────────────────
     let _toastTimer;
@@ -457,10 +706,43 @@
     const micBtn = document.getElementById('mic-btn');
     micBtn.title = 'Speak a command';
     function doMic() {
-      const inp = document.getElementById('inp');
-      inp.focus();
-      toast('Tap the microphone on your keyboard and speak');
+      _inp.focus();
+      toast('Tap the mic on your keyboard and speak');
     }
+
+    hud('linking');
+
+    // ── Ambient particles (light: ~40 dots, paused when the tab is hidden) ────
+    (function () {
+      const cv = document.getElementById('particles');
+      if (!cv.getContext || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+      const cx = cv.getContext('2d');
+      let W = 0, H = 0, dpr = Math.min(window.devicePixelRatio || 1, 2), pts = [];
+      function size() {
+        W = innerWidth; H = innerHeight;
+        cv.width = W * dpr; cv.height = H * dpr; cx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      function mk(y) {
+        return { x: Math.random() * W, y: y ?? Math.random() * H, r: Math.random() * 1.4 + 0.3,
+                 v: Math.random() * 0.25 + 0.06, a: Math.random() * 0.5 + 0.15, t: Math.random() * 6.28 };
+      }
+      size(); addEventListener('resize', size);
+      for (let i = 0; i < 42; i++) pts.push(mk());
+      function frame() {
+        if (!document.hidden) {
+          cx.clearRect(0, 0, W, H);
+          for (const p of pts) {
+            p.y -= p.v; p.t += 0.02; p.x += Math.sin(p.t) * 0.15;
+            if (p.y < -4) Object.assign(p, mk(H + 4));
+            cx.globalAlpha = p.a * (0.6 + 0.4 * Math.sin(p.t * 2));
+            cx.fillStyle = '#22d3ee';
+            cx.beginPath(); cx.arc(p.x, p.y, p.r, 0, 6.283); cx.fill();
+          }
+        }
+        requestAnimationFrame(frame);
+      }
+      frame();
+    })();
   </script>
 </body>
 </html>

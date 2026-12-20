@@ -5,25 +5,43 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta name="robots" content="noindex">
   <title>AURON Remote</title>
+  <meta name="theme-color" content="#02050b">
   <style>
-    html, body { height: 100%; margin: 0; background: #07090f; color: #dde3ed;
-      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    html, body { height: 100%; margin: 0; background: #02050b; color: #d9f6ff;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
       display: flex; align-items: center; justify-content: center; }
-    .card { width: 300px; padding: 40px 28px; text-align: center;
-      background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08); border-radius: 22px; }
-    .logo { font-size: 26px; font-weight: 700; letter-spacing: 10px; margin-bottom: 18px; }
-    .logo em { color: #6366f1; font-style: normal; }
-    .spin { width: 28px; height: 28px; margin: 0 auto 16px; border-radius: 50%;
-      border: 3px solid rgba(99,102,241,0.2); border-top-color: #6366f1; animation: s 0.8s linear infinite; }
+    body { background: radial-gradient(70% 45% at 50% 42%, rgba(34,211,238,0.14), transparent 70%), #02050b; }
+    body::before { content: ''; position: fixed; inset: 0; pointer-events: none;
+      background: repeating-linear-gradient(0deg, rgba(0,0,0,0.18) 0 1px, transparent 1px 3px); }
+    .wrap { text-align: center; padding: 24px; }
+    .reactor { position: relative; width: 150px; height: 150px; margin: 0 auto 26px; }
+    .glow { position: absolute; inset: 14px; border-radius: 50%; background: radial-gradient(circle, #22d3ee, transparent 68%);
+      opacity: .45; filter: blur(10px); animation: b 1.4s ease-in-out infinite; }
+    svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+    circle { fill: none; stroke: #22d3ee; transform-origin: 60px 60px; }
+    .r1 { stroke-width: .8; stroke-dasharray: 2 5; opacity: .6; animation: s 8s linear infinite; }
+    .r2 { stroke-width: 1.6; stroke-dasharray: 70 14 24 14 40 14; animation: s 1.4s linear infinite reverse; }
+    .r4 { stroke-width: 7; stroke-dasharray: 13.6 4; animation: s 2.2s linear infinite; filter: drop-shadow(0 0 3px #22d3ee); }
+    .core { fill: #22d3ee; stroke: none; filter: drop-shadow(0 0 8px #22d3ee) drop-shadow(0 0 18px #22d3ee); animation: b 1.4s ease-in-out infinite; }
+    .hole { fill: #e9fdff; stroke: none; }
     @keyframes s { to { transform: rotate(360deg); } }
-    p { font-size: 13px; color: #8a94a6; line-height: 1.5; margin: 0; }
+    @keyframes b { 50% { opacity: .55; transform: scale(.95); } }
+    .logo { font-size: 26px; font-weight: 800; letter-spacing: 11px; margin-right: -11px; color: #7df3ff;
+      text-shadow: 0 0 18px rgba(34,211,238,0.65); }
+    p { margin: 12px 0 0; font: 700 10px/1.4 ui-monospace, 'SF Mono', Consolas, monospace; letter-spacing: 3px;
+      color: #5d8297; text-transform: uppercase; }
+    p b { color: #22d3ee; }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
   </style>
 </head>
 <body>
-  <div class="card">
-    <div class="logo"><em>A</em>URON</div>
-    <div class="spin" id="spin"></div>
-    <p id="msg">Connecting to your PC…</p>
+  <div class="wrap">
+    <div class="reactor" aria-hidden="true"><div class="glow"></div>
+      <svg viewBox="0 0 120 120"><circle class="r1" cx="60" cy="60" r="57"/><circle class="r2" cx="60" cy="60" r="48"/>
+        <circle class="r4" cx="60" cy="60" r="28"/><circle class="core" cx="60" cy="60" r="15"/><circle class="hole" cx="60" cy="60" r="6"/></svg>
+    </div>
+    <div class="logo">AURON</div>
+    <p id="msg">Remote link // <b>Handshake in progress</b></p>
   </div>
   <script>
     (async function () {
