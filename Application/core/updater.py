@@ -7,12 +7,15 @@ How it works
    (``.github/workflows/build-windows.yml``) whose ``version.json`` asset names
    the version and commit.  If no release exists yet, the latest commit on
    ``main`` is used instead (GitHub serves a zip of any commit).
-2. On launch, and every few hours, AURON asks GitHub for the latest build and
+2. On launch, and every 30 minutes, AURON asks GitHub for the latest build and
    compares it with the installed one (``Application/version.json``, then
    ``Runtime/auron_version.json``, then ``git HEAD``).
 3. A newer build is downloaded in the background and unpacked into
    ``Runtime/updates/``.  Nothing in the running install is touched.
-4. When AURON closes (or the user clicks "Restart now") a small helper,
+4. Once the download is ready AURON installs it by itself: a toast counts down
+   (``AUTO_INSTALL_DELAY_S``), waits until AURON is not speaking or thinking,
+   then restarts into the new build.  "Not now" puts it off for a while, and
+   it also installs when AURON closes.  The install step is a small helper,
    ``core/update_apply.py``, is copied out of the install and started.  It waits
    for AURON to exit, swaps the files in place, installs new Python packages if
    ``requirements.txt`` changed, and starts AURON again.
@@ -83,7 +86,10 @@ if not STATE_FILE.exists() and (RUNTIME_DIR / "ira_version.json").exists():
         pass
 UI_SETTINGS = APP_DIR / "core" / "config" / "ui_settings.json"
 
-CHECK_EVERY_S = 3 * 60 * 60          # periodic re-check while AURON is open
+CHECK_EVERY_S = 30 * 60              # periodic re-check while AURON is open
+AUTO_INSTALL_DELAY_S = 30            # countdown on the toast before restarting
+AUTO_INSTALL_POSTPONE_S = 30 * 60    # "Not now" waits this long before trying again
+AUTO_INSTALL_IDLE_S = 5              # AURON must be quiet this long before restarting
 HTTP_TIMEOUT  = 20
 USER_AGENT    = "AURON-Updater"
 
@@ -472,10 +478,98 @@ def last_result() -> dict:
     return _read_json(UPDATES_DIR / "last_result.json")
 
 
+# ── Automatic install: retry guard ──────────────────────────────────────────
+
+MAX_AUTO_ATTEMPTS = 2
+
+
+def _auto_attempts_file() -> Path:
+    return UPDATES_DIR / "auto_attempts.json"
+
+
+def auto_install_allowed(sha: str) -> bool:
+    """False once AURON has restarted for ``sha`` MAX_AUTO_ATTEMPTS times.
+
+    Stops a restart loop when an update keeps failing to install; the user can
+    still press "Restart now", and the update still installs when AURON closes.
+    """
+    res = last_result()
+    if res and not res.get("ok") and res.get("sha") == sha:
+        return False
+    return int(_read_json(_auto_attempts_file()).get(sha, 0)) < MAX_AUTO_ATTEMPTS
+
+
+def note_auto_attempt(sha: str) -> None:
+    try:
+        UPDATES_DIR.mkdir(parents=True, exist_ok=True)
+        data = _read_json(_auto_attempts_file())
+        _auto_attempts_file().write_text(json.dumps({sha: int(data.get(sha, 0)) + 1}),
+                                      encoding="utf-8")
+    except OSError:
+        pass
+
+
+# ── Automatic install timing (no Qt, so it can be tested) ───────────────────
+
+class AutoInstallTimer:
+    """Decides when a downloaded update restarts AURON on its own.
+
+    ``arm()`` starts a countdown of ``delay`` seconds.  Once it runs out the
+    restart waits until AURON has been idle (not speaking or thinking) for
+    ``idle_s`` seconds, so it never cuts off an answer.  ``postpone()`` (the
+    "Not now" button) pushes the countdown ``postpone_s`` seconds later.
+
+    ``tick(now, busy)`` returns ``"wait"``, ``"busy"`` (countdown over, waiting
+    for AURON to go quiet) or ``"install"``.  ``remaining(now)`` is the
+    countdown left, for the toast.
+    """
+
+    def __init__(self, delay: float = AUTO_INSTALL_DELAY_S,
+                 postpone_s: float = AUTO_INSTALL_POSTPONE_S,
+                 idle_s: float = AUTO_INSTALL_IDLE_S):
+        self.delay = delay
+        self.postpone_s = postpone_s
+        self.idle_s = idle_s
+        self.due: float | None = None
+        self._quiet_since: float | None = None
+
+    @property
+    def armed(self) -> bool:
+        return self.due is not None
+
+    def arm(self, now: float) -> None:
+        self.due = now + self.delay
+        self._quiet_since = None
+
+    def postpone(self, now: float) -> None:
+        self.due = now + self.postpone_s
+        self._quiet_since = None
+
+    def cancel(self) -> None:
+        self.due = None
+        self._quiet_since = None
+
+    def remaining(self, now: float) -> int:
+        return 0 if self.due is None else max(0, int(round(self.due - now)))
+
+    def tick(self, now: float, busy: bool) -> str:
+        if self.due is None or now < self.due:
+            return "wait"
+        if busy:
+            self._quiet_since = None
+            return "busy"
+        if self._quiet_since is None:
+            self._quiet_since = now
+        if now - self._quiet_since >= self.idle_s:
+            self.cancel()
+            return "install"
+        return "busy"
+
+
 # ── Background service used by the UI ───────────────────────────────────────
 
 class UpdateService:
-    """Checks on launch and every few hours, downloads quietly, then tells the UI.
+    """Checks on launch and every 30 minutes, downloads quietly, then tells the UI.
 
     ``on_event(kind, info, extra)`` is called from a worker thread with kind in
     ``"available" | "progress" | "ready" | "error" | "uptodate"``.

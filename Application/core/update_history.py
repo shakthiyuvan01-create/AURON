@@ -49,7 +49,7 @@ def record(event: str, ok: bool, *, version: str = "", sha: str = "",
            detail: str = "", path: Path | None = None) -> None:
     """Append one line to the log. ``event`` is check, download or install.
 
-    Repeated identical results (the updater checks every few hours) update the
+    Repeated identical results (the updater checks every 30 minutes) update the
     time of the last line instead of adding a new one.
     """
     path = path or HISTORY_FILE
