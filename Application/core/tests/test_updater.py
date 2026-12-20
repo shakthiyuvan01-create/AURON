@@ -192,3 +192,47 @@ class DownloadTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class AutoInstallTests(unittest.TestCase):
+    def test_checks_every_30_minutes(self):
+        self.assertEqual(updater.CHECK_EVERY_S, 30 * 60)
+
+    def test_installs_after_countdown_when_idle(self):
+        t = updater.AutoInstallTimer(delay=30, postpone_s=1800, idle_s=5)
+        self.assertEqual(t.tick(0, busy=False), "wait")
+        t.arm(0)
+        self.assertEqual(t.remaining(10), 20)
+        self.assertEqual(t.tick(29, busy=False), "wait")
+        self.assertEqual(t.tick(30, busy=False), "busy")     # quiet clock starts
+        self.assertEqual(t.tick(35, busy=False), "install")
+        self.assertFalse(t.armed)
+
+    def test_waits_while_auron_is_speaking(self):
+        t = updater.AutoInstallTimer(delay=30, postpone_s=1800, idle_s=5)
+        t.arm(0)
+        self.assertEqual(t.tick(30, busy=True), "busy")
+        self.assertEqual(t.tick(100, busy=True), "busy")
+        self.assertEqual(t.tick(101, busy=False), "busy")
+        self.assertEqual(t.tick(103, busy=True), "busy")     # spoke again: restart quiet clock
+        self.assertEqual(t.tick(104, busy=False), "busy")
+        self.assertEqual(t.tick(109, busy=False), "install")
+
+    def test_not_now_postpones(self):
+        t = updater.AutoInstallTimer(delay=30, postpone_s=1800, idle_s=0)
+        t.arm(0)
+        t.postpone(20)
+        self.assertEqual(t.tick(40, busy=False), "wait")
+        self.assertEqual(t.remaining(40), 1780)
+        self.assertEqual(t.tick(1820, busy=False), "install")
+
+    def test_stops_auto_restarting_after_failures(self):
+        with tempfile.TemporaryDirectory() as d, \
+             mock.patch.object(updater, "UPDATES_DIR", Path(d)):
+            self.assertTrue(updater.auto_install_allowed("abc"))
+            for _ in range(updater.MAX_AUTO_ATTEMPTS):
+                updater.note_auto_attempt("abc")
+            self.assertFalse(updater.auto_install_allowed("abc"))
+            self.assertTrue(updater.auto_install_allowed("def"))
+            (Path(d) / "last_result.json").write_text(json.dumps({"ok": False, "sha": "def"}))
+            self.assertFalse(updater.auto_install_allowed("def"))

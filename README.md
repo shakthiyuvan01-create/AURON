@@ -121,7 +121,7 @@ Runtime\.venv\Scripts\python.exe Application\core\kokoro_setup.py
 
 ### Staying up to date
 
-AURON updates itself. A few seconds after it starts, and every 3 hours while it is open, it checks GitHub for a newer build and downloads it in the background. A small card then offers **Restart now**; if you pick **Later**, the update installs by itself when you close AURON. Your keys, memory and personal files are never overwritten, and if anything goes wrong the previous version is restored.
+AURON updates itself, with no clicks needed. A few seconds after it starts, and every 30 minutes while it is open, it checks GitHub for a newer build and downloads it in the background. A small card then counts down 30 seconds and AURON restarts on the new build by itself, waiting until it has finished speaking. Press **Restart now** to skip the countdown, or **Not now** to put it off for 30 minutes (it also installs when you close AURON). Settings › Updates › **Check for updates** still works as a manual fallback. A folder cloned with git is never auto-updated; use `git pull` there. Your keys, memory and personal files are never overwritten, and if anything goes wrong the previous version is restored.
 
 - To update right away, or to bring an AURON installed **before December 2026** up to date once, close AURON and double-click **`Update AURON.bat`** (after setup it is in the hidden part of the AURON folder; tick **View → Show → Hidden items** to see it).
 - To turn automatic updates off, add `"auto_update": false` to `Application\core\config\ui_settings.json`.

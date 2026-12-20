@@ -4,15 +4,19 @@ core/update_toast.py: the in-app "update ready" card, wired to core.updater.
 A small glass card in the bottom-right corner of the main window.  It appears
 only when there is something to act on:
 
-  * an update finished downloading   -> "Restart now" / "Later"
+  * an update finished downloading   -> counts down, then restarts into it on
+                                        its own ("Restart now" / "Not now")
   * AURON just restarted on a new build -> "Updated to v1.0.N" (auto-hides)
   * a manual check found nothing / failed (``check_for_updates(manual=True)``)
 
-"Later" is safe: the downloaded update installs on its own when AURON closes.
+Nothing needs a click: when the countdown ends AURON waits until it is not
+speaking or thinking, then restarts on the new build.  "Not now" puts it off
+for half an hour, and the update also installs whenever AURON closes.
 """
 from __future__ import annotations
 
 import json
+import time
 
 from PyQt6.QtCore import QEasingCurve, QPropertyAnimation, QRectF, Qt, QTimer
 from PyQt6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
@@ -75,17 +79,18 @@ class UpdateToast(QWidget):
         self._close.setStyleSheet(
             f"QPushButton {{ background: transparent; border: none; border-radius: {R.SM}px; }}"
             "QPushButton:hover { background: rgba(255,255,255,0.06); }")
-        self._close.clicked.connect(self.dismiss)
+        self._close.clicked.connect(self._later)
 
         self._primary = QPushButton("Restart now")
-        self._secondary = QPushButton("Later")
+        self._secondary = QPushButton("Not now")
         for b, prim in ((self._primary, True), (self._secondary, False)):
             b.setFixedHeight(30)
             b.setFont(_font(T.SMALL, QFont.Weight.Medium))
             b.setCursor(Qt.CursorShape.PointingHandCursor)
             b.setStyleSheet(_button_qss(prim))
         self._primary.clicked.connect(self._restart)
-        self._secondary.clicked.connect(self.dismiss)
+        self._secondary.clicked.connect(self._later)
+        self._on_later = None
 
         text = QVBoxLayout()
         text.setSpacing(2)
@@ -125,10 +130,30 @@ class UpdateToast(QWidget):
     # ── content ──
     def show_ready(self, info: updater.UpdateInfo, on_restart) -> None:
         self._on_restart = on_restart
+        self._on_later = None
         self._set("download", C.BLUE, "Update ready",
                   f"Restart to use AURON {info.label} now. Otherwise it installs "
                   f"when you close AURON.",
                   buttons=True)
+
+    def show_countdown(self, info: updater.UpdateInfo, seconds: int, on_restart,
+                       on_later, waiting: bool = False) -> None:
+        """Auto-install card; called again every second to refresh the text."""
+        self._on_restart = on_restart
+        self._on_later = on_later
+        if waiting:
+            body = (f"{info.label} installs as soon as AURON finishes "
+                    f"speaking.")
+        else:
+            body = (f"Installing AURON {info.label} in {seconds}s. "
+                    f"AURON restarts by itself.")
+        if self.isVisible() and self._buttons.isVisible():
+            if not self._primary.isEnabled():          # "Restarting..." already
+                return
+            self._title.setText("Installing update")
+            self._body.setText(body)
+            return
+        self._set("download", C.BLUE, "Installing update", body, buttons=True)
 
     def show_updated(self, label: str) -> None:
         self._set("check", C.GREEN, "AURON is up to date",
@@ -163,6 +188,12 @@ class UpdateToast(QWidget):
         self._primary.setText("Restarting...")
         if self._on_restart:
             QTimer.singleShot(50, self._on_restart)
+
+    def _later(self) -> None:
+        cb, self._on_later = self._on_later, None
+        self.dismiss()
+        if cb:
+            cb()
 
     def dismiss(self) -> None:
         self._hide_timer.stop()
@@ -225,6 +256,10 @@ class UpdateController:
         self.service = updater.UpdateService(self._on_event)
         self._restarting = False
         self._manual = False
+        self._auto = updater.AutoInstallTimer()
+        self._auto_timer = QTimer(win)
+        self._auto_timer.setInterval(1000)
+        self._auto_timer.timeout.connect(self._auto_tick)
         QApplication.instance().aboutToQuit.connect(self._on_quit)
         QTimer.singleShot(1500, self._announce_last_update)
         self.service.start()
@@ -240,7 +275,15 @@ class UpdateController:
     def _handle(self, kind: str, info, extra) -> None:
         if kind == "ready":
             self._win._log.append_log(f"SYS: AURON update {info.label} downloaded")
-            self.toast.show_ready(info, self._restart_now)
+            if updater.auto_update_enabled() and updater.auto_install_allowed(info.sha):
+                # A manual check ("Check for updates") skips any "Not now".
+                if self._manual or not self._auto.armed:
+                    self._auto.arm(time.monotonic())
+                self._manual = False
+                self._auto_timer.start()
+                self._auto_tick()
+            else:
+                self.toast.show_ready(info, self._restart_now)
         elif kind == "uptodate":
             self.toast.show_message("AURON is up to date", f"You have the latest build ({extra}).")
         elif kind == "error" and self._manual:
@@ -250,14 +293,55 @@ class UpdateController:
         elif kind == "available":
             self._win._log.append_log(f"SYS: downloading AURON update {info.label}")
 
+    # ── automatic install ──
+    def _busy(self) -> bool:
+        """True while AURON is talking or working on an answer."""
+        hud = getattr(self._win, "hud", None)
+        if hud is None:
+            return False
+        state = str(getattr(hud, "state", "") or "").upper()
+        return bool(getattr(hud, "speaking", False)) or state in (
+            "SPEAKING", "THINKING", "PROCESSING")
+
+    def _auto_tick(self) -> None:
+        info = self.service.ready
+        if info is None or self._restarting or not updater.auto_update_enabled():
+            self._auto.cancel()
+            self._auto_timer.stop()
+            return
+        now = time.monotonic()
+        action = self._auto.tick(now, self._busy())
+        if action == "install":
+            self._auto_timer.stop()
+            self._win._log.append_log(f"SYS: installing AURON update {info.label} automatically")
+            updater.note_auto_attempt(info.sha)
+            self._restart_now()
+            return
+        if not self._auto.armed:
+            return
+        left = self._auto.remaining(now)
+        if left <= self._auto.delay or action == "busy":
+            self.toast.show_countdown(info, left, self._restart_now, self._postpone,
+                                      waiting=(action == "busy"))
+
+    def _postpone(self) -> None:
+        self._auto.postpone(time.monotonic())
+        mins = int(updater.AUTO_INSTALL_POSTPONE_S // 60)
+        self._win._log.append_log(f"SYS: AURON update postponed for {mins} minutes")
+
     def _restart_now(self) -> None:
         info = self.service.ready
         if not info:
             return
+        self._auto.cancel()
+        self._auto_timer.stop()
         try:
             updater.launch_apply(info, relaunch=True)
         except Exception as e:
             self.toast.show_message("Update could not start", str(e), ok=False)
+            if updater.auto_update_enabled() and updater.auto_install_allowed(info.sha):
+                self._auto.postpone(time.monotonic())        # try again later
+                self._auto_timer.start()
             return
         self._restarting = True
         QApplication.instance().quit()
