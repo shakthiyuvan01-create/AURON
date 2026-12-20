@@ -625,6 +625,23 @@ class OnboardingOverlay(QWidget):
                                           "rgba(255,255,255,0.06); border-radius: 12px; }")
         self._sum_voice_box.setLayout(row)
         lay.addWidget(self._sum_voice_box)
+        # Phone remote: the step new users missed. Pairing needs AURON running,
+        # so this tells them exactly where to go once they enter.
+        phone = _label(
+            "<b>Control AURON from your phone</b><br>"
+            "After you enter: <b>Settings → Remote → OPEN REMOTE CONTROL</b>, then scan "
+            "the QR code with your phone's camera. The phone must be on the same Wi-Fi "
+            "as this PC. If Windows asks to let AURON through the firewall, click "
+            "<b>Yes</b>. Your phone stays paired after that.", 12, C.TEXT_MED)
+        phone_row = QHBoxLayout()
+        phone_row.setContentsMargins(14, 10, 14, 10)
+        phone_row.addWidget(phone, 1)
+        phone_box = QFrame()
+        phone_box.setObjectName("sumBox")
+        phone_box.setStyleSheet("#sumBox { background: rgba(16,18,20,0.7); border: 1px solid "
+                                "rgba(255,255,255,0.06); border-radius: 12px; }")
+        phone_box.setLayout(phone_row)
+        lay.addWidget(phone_box)
         lay.addStretch(1)
 
     def _refresh_summary(self):

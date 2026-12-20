@@ -1658,17 +1658,39 @@ class JarvisLive:
         ).start()
 
     def _make_remote_key(self):
-        """Called from Qt main thread when user presses Remote Control."""
+        """Called from Qt main thread when user presses Remote Control.
+
+        Returns (url, key, auto_login_url, manual_url, status) or None.
+        """
         if self._dashboard is None:
-            self.ui.write_log(
-                "SYS: Dashboard unavailable. "
-                "Run: pip install fastapi \"uvicorn[standard]\" cryptography"
-            )
+            reason = getattr(self, "_dashboard_error", "") or (
+                'Run: pip install fastapi "uvicorn[standard]" cryptography')
+            self.ui.write_log(f"SYS: Phone remote unavailable. {reason}")
             return None
+        if self._dashboard.error:
+            self.ui.write_log(f"SYS: Phone remote unavailable. {self._dashboard.error}")
+            return None
+        if not getattr(self, "_firewall_checked", False):
+            # Windows blocks phones on "Public" Wi-Fi until AURON's port is allowed.
+            self._firewall_checked = True
+            from dashboard.server import ensure_firewall_rule_async
+
+            def _report(result: str) -> None:
+                if result == "added":
+                    self.ui.write_log("SYS: Windows Firewall now lets your phone reach AURON.")
+                elif result == "declined":
+                    self._firewall_checked = False
+                    self.ui.write_log(
+                        "SYS: Windows Firewall may block your phone. Open Remote Control "
+                        "again and click Yes on the Windows prompt.")
+                elif result.startswith("error"):
+                    print(f"[Dashboard] firewall check: {result}")
+            ensure_firewall_rule_async(_report)
         key    = self._dashboard.new_key()
         url    = self._dashboard.get_url()
+        auto   = self._dashboard.get_auto_login_url(key)
         manual = self._dashboard.get_manual_url()
-        return url, key, f"{url}/auto-login?key={key}", manual
+        return url, key, auto, manual, self._dashboard.status_text()
 
     def _transcription_config(self):
         """Transcriber settings: hint English when English-only listening is on.
@@ -5298,6 +5320,7 @@ class JarvisLive:
             asyncio.create_task(self._process_dashboard_commands())
         except Exception as e:
             print(f"[Dashboard] Disabled: {e}")
+            self._dashboard_error = str(e)
             self._dashboard = None
 
         print("[AURON] Text chat mode active — use the chat box to talk.")
