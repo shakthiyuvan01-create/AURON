@@ -257,6 +257,33 @@ def relaunch(dest: Path) -> None:
                      **{**kw, "cwd": str(dest / "Application")})
 
 
+def save_result(updates: Path, result: dict) -> None:
+    """Write last_result.json and add the install to history.json.
+
+    history.json is the log shown in Settings › Updates (core/update_history.py);
+    this helper runs from a copy outside the install, so it writes it directly.
+    """
+    try:
+        (updates / "last_result.json").write_text(json.dumps(result), encoding="utf-8")
+    except OSError as e:
+        log(f"Could not save the update result: {e!r}")
+    hist = updates / "history.json"
+    try:
+        entries = json.loads(hist.read_text(encoding="utf-8")) if hist.exists() else []
+        if not isinstance(entries, list):
+            entries = []
+    except Exception:
+        entries = []
+    entries.append({"time": result.get("time", time.time()), "event": "install",
+                    "ok": bool(result.get("ok")), "version": result.get("version", ""),
+                    "sha": result.get("sha", ""),
+                    "detail": "" if result.get("ok") else str(result.get("error", ""))[:500]})
+    try:
+        hist.write_text(json.dumps(entries[-200:], indent=1), encoding="utf-8")
+    except OSError as e:
+        log(f"Could not save the update history: {e!r}")
+
+
 def main(argv: list[str] | None = None) -> int:
     global LOG
     ap = argparse.ArgumentParser()
@@ -288,13 +315,13 @@ def main(argv: list[str] | None = None) -> int:
     if not wait_for_exit(a.pid):
         log("AURON did not close within 2 minutes; update postponed")
         result["error"] = "AURON was still running."
-        (updates / "last_result.json").write_text(json.dumps(result), encoding="utf-8")
+        save_result(updates, result)
         return 1
 
     if not (src / "Application" / "core" / "main.py").is_file():
         log(f"Downloaded update at {src} is incomplete; nothing changed")
         result["error"] = "The downloaded update was incomplete."
-        (updates / "last_result.json").write_text(json.dumps(result), encoding="utf-8")
+        save_result(updates, result)
         if a.relaunch:
             relaunch(dest)
         return 1
@@ -319,7 +346,7 @@ def main(argv: list[str] | None = None) -> int:
             shutil.rmtree(old, ignore_errors=True)
     except Exception as e:
         result["error"] = str(e)
-    (updates / "last_result.json").write_text(json.dumps(result), encoding="utf-8")
+    save_result(updates, result)
 
     if a.relaunch:
         try:

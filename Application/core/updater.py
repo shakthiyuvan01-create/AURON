@@ -450,6 +450,23 @@ def launch_apply(info: UpdateInfo, relaunch: bool = True, wait_pid: int | None =
                      stderr=subprocess.DEVNULL, **kw)
 
 
+def _log(event: str, ok: bool, info: "UpdateInfo | None" = None, detail: str = "") -> None:
+    """Add a line to Settings › Updates › history (never raises)."""
+    try:
+        try:
+            from core import update_history
+        except ImportError:                          # run as a script by "Update AURON.bat"
+            # sys.path[0] is Application/core here, so "core" first resolved to
+            # the unrelated Application/core/core folder; forget it and retry.
+            sys.modules.pop("core", None)
+            sys.path.insert(0, str(APP_DIR))
+            from core import update_history
+        update_history.record(event, ok, version=info.version if info else "",
+                              sha=info.sha if info else "", detail=detail)
+    except Exception as e:
+        print(f"[Updater] could not log update history: {e}")
+
+
 def last_result() -> dict:
     """What the helper wrote after the previous update ({} if none)."""
     return _read_json(UPDATES_DIR / "last_result.json")
@@ -498,10 +515,12 @@ class UpdateService:
             return
         if not self._lock.acquire(blocking=False):
             return
+        download_failed = False
         try:
             staged = staged_update()
             info = staged or check_for_update()
             if info is None:
+                _log("check", True, detail=f"up to date ({installed_label()})")
                 if manual:
                     self._on_event("uptodate", None, installed_label())
                 return
@@ -510,12 +529,21 @@ class UpdateService:
                     self._on_event("ready", self.ready, None)
                 return
             if not info.staged_dir:
+                _log("check", True, info, f"new {info.label} found")
                 self._on_event("available", info, None)
-                download(info, lambda f: self._on_event("progress", info, f))
+                try:
+                    download(info, lambda f: self._on_event("progress", info, f))
+                except Exception as e:
+                    _log("download", False, info, str(e))
+                    download_failed = True
+                    raise
+                _log("download", True, info, "ready to install")
             self.ready = info
             self._on_event("ready", info, None)
         except Exception as e:                      # offline, rate-limited, disk full...
             print(f"[Updater] check failed: {e}")
+            if not download_failed:
+                _log("check", False, detail=str(e)[:200])
             if manual:
                 self._on_event("error", None, str(e))
         finally:
@@ -542,10 +570,13 @@ def _cli(argv: list[str]) -> int:
         info = check_for_update()
     except Exception as e:
         print(f"Could not reach GitHub: {e}")
+        _log("check", False, detail=str(e)[:200])
         return 1
     if info is None:
         print("AURON is already up to date.")
+        _log("check", True, detail=f"up to date ({installed_label()})")
         return 0
+    _log("check", True, info, f"new {info.label} found")
     print(f"New {info.label} found. Downloading...")
     last = [-1]
 
@@ -554,7 +585,12 @@ def _cli(argv: list[str]) -> int:
         if pct // 10 != last[0]:
             last[0] = pct // 10
             print(f"  {pct}%")
-    download(info, _p)
+    try:
+        download(info, _p)
+    except Exception as e:
+        _log("download", False, info, str(e))
+        raise
+    _log("download", True, info, "ready to install")
     relaunch = "--no-relaunch" not in argv
     # Nothing to wait for: pass our own pid, which exits right after this.
     launch_apply(info, relaunch=relaunch, wait_pid=os.getpid())
