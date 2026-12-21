@@ -51,3 +51,4 @@ openwakeword
 kokoro-onnx>=0.4               # offline voice (Kokoro on ONNX Runtime, Python 3.10 to 3.13); model files: core/kokoro_setup.py
 soundfile
 langdetect
+fastembed>=0.5                # Neural Memory: CPU text embeddings (bge-small, ~67 MB, downloaded once)

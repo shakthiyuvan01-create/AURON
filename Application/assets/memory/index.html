@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AURON Memory</title>
+<style>
+  :root {
+    --bg:#0b0d12; --panel:rgba(18,21,28,0.86); --panel-solid:#12151c; --raised:#171b24;
+    --border:rgba(255,255,255,0.08); --border-strong:rgba(255,255,255,0.14);
+    --text:#e8eaf0; --muted:#9aa3b2; --faint:#6b7383;
+    --accent:#7c9cff; --accent-soft:rgba(124,156,255,0.14); --danger:#ff6b7a; --danger-soft:rgba(255,107,122,0.12);
+    --radius:12px; --radius-sm:8px; --gap:16px;
+    --font:"Segoe UI Variable","Segoe UI",system-ui,-apple-system,sans-serif;
+    --ease:cubic-bezier(.2,.7,.2,1); --fast:140ms; --slow:220ms;
+    --k-fact:#7c9cff; --k-preference:#c08cff; --k-project:#4fd1c5; --k-lesson:#f2c14e; --k-person:#ff9f7a; --k-exchange:#9aa3b2;
+  }
+  * { box-sizing:border-box; }
+  html, body { height:100%; margin:0; }
+  body { background:radial-gradient(1200px 600px at 70% -10%, rgba(124,156,255,0.08), transparent 60%), var(--bg);
+         color:var(--text); font:14px/1.5 var(--font); -webkit-font-smoothing:antialiased; overflow:hidden; }
+  svg.i { width:16px; height:16px; stroke:currentColor; fill:none; stroke-width:1.75; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+  button { font:inherit; color:inherit; }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+
+  .app { display:grid; grid-template-columns:220px 1fr 380px; grid-template-rows:64px 1fr; height:100%; }
+  header { grid-column:1 / -1; display:flex; align-items:center; gap:var(--gap); padding:0 20px;
+           border-bottom:1px solid var(--border); background:rgba(11,13,18,0.7); backdrop-filter:blur(12px); }
+  .brand { display:flex; align-items:center; gap:10px; width:184px; }
+  .brand .mark { width:30px; height:30px; border-radius:9px; display:grid; place-items:center;
+                 background:var(--accent-soft); color:var(--accent); box-shadow:0 0 18px rgba(124,156,255,0.25) inset; }
+  .brand b { font-size:15px; font-weight:600; letter-spacing:.2px; }
+  .search { flex:1; max-width:640px; position:relative; }
+  .search svg { position:absolute; left:12px; top:50%; transform:translateY(-50%); color:var(--faint); }
+  .search input { width:100%; height:38px; padding:0 12px 0 38px; border-radius:var(--radius-sm); border:1px solid var(--border);
+                  background:var(--panel-solid); color:var(--text); font:inherit; transition:border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
+  .search input::placeholder { color:var(--faint); }
+  .search input:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  .search kbd { position:absolute; right:10px; top:50%; transform:translateY(-50%); }
+  kbd { font:11px var(--font); color:var(--faint); border:1px solid var(--border); border-radius:5px; padding:1px 6px; }
+  .actions { margin-left:auto; display:flex; gap:8px; }
+
+  .btn { display:inline-flex; align-items:center; gap:8px; height:34px; padding:0 12px; border-radius:var(--radius-sm);
+         border:1px solid var(--border); background:var(--raised); cursor:pointer; font-size:13px;
+         transition:background var(--fast) var(--ease), border-color var(--fast) var(--ease), transform var(--fast) var(--ease); }
+  .btn:hover { border-color:var(--border-strong); background:#1c2130; }
+  .btn:active { transform:translateY(1px); }
+  .btn.primary { background:var(--accent); border-color:var(--accent); color:#0b0d12; font-weight:600; }
+  .btn.primary:hover { background:#90abff; }
+  .btn.danger { color:var(--danger); }
+  .btn.danger:hover { background:var(--danger-soft); border-color:rgba(255,107,122,0.4); }
+  .btn.solid-danger { background:var(--danger); border-color:var(--danger); color:#0b0d12; font-weight:600; }
+  .btn[aria-pressed="true"] { background:var(--accent-soft); border-color:rgba(124,156,255,0.45); color:var(--accent); }
+  .btn:disabled { opacity:.45; cursor:default; }
+
+  nav { padding:16px 12px; border-right:1px solid var(--border); display:flex; flex-direction:column; gap:2px; overflow:auto; }
+  nav .label { font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:var(--faint); padding:4px 10px 8px; }
+  #filters { display:flex; flex-direction:column; gap:2px; }
+  .filter { width:100%; display:flex; align-items:center; gap:10px; height:36px; padding:0 10px; border-radius:var(--radius-sm); border:0;
+            background:transparent; color:var(--muted); cursor:pointer; text-align:left; transition:background var(--fast) var(--ease), color var(--fast) var(--ease); }
+  .filter:hover { background:rgba(255,255,255,0.04); color:var(--text); }
+  .filter[aria-current="true"] { background:var(--accent-soft); color:var(--text); }
+  .filter .dot { width:8px; height:8px; border-radius:50%; flex:none; }
+  .filter .count { margin-left:auto; font-size:12px; color:var(--faint); font-variant-numeric:tabular-nums; }
+  .privacy { margin-top:auto; padding:14px; border-radius:var(--radius); border:1px solid var(--border); background:var(--panel); }
+  .privacy .row { display:flex; gap:8px; align-items:center; font-size:13px; font-weight:600; }
+  .privacy .row svg { color:#4fd1c5; }
+  .privacy p { margin:6px 0 10px; font-size:12px; color:var(--muted); }
+  .linkish { border:0; background:none; padding:0; color:var(--danger); font-size:12px; cursor:pointer; }
+  .linkish:hover { text-decoration:underline; }
+
+  main { overflow:auto; padding:16px 20px 40px; }
+  .summary { display:flex; align-items:baseline; gap:10px; margin:4px 4px 12px; }
+  .summary h1 { font-size:20px; font-weight:600; margin:0; letter-spacing:-.2px; }
+  .summary span { color:var(--faint); font-size:13px; }
+  .paused-banner { display:none; align-items:center; gap:10px; margin:0 4px 12px; padding:10px 12px; border-radius:var(--radius-sm);
+                   background:rgba(242,193,78,0.1); border:1px solid rgba(242,193,78,0.3); color:#f2d48a; font-size:13px; }
+  .paused-banner.show { display:flex; }
+  .list { display:flex; flex-direction:column; gap:6px; }
+  .item { display:grid; grid-template-columns:auto 1fr auto; gap:12px; align-items:start; padding:12px 14px; border-radius:var(--radius);
+          border:1px solid transparent; background:var(--panel); cursor:pointer;
+          transition:border-color var(--fast) var(--ease), background var(--fast) var(--ease), transform var(--fast) var(--ease); }
+  .item:hover { border-color:var(--border-strong); transform:translateY(-1px); }
+  .item[aria-selected="true"] { border-color:rgba(124,156,255,0.55); background:#151a26; box-shadow:0 0 0 3px var(--accent-soft); }
+  .chip { display:inline-flex; align-items:center; gap:6px; height:22px; padding:0 8px; border-radius:999px; font-size:11.5px; font-weight:600;
+          letter-spacing:.2px; background:color-mix(in srgb, var(--c) 14%, transparent); color:var(--c); white-space:nowrap; }
+  .item .text { overflow:hidden; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; }
+  .item .meta { color:var(--faint); font-size:12px; margin-top:4px; }
+  .item .pin { color:var(--accent); opacity:0; }
+  .item.pinned .pin { opacity:1; }
+  .empty { text-align:center; padding:72px 20px; color:var(--muted); }
+  .empty .big { width:44px; height:44px; margin:0 auto 14px; border-radius:14px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent); }
+  .empty .big svg { width:22px; height:22px; }
+  .empty h2 { font-size:15px; color:var(--text); margin:0 0 6px; font-weight:600; }
+  .empty p { margin:0 auto; max-width:380px; font-size:13px; }
+
+  aside { border-left:1px solid var(--border); background:rgba(14,16,22,0.6); display:flex; flex-direction:column; min-height:0; }
+  .detail { padding:20px; overflow:auto; flex:1; display:flex; flex-direction:column; gap:14px; }
+  .detail .head { display:flex; align-items:center; gap:8px; }
+  .detail .head .spacer { flex:1; }
+  select, textarea { font:inherit; color:var(--text); background:var(--panel-solid); border:1px solid var(--border); border-radius:var(--radius-sm); }
+  select { height:30px; padding:0 8px; }
+  textarea { width:100%; min-height:140px; resize:vertical; padding:12px; line-height:1.55; transition:border-color var(--fast) var(--ease), box-shadow var(--fast) var(--ease); }
+  textarea:focus, select:focus { outline:none; border-color:var(--accent); box-shadow:0 0 0 3px var(--accent-soft); }
+  dl { margin:0; display:grid; grid-template-columns:110px 1fr; gap:6px 10px; font-size:12.5px; }
+  dt { color:var(--faint); } dd { margin:0; color:var(--muted); }
+  h3 { font-size:11px; text-transform:uppercase; letter-spacing:.8px; color:var(--faint); margin:8px 0 0; font-weight:600; }
+  .links { display:flex; flex-direction:column; gap:6px; }
+  .link { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; padding:10px 12px; border-radius:var(--radius-sm); border:1px solid var(--border);
+          background:transparent; text-align:left; cursor:pointer; transition:border-color var(--fast) var(--ease), background var(--fast) var(--ease); }
+  .link:hover { border-color:var(--border-strong); background:rgba(255,255,255,0.03); }
+  .link .rel { grid-column:1 / -1; font-size:11.5px; color:var(--accent); display:flex; gap:6px; align-items:center; }
+  .link .rel svg { width:13px; height:13px; }
+  .link .t { grid-column:1 / -1; font-size:13px; color:var(--text); }
+  .none { font-size:12.5px; color:var(--faint); }
+  .footer { padding:14px 20px; border-top:1px solid var(--border); display:flex; gap:8px; align-items:center; }
+  .footer .spacer { flex:1; }
+  .confirm { display:none; padding:12px 14px; margin:0 20px 14px; border-radius:var(--radius-sm); background:var(--danger-soft);
+             border:1px solid rgba(255,107,122,0.35); font-size:13px; }
+  .confirm.show { display:block; animation:rise var(--slow) var(--ease); }
+  .confirm .row { display:flex; gap:8px; justify-content:flex-end; margin-top:10px; }
+
+  .toast { position:fixed; left:50%; bottom:24px; transform:translate(-50%, 12px); opacity:0; pointer-events:none;
+           background:#1c2130; border:1px solid var(--border-strong); padding:10px 16px; border-radius:999px; font-size:13px;
+           box-shadow:0 10px 30px rgba(0,0,0,0.4); transition:opacity var(--slow) var(--ease), transform var(--slow) var(--ease); }
+  .toast.show { opacity:1; transform:translate(-50%, 0); }
+  .modal { position:fixed; inset:0; background:rgba(5,6,9,0.6); backdrop-filter:blur(4px); display:none; place-items:center; }
+  .modal.show { display:grid; animation:fade var(--slow) var(--ease); }
+  .modal .card { width:420px; padding:22px; border-radius:16px; background:var(--panel-solid); border:1px solid var(--border-strong); box-shadow:0 30px 80px rgba(0,0,0,0.5); }
+  .modal h2 { margin:0 0 8px; font-size:16px; }
+  .modal p { margin:0 0 14px; color:var(--muted); font-size:13px; }
+  .modal input { width:100%; height:36px; padding:0 12px; border-radius:var(--radius-sm); border:1px solid var(--border); background:var(--bg); color:var(--text); font:inherit; }
+  .modal input:focus { outline:none; border-color:var(--danger); box-shadow:0 0 0 3px var(--danger-soft); }
+  .modal .row { display:flex; gap:8px; justify-content:flex-end; margin-top:16px; }
+  @keyframes rise { from { opacity:0; transform:translateY(4px); } to { opacity:1; transform:none; } }
+  @keyframes fade { from { opacity:0; } to { opacity:1; } }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
+  @media (max-width: 980px) { .app { grid-template-columns:200px 1fr; } aside { display:none; } aside.open { display:flex; position:fixed; right:0; top:64px; bottom:0; width:360px; } }
+</style>
+</head>
+<body>
+<!-- Icons: Lucide (https://lucide.dev, ISC licence), inlined as a sprite. -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-brain" viewBox="0 0 24 24"><path d="M12 5a3 3 0 1 0-5.997.125 4 4 0 0 0-2.526 5.77 4 4 0 0 0 .556 6.588A4 4 0 1 0 12 18Z"/><path d="M12 5a3 3 0 1 1 5.997.125 4 4 0 0 1 2.526 5.77 4 4 0 0 1-.556 6.588A4 4 0 1 1 12 18Z"/><path d="M15 13a4.5 4.5 0 0 1-3-4 4.5 4.5 0 0 1-3 4"/><path d="M12 5v13"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+  <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="m12 2 10 5-10 5L2 7Z"/><path d="m2 17 10 5 10-5"/><path d="m2 12 10 5 10-5"/></symbol>
+</svg>
+
+<div class="app">
+  <header>
+    <div class="brand"><div class="mark"><svg class="i"><use href="#i-brain"/></svg></div><b>Memory</b></div>
+    <label class="search">
+      <svg class="i"><use href="#i-search"/></svg>
+      <input id="q" type="search" placeholder="Search by meaning, like &quot;what broke with the voice&quot;" aria-label="Search memories" autocomplete="off">
+      <kbd>/</kbd>
+    </label>
+    <div class="actions">
+      <button class="btn" id="pause" aria-pressed="false" title="Stop saving new memories"><svg class="i"><use href="#i-pause"/></svg><span>Pause</span></button>
+      <button class="btn" id="export" title="Save every memory to a JSON file"><svg class="i"><use href="#i-download"/></svg>Export</button>
+    </div>
+  </header>
+
+  <nav aria-label="Memory types">
+    <div class="label">Library</div>
+    <div id="filters"></div>
+    <div class="privacy">
+      <div class="row"><svg class="i"><use href="#i-lock"/></svg>Stays on this computer</div>
+      <p id="engine">Nothing here is uploaded. AURON only sees the few memories that matter for each message.</p>
+      <button class="linkish" id="forget-all">Forget everything…</button>
+    </div>
+  </nav>
+
+  <main>
+    <div class="summary"><h1 id="title">All memories</h1><span id="count"></span></div>
+    <div class="paused-banner" id="paused-banner"><svg class="i"><use href="#i-pause"/></svg>Memory is paused. AURON still recalls what it knows but saves nothing new.</div>
+    <div class="list" id="list" role="listbox" aria-label="Memories"></div>
+  </main>
+
+  <aside id="aside">
+    <div class="detail" id="detail"></div>
+    <div class="confirm" id="confirm" role="alertdialog" aria-label="Confirm forget">
+      This memory and its links will be deleted from this computer. This can't be undone.
+      <div class="row"><button class="btn" id="confirm-no">Keep it</button><button class="btn solid-danger" id="confirm-yes">Forget</button></div>
+    </div>
+    <div class="footer" id="footer" hidden>
+      <button class="btn danger" id="forget"><svg class="i"><use href="#i-trash"/></svg>Forget</button>
+      <button class="btn" id="pin" aria-pressed="false"><svg class="i"><use href="#i-pin"/></svg><span>Pin</span></button>
+      <span class="spacer"></span>
+      <button class="btn primary" id="save" disabled><svg class="i"><use href="#i-check"/></svg>Save</button>
+    </div>
+  </aside>
+</div>
+
+<div class="modal" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+  <div class="card">
+    <h2 id="modal-title">Forget everything?</h2>
+    <p>Every memory, link and conversation summary is deleted from this computer. Your chat log and notes files are not touched. Type <b>FORGET</b> to confirm.</p>
+    <input id="modal-input" autocomplete="off" aria-label="Type FORGET to confirm">
+    <div class="row"><button class="btn" id="modal-cancel">Cancel</button><button class="btn solid-danger" id="modal-ok" disabled>Forget everything</button></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const KINDS = [
+    ["", "All memories", null], ["fact", "Facts", "fact"], ["preference", "Preferences", "preference"],
+    ["project", "Projects", "project"], ["lesson", "Lessons", "lesson"], ["person", "People", "person"],
+    ["exchange", "Conversations", "exchange"],
+  ];
+  const LABEL = { fact:"Fact", preference:"Preference", project:"Project", lesson:"Lesson", person:"Person", exchange:"Conversation" };
+  const state = { kind:"", query:"", items:[], selected:null, stats:null, dirty:false };
+
+  // One request to Python: memory.call(op, json) -> json.
+  const channel = new Promise(resolve => {
+    if (window.memoryBridge) { resolve(window.memoryBridge); return; }   // tests / preview
+    if (!(window.qt && window.qt.webChannelTransport)) { resolve(null); return; }
+    const tag = document.createElement("script");
+    tag.src = "qrc:///qtwebchannel/qwebchannel.js";
+    tag.onload = () => new QWebChannel(qt.webChannelTransport, ch => resolve(ch.objects.memory));
+    tag.onerror = () => resolve(null);
+    document.head.appendChild(tag);
+  });
+  async function api(op, args = {}) {
+    const bridge = await channel;
+    if (!bridge) return { ok:false, message:"Open this page from AURON to see your memories." };
+    return new Promise(res => bridge.call(op, JSON.stringify(args), raw => res(JSON.parse(raw))));
+  }
+
+  function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; }
+  function icon(name) { const s = document.createElementNS("http://www.w3.org/2000/svg", "svg"); s.setAttribute("class", "i");
+    const u = document.createElementNS("http://www.w3.org/2000/svg", "use"); u.setAttribute("href", "#i-" + name); s.appendChild(u); return s; }
+  function chip(kind) { const c = el("span", "chip", LABEL[kind] || kind); c.style.setProperty("--c", `var(--k-${kind})`); return c; }
+  let toastTimer;
+  function toast(msg) { const t = $("toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("show"), 2600); }
+
+  function renderFilters() {
+    const box = $("filters"); box.replaceChildren();
+    const by = (state.stats && state.stats.by_kind) || {};
+    for (const [kind, label, color] of KINDS) {
+      const b = el("button", "filter"); b.setAttribute("aria-current", String(state.kind === kind));
+      if (color) { const d = el("span", "dot"); d.style.background = `var(--k-${color})`; b.appendChild(d); } else b.appendChild(icon("layers"));
+      b.appendChild(el("span", null, label));
+      const n = kind ? (by[kind] || 0) : (state.stats ? state.stats.total : 0);
+      b.appendChild(el("span", "count", n.toLocaleString()));
+      b.addEventListener("click", () => { state.kind = kind; refresh(); });
+      box.appendChild(b);
+    }
+  }
+
+  function renderList() {
+    const list = $("list"); list.replaceChildren();
+    $("title").textContent = KINDS.find(k => k[0] === state.kind)[1];
+    $("count").textContent = state.query ? `${state.items.length} closest to "${state.query}"` : `${state.items.length.toLocaleString()} shown`;
+    if (!state.items.length) {
+      const e = el("div", "empty"); const b = el("div", "big"); b.appendChild(icon(state.query ? "search" : "brain")); e.appendChild(b);
+      e.appendChild(el("h2", null, state.query ? "Nothing close to that" : "Nothing remembered yet"));
+      e.appendChild(el("p", null, state.query ? "Try describing it differently. Search goes by meaning, so whole phrases work better than single words."
+        : "As you talk, AURON keeps facts, preferences, projects and lessons here. Say \"remember that…\" to add one yourself."));
+      list.appendChild(e); return;
+    }
+    for (const m of state.items) {
+      const row = el("div", "item" + (m.pinned ? " pinned" : "")); row.setAttribute("role", "option"); row.tabIndex = 0;
+      row.setAttribute("aria-selected", String(state.selected && state.selected.id === m.id)); row.dataset.id = m.id;
+      row.appendChild(chip(m.kind));
+      const body = el("div"); body.appendChild(el("div", "text", m.text));
+      const recalled = m.recall_count ? ` · brought up ${m.recall_count} time${m.recall_count > 1 ? "s" : ""}` : "";
+      body.appendChild(el("div", "meta", m.when + recalled)); row.appendChild(body);
+      const pin = el("span", "pin"); pin.appendChild(icon("pin")); row.appendChild(pin);
+      row.addEventListener("click", () => select(m.id));
+      row.addEventListener("keydown", e => { if (e.key === "Enter") select(m.id); });
+      list.appendChild(row);
+    }
+  }
+
+  function renderDetail() {
+    const d = $("detail"); d.replaceChildren(); $("confirm").classList.remove("show");
+    const m = state.selected; $("footer").hidden = !m;
+    if (!m) {
+      const e = el("div", "empty"); const b = el("div", "big"); b.appendChild(icon("brain")); e.appendChild(b);
+      e.appendChild(el("h2", null, "Pick a memory"));
+      e.appendChild(el("p", null, "See where it came from and what it connects to, correct it, or forget it."));
+      d.appendChild(e); return;
+    }
+    const head = el("div", "head"); const sel = el("select"); sel.setAttribute("aria-label", "Memory type");
+    for (const [kind, label] of KINDS.slice(1)) { const o = el("option", null, LABEL[kind]); o.value = kind; o.selected = kind === m.kind; sel.appendChild(o); }
+    head.appendChild(sel); head.appendChild(el("span", "spacer")); d.appendChild(head);
+    const ta = el("textarea"); ta.value = m.text; ta.setAttribute("aria-label", "Memory text"); d.appendChild(ta);
+    const markDirty = () => { state.dirty = ta.value.trim() !== m.text || sel.value !== m.kind; $("save").disabled = !state.dirty || !ta.value.trim(); };
+    ta.addEventListener("input", markDirty); sel.addEventListener("change", markDirty);
+    $("save").onclick = async () => {
+      const r = await api("save", { id:m.id, text:ta.value, kind:sel.value }); toast(r.message || (r.ok ? "Saved." : "Couldn't save."));
+      if (r.ok) { state.dirty = false; await refresh(m.id); }
+    };
+    const dl = el("dl");
+    const add = (k, v) => { if (!v) return; dl.appendChild(el("dt", null, k)); dl.appendChild(el("dd", null, v)); };
+    add("Remembered", m.when); add("Last edited", m.edited);
+    add("Came from", { conversation:"Something you said", assistant:"AURON noted it", notes:"Your memory notes" }[m.source] || m.source);
+    add("Brought up", m.recall_count ? `${m.recall_count} time${m.recall_count > 1 ? "s" : ""}` : "Not yet");
+    d.appendChild(dl);
+    d.appendChild(el("h3", null, "Connected to"));
+    const links = el("div", "links"); const shown = (m.links || []);
+    if (!shown.length) links.appendChild(el("div", "none", "No connections yet. Related memories link up on their own as you talk."));
+    for (const l of shown) {
+      const b = el("button", "link"); const rel = el("span", "rel"); rel.appendChild(icon("link"));
+      rel.appendChild(el("span", null, relationText(l))); b.appendChild(rel); b.appendChild(el("span", "t", l.text));
+      b.addEventListener("click", () => select(l.id)); links.appendChild(b);
+    }
+    d.appendChild(links);
+    const pin = $("pin"); pin.setAttribute("aria-pressed", String(!!m.pinned)); pin.querySelector("span").textContent = m.pinned ? "Pinned" : "Pin";
+    pin.onclick = async () => { const r = await api("pin", { id:m.id, pinned:!m.pinned }); if (r.ok) { toast(m.pinned ? "Unpinned." : "Pinned. AURON will favour this one."); await refresh(m.id); } };
+    $("save").disabled = true; state.dirty = false;
+  }
+
+  function relationText(l) {
+    const r = l.relation.replace(/_/g, " ");
+    const inbound = { "explained by":"explains", "affects":"affected by", "said in":"came up in", "caused by":"causes" };
+    return l.direction === "in" ? (inbound[r] || r) : (r === "said in" ? "said in" : r);
+  }
+
+  async function select(id) {
+    const r = await api("get", { id }); const m = r.item;   // fresh, with its links
+    state.selected = m || null;
+    document.querySelectorAll(".item").forEach(n => n.setAttribute("aria-selected", String(m && Number(n.dataset.id) === m.id)));
+    renderDetail();
+  }
+
+  async function refresh(keep) {
+    const r = await api("list", { kind:state.kind, query:state.query });
+    if (!r.ok) { state.items = []; renderList(); toast(r.message); return; }
+    state.items = r.items; state.stats = r.stats;
+    $("pause").setAttribute("aria-pressed", String(!!r.stats.paused));
+    $("pause").querySelector("span").textContent = r.stats.paused ? "Paused" : "Pause";
+    $("paused-banner").classList.toggle("show", !!r.stats.paused);
+    $("engine").textContent = "Nothing here is uploaded. AURON only sees the few memories that matter for each message. Search: "
+      + (r.stats.engine === "bge" ? "on-device AI model (CPU)." : "word matching while the on-device model loads.");
+    renderFilters(); renderList();
+    const id = keep ?? (state.selected && state.selected.id);
+    if (id != null && state.items.some(x => x.id === id)) await select(id); else { state.selected = null; renderDetail(); }
+  }
+
+  let searchTimer;
+  $("q").addEventListener("input", e => { clearTimeout(searchTimer); searchTimer = setTimeout(() => { state.query = e.target.value.trim(); refresh(); }, 220); });
+  $("forget").addEventListener("click", () => $("confirm").classList.add("show"));
+  $("confirm-no").addEventListener("click", () => $("confirm").classList.remove("show"));
+  $("confirm-yes").addEventListener("click", async () => {
+    const m = state.selected; if (!m) return;
+    const idx = state.items.findIndex(x => x.id === m.id);
+    const r = await api("forget", { id:m.id }); toast(r.message);
+    const next = state.items[idx + 1] || state.items[idx - 1]; state.selected = null; await refresh(next && next.id);
+  });
+  $("pause").addEventListener("click", async () => {
+    const paused = $("pause").getAttribute("aria-pressed") !== "true";
+    await api("pause", { paused }); toast(paused ? "Paused. Nothing new will be saved." : "Memory is on again."); refresh();
+  });
+  $("export").addEventListener("click", async () => { const r = await api("export"); toast(r.message); });
+  $("forget-all").addEventListener("click", () => { $("modal").classList.add("show"); $("modal-input").value = ""; $("modal-ok").disabled = true; $("modal-input").focus(); });
+  $("modal-input").addEventListener("input", e => { $("modal-ok").disabled = e.target.value.trim() !== "FORGET"; });
+  $("modal-cancel").addEventListener("click", () => $("modal").classList.remove("show"));
+  $("modal-ok").addEventListener("click", async () => {
+    const r = await api("forget_all", { confirm:"FORGET" }); $("modal").classList.remove("show"); toast(r.message); state.selected = null; refresh();
+  });
+  document.addEventListener("keydown", e => {
+    const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (e.key === "/" && !typing) { e.preventDefault(); $("q").focus(); return; }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (!$("save").disabled) $("save").click(); return; }
+    if (e.key === "Escape") { $("modal").classList.remove("show"); $("confirm").classList.remove("show"); return; }
+    if (typing) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault(); if (!state.items.length) return;
+      let i = state.items.findIndex(x => state.selected && x.id === state.selected.id);
+      i = Math.max(0, Math.min(state.items.length - 1, i + (e.key === "ArrowDown" ? 1 : -1)));
+      select(state.items[i].id); const row = document.querySelector(`.item[data-id="${state.items[i].id}"]`); if (row) { row.focus(); row.scrollIntoView({ block:"nearest" }); }
+    }
+    if ((e.key === "Delete" || e.key === "Backspace") && state.selected) $("confirm").classList.add("show");
+  });
+
+  window.MemoryUI = { refresh: () => refresh() };
+  refresh();
+})();
+</script>
+</body>
+</html>
