@@ -57,7 +57,7 @@ def load_providers() -> dict:
         "gemini_backup_keys": list(cfg.get("gemini_backup_keys") or []),
         "xkiro_api_key":      os.getenv("XKIRO_API_KEY", ""),
         "xkiro_model":        os.getenv("XKIRO_MODEL", ""),
-        "tts_engine":         str(cfg.get("tts_engine", "gemini")).strip().lower() or "gemini",
+        "tts_engine":         str(cfg.get("tts_engine", "kokoro")).strip().lower() or "kokoro",
         "gemini_tts_first_audio_seconds": float(cfg.get("gemini_tts_first_audio_seconds", 2.5)),
         "provider_mode":      provider_mode(),
     }
@@ -366,7 +366,7 @@ SPEECH_SPEEDS = (
 
 
 def load_speech_speed() -> float:
-    """AURON's speaking-rate multiplier (api_keys.json "speech_speed", default 1.2)."""
+    """AURON's speaking-rate multiplier (api_keys.json "speech_speed", default 1.05)."""
     from core.tts import speech_speed
     return speech_speed(_read_json(API_FILE))
 

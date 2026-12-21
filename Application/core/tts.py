@@ -82,6 +82,54 @@ def _compress_silence(
     return np.concatenate(out) if out else arr
 
 
+# Pauses that make Kokoro sound like a person talking, not a list being read.
+# Kokoro's own pauses swing from none to 1-2 s; these even them out. Values
+# were tuned by ear on am_michael at speed 1.05.
+KOKORO_MAX_INNER_PAUSE_MS = 380   # longest silence kept inside a chunk
+KOKORO_LEAD_MS = 25               # silence kept before the first word
+_KOKORO_TAIL_MS = {               # breath after a chunk, by how it ends
+    ".": 300, "!": 300, "?": 340,  # end of a sentence: a relaxed beat
+    ",": 150, ";": 200, ":": 200,  # a clause: a short breath
+    "\u2014": 180, "-": 120,
+}
+KOKORO_TAIL_MS_DEFAULT = 40       # mid-sentence split (the quick opening phrase)
+
+
+def kokoro_tail_ms(text: str) -> int:
+    """How long a pause should follow this chunk of speech."""
+    t = (text or "").rstrip().rstrip("\"')\u201d\u2019]")
+    return _KOKORO_TAIL_MS.get(t[-1:], KOKORO_TAIL_MS_DEFAULT) if t else KOKORO_TAIL_MS_DEFAULT
+
+
+def _shape_pauses(arr: np.ndarray, sample_rate: int = 24_000, text: str = "",
+                  threshold: float = 0.003) -> np.ndarray:
+    """Give one chunk of Kokoro speech natural, even pauses.
+
+    Long silences inside the chunk are capped, leading silence is trimmed so
+    speech starts promptly, and the trailing silence is set to a breath that
+    fits the punctuation (longer after a sentence, short after a comma).
+    """
+    arr = _compress_silence(np.asarray(arr, dtype=np.float32), sample_rate=sample_rate,
+                            max_silence_ms=KOKORO_MAX_INNER_PAUSE_MS, threshold=threshold)
+    if arr.size == 0:
+        return arr
+    frame = max(1, sample_rate // 100)                       # 10 ms frames
+    mono = arr if arr.ndim == 1 else arr.mean(axis=1)
+    n = len(mono) // frame
+    if n == 0:
+        return arr
+    rms = np.sqrt(np.mean(mono[: n * frame].reshape(n, frame) ** 2, axis=1) + 1e-12)
+    voiced = np.nonzero(rms >= threshold)[0]
+    if voiced.size == 0:
+        return arr[:0]
+    lead = int(sample_rate * KOKORO_LEAD_MS / 1000)
+    start = max(0, voiced[0] * frame - lead)
+    end = min(len(arr), (voiced[-1] + 1) * frame)
+    tail = np.zeros((int(sample_rate * kokoro_tail_ms(text) / 1000),) + arr.shape[1:],
+                    dtype=np.float32)
+    return np.concatenate([_soften_edges(arr[start:end], sample_rate), tail])
+
+
 def _soften_edges(arr: np.ndarray, sample_rate: int = 24_000, fade_ms: float = 8.0) -> np.ndarray:
     """Fade the first and last few ms of a sentence so joins between sentences
     don't click. Kokoro sentences can start or stop mid-waveform."""
@@ -511,7 +559,7 @@ def is_own_echo(transcript: str, window: float = 60.0) -> bool:
 # Speaking rate
 # ---------------------------------------------------------------------------
 
-DEFAULT_SPEECH_SPEED = 1.2         # brisk but clear; 1.0 is each voice's own pace
+DEFAULT_SPEECH_SPEED = 1.05        # warm and relaxed, still quick; 1.0 is each voice's own pace
 MIN_SPEECH_SPEED = 0.7
 MAX_SPEECH_SPEED = 1.8
 
@@ -1042,11 +1090,12 @@ class KokoroTTSEngine:
                 for chunk in parts:
                     if _cancelled():
                         break
-                    for _, _, audio in self._pipeline(chunk, voice=self.voice, speed=self.speed):
+                    for graphemes, _, audio in self._pipeline(chunk, voice=self.voice,
+                                                              speed=self.speed):
                         if _cancelled():
                             break
                         if audio is not None:
-                            arr = _compress_silence(_to_numpy(audio))
+                            arr = _shape_pauses(_to_numpy(audio), 24000, graphemes or chunk)
                             if arr.size > 0:
                                 audio_q.put(arr)      # blocks if player is slow (backpressure)
             except Exception as exc:
@@ -1132,9 +1181,9 @@ class KokoroOnnxEngine:
                         break
                     samples, rate = self._kokoro.create(chunk, voice=self.voice,
                                                         speed=self.speed, lang=self.lang)
-                    arr = _compress_silence(_to_numpy(samples), sample_rate=int(rate))
+                    arr = _shape_pauses(_to_numpy(samples), int(rate), chunk)
                     if arr.size > 0:
-                        audio_q.put((_soften_edges(arr, int(rate)), rate))
+                        audio_q.put((arr, rate))
             except Exception as exc:
                 synth_error.append(exc)
             finally:
@@ -1265,18 +1314,53 @@ class TTSPlayer:
 # Factory
 # ---------------------------------------------------------------------------
 
+def torch_problem() -> str:
+    """Why PyTorch cannot be imported here, or "" when it imports fine.
+
+    Imports torch for real (find_spec alone misses broken DLLs on Windows).
+    Only called on the fallback path, so the normal ONNX voice never pays for it.
+    """
+    try:
+        import torch  # noqa: F401
+        return ""
+    except BaseException as exc:  # OSError (WinError 126/1114), ImportError, ...
+        if isinstance(exc, (KeyboardInterrupt, SystemExit)):
+            raise
+        text = str(exc).splitlines()[0][:200] if str(exc) else type(exc).__name__
+        low = text.lower()
+        if "dll" in low or "winerror" in low or "c10" in low:
+            text += (" - install the Microsoft Visual C++ Redistributable (x64) "
+                     "from https://aka.ms/vs/17/release/vc_redist.x64.exe")
+        return text
+
+
 def create_tts_player(config: dict) -> TTSPlayer:
     engine_name = config.get("tts_engine", "edgetts").lower()
     speed = speech_speed(config)
     if engine_name == "kokoro":
         voice  = kokoro_voice(config.get("tts_voice"))
         engine = None
+        onnx_error = "the ONNX voice files are not downloaded yet"
         if KokoroOnnxEngine.configured():
             try:
                 engine = KokoroOnnxEngine(voice=voice, speed=speed)
             except Exception as exc:
-                print(f"[TTS] Fast Kokoro (ONNX) unavailable, using PyTorch Kokoro: {exc}")
+                onnx_error = str(exc).splitlines()[0][:160] if str(exc) else type(exc).__name__
+                print(f"[TTS] Fast Kokoro (ONNX) unavailable: {onnx_error}")
         if engine is None:
+            # The PyTorch build is only a fallback. On Windows a broken PyTorch
+            # (missing Visual C++ runtime, a half-finished pip install, a CUDA
+            # wheel on a PC without CUDA) fails with "DLL load failed ... c10.dll"
+            # or "No module named 'torch'". Say that plainly instead of failing
+            # deep inside Kokoro, so the user knows the fix.
+            torch_error = torch_problem()
+            if torch_error:
+                raise RuntimeError(
+                    f"Local Kokoro voice unavailable: {onnx_error}, and PyTorch "
+                    f"cannot load ({torch_error}). Run 'Setup AURON.bat' to fetch the "
+                    "ONNX voice, which does not need PyTorch."
+                )
+            print(f"[TTS] Using PyTorch Kokoro ({onnx_error}).")
             engine = KokoroTTSEngine(voice=voice, speed=speed)
     elif engine_name == "elevenlabs":
         api_key  = config.get("elevenlabs_api_key", "")

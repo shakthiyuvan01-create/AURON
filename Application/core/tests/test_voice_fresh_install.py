@@ -100,6 +100,8 @@ def _voice(monkeypatch, create_player):
     core_pkg.tts = tts_mod
     setup_mod = _types.ModuleType("core.kokoro_setup")
     setup_mod.is_ready = lambda: True          # voice files already on disk
+    setup_mod.onnx_ready = lambda: True
+    setup_mod.download_onnx = lambda report=None: True
     setup_mod.can_install = lambda: True
     setup_mod.download = lambda report=None: True
     core_pkg.kokoro_setup = setup_mod
@@ -175,6 +177,8 @@ def test_missing_offline_voice_is_fetched_before_loading(monkeypatch):
     setup = sys.modules["core.kokoro_setup"]
     calls = []
     setup.is_ready = lambda: False
+    setup.onnx_ready = lambda: False
+    setup.download_onnx = lambda report=None: False
     setup.download = lambda report=None: calls.append("download") or True
     v._kokoro_player_if_ready({"tts_engine": "kokoro"})
     for _ in range(50):
@@ -189,6 +193,24 @@ def test_failed_voice_download_is_reported(monkeypatch):
     v = _voice(monkeypatch, lambda config: "player")
     setup = sys.modules["core.kokoro_setup"]
     setup.is_ready = lambda: False
+    setup.onnx_ready = lambda: False
+    setup.download_onnx = lambda report=None: False
     setup.download = lambda report=None: False
     v._load_kokoro_background({"tts_engine": "kokoro"}, ("sig",))
     assert "not installed" in v._kokoro_status_note()
+
+
+def test_pytorch_only_pc_still_gets_the_onnx_voice(monkeypatch):
+    """A PC with only the older PyTorch Kokoro fetches the ONNX voice first,
+    because PyTorch often fails to load on Windows ("torch" DLL errors)."""
+    import sys
+    loaded = []
+    v = _voice(monkeypatch, lambda config: loaded.append("player") or "player")
+    setup = sys.modules["core.kokoro_setup"]
+    calls = []
+    setup.is_ready = lambda: True          # PyTorch Kokoro files are cached
+    setup.onnx_ready = lambda: False
+    setup.download_onnx = lambda report=None: calls.append("onnx") or True
+    setup.download = lambda report=None: calls.append("torch") or True
+    v._load_kokoro_background({"tts_engine": "kokoro"}, ("sig",))
+    assert calls == ["onnx"] and loaded == ["player"]

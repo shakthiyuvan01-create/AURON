@@ -1897,8 +1897,10 @@ class JarvisLive:
             tts_config = _json.loads(cfg_path.read_text(encoding="utf-8"))
         except Exception as e:
             print(f"[TTS] Could not load configured voice provider: {e}")
-            return "gemini", {}
-        engine_name = str(tts_config.get("tts_engine", "gemini")).strip().lower()
+            return "configured", {"tts_engine": "kokoro"}
+        # Kokoro (offline, warm) is the default voice; Edge and then the
+        # Windows voice take over while it loads or if it cannot run.
+        engine_name = str(tts_config.get("tts_engine", "kokoro")).strip().lower()
         if engine_name in {"fishaudio", "elevenlabs", "kokoro", "edgetts"}:
             return "configured", tts_config
         return "gemini", tts_config
@@ -2182,7 +2184,11 @@ class JarvisLive:
     def _ensure_offline_voice_files() -> None:
         """Fetch the offline voice if setup did not finish it (new PC, failed RETRY)."""
         from core import kokoro_setup
-        if kokoro_setup.is_ready() or not kokoro_setup.can_install():
+        # The ONNX voice is what AURON speaks with. A PC that only has the
+        # older PyTorch Kokoro (is_ready() is True for it) still gets the ONNX
+        # files, because PyTorch often fails to load on Windows ("torch" DLL
+        # errors) and is about half as fast on a CPU.
+        if kokoro_setup.onnx_ready() or not kokoro_setup.can_install():
             return
         last = {"pct": -10}
 
@@ -2192,6 +2198,10 @@ class JarvisLive:
                 last["pct"] = max(pct, last["pct"])
                 print(f"[TTS] {p.text()}")
 
+        if kokoro_setup.download_onnx(show):
+            return
+        if kokoro_setup.is_ready():
+            return          # the PyTorch voice is there; create_tts_player checks it loads
         if not kokoro_setup.download(show):
             raise RuntimeError("Offline voice is not installed yet (download did not finish)")
 
