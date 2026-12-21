@@ -1772,6 +1772,12 @@ class JarvisLive:
 
     def request_say(self, text: str) -> None:
         text = str(text or "")
+        if text.startswith("[BACKGROUND TASK FAILED]"):
+            try:
+                from core.companion import get_companion
+                get_companion().observe_background_failure(text[25:145], "")
+            except Exception as exc:
+                print(f"[Companion] background failure skipped: {exc}")
         if text.startswith(("[BACKGROUND TASK FINISHED]", "[BACKGROUND TASK FAILED]")):
             loop = self._loop
             if loop and not loop.is_closed():
@@ -1852,11 +1858,35 @@ class JarvisLive:
         except Exception as e:
             print(f"[JARVIS] ⚠️  _log_seen failed: {e}")
 
+    @staticmethod
+    def _companion_speakable(text: str) -> str:
+        """Contractions and plain words, so replies sound said rather than read."""
+        try:
+            from core.companion import get_companion
+            return get_companion().speakable(text)
+        except Exception:
+            return text
+
+    @staticmethod
+    def _companion_delivery(text) -> tuple[float, str]:
+        """(speed factor, Gemini style line) fitting this reply and the user's mood.
+
+        A reply still being written (SpeechFeed) is judged on the mood alone,
+        so the voice does not change pace halfway through a sentence.
+        """
+        try:
+            from core.companion import get_companion
+            _, factor, style = get_companion().delivery(text if isinstance(text, str) else "")
+            return factor, style
+        except Exception:
+            return 1.0, ""
+
     def speak(self, text: str):
         """Speak cleaned text through expressive Gemini TTS or local fallback."""
         text = self._clean_text_for_speech(_personalize(text))
         if not text or not text.strip():
             return
+        text = self._companion_speakable(text)
         from core import tts as _tts
         _tts.note_spoken(text)
         with self._speaking_lock:
@@ -1919,7 +1949,7 @@ class JarvisLive:
             token = _tts.current_token()
 
         def _clean(piece: str) -> str:
-            spoken = self._clean_text_for_speech(_personalize(piece))
+            spoken = self._companion_speakable(self._clean_text_for_speech(_personalize(piece)))
             # Cleaning strips a trailing full stop; keep it so each part ends
             # with sentence intonation instead of sounding cut off.
             if spoken and re.search(r"[.!?][\"'”’)\]*_]*\s*$", piece) and spoken[-1] not in ".!?":
@@ -2032,16 +2062,23 @@ class JarvisLive:
                 if self._speech_cancelled(generation, token):
                     return
                 self.set_speaking(True)
+                engine = player._engine
+                base_speed = getattr(engine, "speed", None)
+                if isinstance(base_speed, (int, float)):
+                    factor, _ = self._companion_delivery(text)
+                    engine.speed = base_speed * factor
                 try:
                     # Call the engine directly so provider failures propagate
                     # into the fallback chain (TTSPlayer intentionally logs and
                     # suppresses exceptions for its other callers).
                     if isinstance(text, _tts.SpeechFeed):
-                        _tts.speak_parts(player._engine, text)
+                        _tts.speak_parts(engine, text)
                     else:
-                        player._engine.speak(text)
+                        engine.speak(text)
                     return
                 finally:
+                    if isinstance(base_speed, (int, float)):
+                        engine.speed = base_speed
                     self.set_speaking(False)
         except Exception as e:
             print(f"[TTS] Configured {engine_name or 'voice'} unavailable: {e}")
@@ -2259,7 +2296,8 @@ class JarvisLive:
                         "text": text,
                         "annotations": [{
                             "type": "speech_metadata",
-                            "style": self._gemini_tts_style(config),
+                            "style": (self._gemini_tts_style(config) + " "
+                                      + getattr(self, "_reply_delivery", "")).strip(),
                         }],
                     }],
                 }],
@@ -2356,6 +2394,7 @@ class JarvisLive:
 
         first_wait = _seconds("gemini_tts_first_audio_seconds", 0.6)
         next_wait = _seconds("gemini_tts_gap_seconds", 1.0)
+        _, self._reply_delivery = self._companion_delivery(text)
 
         if isinstance(text, _tts.SpeechFeed):
             feed = text
@@ -3467,6 +3506,11 @@ class JarvisLive:
         """
         import time as _time  # for monotonic timing
         self._last_user_speech = _time.monotonic()
+        try:
+            from core.companion import get_companion
+            get_companion().observe_user(text)
+        except Exception as exc:
+            print(f"[Companion] observe skipped: {exc}")
 
         self.ui.set_state("THINKING")
         self.ui.write_log("AURON: Thinking...")
@@ -3495,6 +3539,15 @@ class JarvisLive:
                     messages.append({"role": "system", "content": active_window})
             except Exception as context_error:
                 print(f"[Context] skipped: {context_error}")
+            # What AURON remembers of the user's projects, mood and recent work.
+            # Its own message, so the main system prompt stays cacheable.
+            try:
+                from core.companion import get_companion
+                companion_context = get_companion().context_message()
+                if companion_context:
+                    messages.append({"role": "system", "content": companion_context})
+            except Exception as exc:
+                print(f"[Companion] context skipped: {exc}")
             # Append recent chat context
             try:
                 recent = recent_chat_context()
@@ -3705,6 +3758,11 @@ class JarvisLive:
             prompt = personalize(prompt) + "\n\n" + prompt_block()
         except Exception:
             pass
+        try:
+            from core.companion import get_companion
+            prompt += "\n\n" + get_companion().system_block()
+        except Exception as exc:
+            print(f"[Companion] persona skipped: {exc}")
         return prompt
 
     def _silence(self) -> None:
@@ -4778,6 +4836,13 @@ class JarvisLive:
             self.ui.set_state("LISTENING")
 
         result = _personalize(result)
+        try:
+            from core.companion import get_companion
+            note = get_companion().observe_tool(name, args, str(result))
+            if note:
+                result = f"{result}{note}"
+        except Exception as exc:
+            print(f"[Companion] tool observe skipped: {exc}")
         print(f"[JARVIS] 📤 {name} → {str(result)[:80]}")
         return types.FunctionResponse(
             id=fc.id, name=name,
@@ -4829,6 +4894,11 @@ class JarvisLive:
             period = "Good evening"
 
         greeting = f"{period}{f', {name}' if name else ''}. AURON is online. Give me a moment to check system status."
+        welcome, self._companion_welcome = getattr(self, "_companion_welcome", None), None
+        if welcome:
+            personal = await self._companion_line(welcome)
+            if personal:
+                greeting = f"{personal} Give me a moment to check system status."
         self.speak(greeting)
         self.ui.write_log("SYS: Greeting spoken.")
 
@@ -4967,6 +5037,68 @@ class JarvisLive:
 
     # ── Proactive mode ─────────────────────────────────────────────────────────
 
+    # ── Companion: speaking first when it matters ─────────────────────────────
+
+    async def _companion_line(self, prompt: str) -> str:
+        """Ask the model for one short companion line in AURON's own voice ('' to stay quiet)."""
+        try:
+            from core.companion import get_companion
+            from core.providers.manager import ProviderManager
+            system = _personalize(get_companion().system_block())
+            line = await asyncio.to_thread(
+                lambda: ProviderManager().generate(prompt, system=system,
+                                                   max_tokens=160, temperature=0.6)
+            )
+        except Exception as exc:
+            print(f"[Companion] line skipped: {exc}")
+            return ""
+        line = (line or "").strip().strip('"')
+        # "Nothing" / "(silence)" are the model choosing to stay quiet.
+        if len(line) < 4 or re.fullmatch(r"[\W_]*(?:nothing|silence|none|n/?a)[\W_]*", line, re.I):
+            return ""
+        return line
+
+    def _companion_nudge(self) -> str | None:
+        """A proactive prompt when there is a real reason to speak, else None."""
+        try:
+            from core.companion import get_companion
+            companion = get_companion()
+            data = companion.state.data
+            if float(data.get("last_seen") or 0) < float(data.get("session_started") or 0):
+                return None     # not heard from the user yet this session: nobody to talk to
+            idle = time.monotonic() - self._last_user_speech
+            return companion.next_nudge(idle)
+        except Exception as exc:
+            print(f"[Companion] nudge check skipped: {exc}")
+            return None
+
+    async def _run_companion_loop(self) -> None:
+        """Welcome back on start, then check once a minute whether AURON should speak first."""
+        await asyncio.sleep(12)
+        # The opening briefing takes the welcome when it runs; otherwise say it here.
+        welcome, self._companion_welcome = getattr(self, "_companion_welcome", None), None
+        if welcome:
+            line = await self._companion_line(welcome)
+            if line:
+                self.speak(line)
+                self.ui.write_log(f"AURON: {line}")
+                append_chat("AURON", line)
+        while not self._closing:
+            await asyncio.sleep(60)
+            with self._speaking_lock:
+                if self._is_speaking:
+                    continue
+            if self.ui.muted:
+                continue
+            prompt = self._companion_nudge()
+            if not prompt:
+                continue
+            line = await self._companion_line(prompt)
+            if line:
+                self.speak(line)
+                self.ui.write_log(f"AURON: {line}")
+                append_chat("AURON", line)
+
     async def _run_proactive_mode(self) -> None:
         """
         Background task: periodically checks if the user has been silent long enough,
@@ -5021,6 +5153,14 @@ class JarvisLive:
 
         if name == "checkin":
             self._proactive.mark_triggered()
+            nudge = self._companion_nudge()
+            if nudge:
+                line = await self._companion_line(nudge)
+                if line:
+                    self.speak(line)
+                    self.ui.write_log(f"AURON: {line}")
+                    append_chat("AURON", line)
+                return
             memory = await asyncio.to_thread(load_memory)
             monitors = await asyncio.to_thread(list_monitors)
             prompt = self._proactive.build_prompt(memory=memory, monitors=monitors or None)
@@ -5326,6 +5466,14 @@ class JarvisLive:
         print("[AURON] Text chat mode active — use the chat box to talk.")
         self.ui.set_state("LISTENING")
         self.ui.write_log("SYS: AURON online (text chat).")
+
+        try:
+            from core.companion import get_companion
+            self._companion_welcome = get_companion().start_session()
+        except Exception as exc:
+            print(f"[Companion] session start skipped: {exc}")
+            self._companion_welcome = None
+        asyncio.create_task(self._run_companion_loop())
 
         from core.tasks.desktop import attach as attach_background_tasks
         attach_background_tasks(self)
