@@ -17,6 +17,7 @@ Settings and AURON's own captures live in Application/Data/Knowledge Galaxy
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import math
 import os
@@ -28,7 +29,7 @@ from pathlib import Path
 
 APP_DIR = Path(__file__).resolve().parents[1]
 AURON_ROOT = APP_DIR.parent
-DATA_DIR = APP_DIR / "Data" / "Knowledge Galaxy"
+DATA_DIR = _app_paths.data_dir() / "Knowledge Galaxy"
 SETTINGS_PATH = DATA_DIR / "settings.json"
 
 EXCERPT_CHARS = 700

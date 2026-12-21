@@ -34,6 +34,7 @@ Config (core/config/api_keys.json, git-ignored):
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import os
 import sys
@@ -51,7 +52,7 @@ def _base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-CONFIG_PATH = _base_dir() / "core" / "config" / "api_keys.json"
+CONFIG_PATH = _app_paths.config_dir() / "api_keys.json"
 DEFAULT_VERSION = "v23.0"
 TIMEOUT = 30
 REFRESH_AFTER_DAYS = 30          # long-lived tokens last 60 days

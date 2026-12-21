@@ -23,7 +23,9 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CONFIG_KEY = "english_only_listening"
-_CONFIG_PATH = Path(__file__).resolve().parent / "persona" / "persona_config.json"
+from core.app_paths import persona_dir as _persona_dir
+
+_CONFIG_PATH = _persona_dir() / "persona_config.json"
 
 # Common English words: if a transcript has at least as many of these as
 # romanized-Indic words, it is treated as English.

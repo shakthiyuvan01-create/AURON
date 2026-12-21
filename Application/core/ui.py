@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import math
 import os
@@ -42,7 +43,7 @@ def _base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 BASE_DIR   = _base_dir()
-CONFIG_DIR = BASE_DIR / "core" / "config"
+CONFIG_DIR = _app_paths.config_dir()
 API_FILE   = CONFIG_DIR / "api_keys.json"
 
 _DEFAULT_W, _DEFAULT_H = 1180, 760
@@ -3149,44 +3150,6 @@ class RemoteKeyOverlay(QWidget):
 #  Settings overlay — premium glass settings dialog
 # ─────────────────────────────────────────────────────────────────────────────
 
-# ─────────────────────────────────────────────────────────────────────────────
-#  Smart-home overlay (device-control page; see THIRD-PARTY-CODE.md)
-# ─────────────────────────────────────────────────────────────────────────────
-
-class SmartHomeOverlay(QWidget):
-    closed = pyqtSignal()
-
-    _OW, _OH = 980, 640
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-        self.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        self.setStyleSheet(f"""
-            SmartHomeOverlay {{
-                background: rgba(10, 11, 13, 242);
-                border: 1px solid rgba(255, 255, 255, 0.08);
-                border-radius: 22px;
-            }}
-        """)
-        _add_glass_shadow(self, blur=40, alpha=160)
-        lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 12, 12, 12)
-        lay.setSpacing(0)
-        from smart_home_page import SmartHomePage
-        self._page = SmartHomePage()
-        lay.addWidget(self._page, 1)
-
-    def keyPressEvent(self, event):
-        if event.key() == Qt.Key.Key_Escape:
-            self._do_close()
-        else:
-            super().keyPressEvent(event)
-
-    def _do_close(self):
-        self.closed.emit()
-        self.close()
-
-
 class HandControlOverlay(QWidget):
     """Full-window AURON Hand Control — embeds the barehands air-board stage.
 
@@ -3483,12 +3446,11 @@ class SettingsOverlay(QWidget):
     _socialStatus = pyqtSignal(str, bool)   # (text, ok) from the YouTube sign-in thread
     _testDone = pyqtSignal(str, bool, str)       # (which, ok, message) from worker threads
     _modelsDone = pyqtSignal(str, list, str)     # (which, models, error)
-    _historyDone = pyqtSignal(object)            # update_history.load() result
     autostart_check = None      # callable: () -> bool (set by MainWindow)
     autostart_requested = None  # callable: () -> bool
     reset_onboarding_requested = None  # callable: () -> None
     performance_changed = None  # callable: (quality, fps, ambient_glow) -> None
-    check_updates_requested = None  # callable: () -> None (runs the updater now)
+    phone_remote_changed = None  # callable: (on: bool) -> None
 
     _OW, _OH = 820, 600
 
@@ -3602,7 +3564,6 @@ class SettingsOverlay(QWidget):
         QShortcut(QKeySequence("Escape"), self, activated=self._do_close)
         self._testDone.connect(self._on_test_done)
         self._modelsDone.connect(self._on_models_done)
-        self._historyDone.connect(self._on_history_loaded)
 
     # ── construction ─────────────────────────────────────────────────────
 
@@ -3659,8 +3620,7 @@ class SettingsOverlay(QWidget):
                             ("file-text", "Notes"),
                             ("volume-2", "Audio"),
                             ("smartphone", "Remote"),
-                            ("users", "Social"),
-                            ("refresh", "Updates")]:
+                            ("users", "Social")]:
             btn = _NavButton(icon, label)
             btn.setFixedWidth(150)
             btn.clicked.connect(lambda _, b=btn: self._switch(b))
@@ -3686,7 +3646,6 @@ class SettingsOverlay(QWidget):
         self._build_audio_page()
         self._build_remote_page()
         self._build_social_page()
-        self._build_updates_page()
         body.addWidget(self._stack, stretch=1)
 
         self._nav_buttons[0].set_active(True)
@@ -4630,9 +4589,29 @@ class SettingsOverlay(QWidget):
         rl = QVBoxLayout(rbox)
         rl.setContentsMargins(16, 14, 16, 14)
         rl.setSpacing(8)
-        field_box, _ = self._make_field("smartphone", "REMOTE CONTROL", "Scan a QR from your phone to control this desktop")
+        field_box, _ = self._make_field(
+            "smartphone", "PHONE REMOTE",
+            "Control AURON from a phone on the same Wi-Fi. While it is off, AURON runs no "
+            "web server and asks for no firewall access.")
         rl.addWidget(field_box)
+        from core.settings_store import load_ui_prefs
+        self._phone_remote_on = bool(load_ui_prefs().get("phone_remote"))
+        self._phone_remote_btn = QPushButton()
+        self._phone_remote_btn.setFixedHeight(30)
+        self._phone_remote_btn.setFont(_font(8, QFont.Weight.Bold))
+        self._phone_remote_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self._phone_remote_btn.setCheckable(True)
+        self._phone_remote_btn.setStyleSheet(
+            f"QPushButton {{ background: {C.PANEL2}; color: {C.TEXT_MED}; "
+            f"border: 1px solid {C.BORDER}; border-radius: 10px; }}"
+            f"QPushButton:hover {{ color: {C.PRI}; border-color: {C.BORDER_B}; }}"
+            f"QPushButton:checked {{ color: {C.PRI}; border-color: rgba({C.BLUE_RGB}, 0.50); }}"
+        )
+        self._phone_remote_btn.clicked.connect(
+            lambda: self._set_phone_remote(not self._phone_remote_on))
+        rl.addWidget(self._phone_remote_btn)
         btn = QPushButton("OPEN REMOTE CONTROL")
+        self._open_remote_btn = btn
         btn.setFixedHeight(34)
         btn.setFont(_font(11, QFont.Weight.DemiBold))
         btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -4647,11 +4626,35 @@ class SettingsOverlay(QWidget):
                 background: rgba({C.BLUE_RGB}, 0.20);
                 border: 1px solid rgba({C.BLUE_RGB}, 0.50);
             }}
+            QPushButton:disabled {{
+                background: transparent;
+                color: {C.MUTED};
+                border: 1px solid {C.BORDER};
+            }}
         """)
         btn.clicked.connect(self.remoteRequested.emit)
         rl.addWidget(btn)
         lay.addWidget(rbox)
         lay.addStretch(1)
+        self._show_phone_remote()
+
+    def _show_phone_remote(self):
+        on = self._phone_remote_on
+        self._phone_remote_btn.setChecked(on)
+        self._phone_remote_btn.setText("PHONE REMOTE: ON" if on else "PHONE REMOTE: OFF")
+        self._open_remote_btn.setEnabled(on)
+        self._open_remote_btn.setToolTip("" if on else "Switch the phone remote on first.")
+
+    def _set_phone_remote(self, on: bool):
+        from core.settings_store import save_ui_prefs
+        result = save_ui_prefs({"phone_remote": bool(on)})
+        if result["errors"]:
+            self._phone_remote_btn.setChecked(self._phone_remote_on)
+            return
+        self._phone_remote_on = bool(on)
+        self._show_phone_remote()
+        if callable(self.phone_remote_changed):
+            self.phone_remote_changed(self._phone_remote_on)
 
     def _build_social_page(self):
         scroll, lay = self._page()
@@ -4760,219 +4763,8 @@ class SettingsOverlay(QWidget):
             b.set_active(active)
             if active:
                 self._stack.setCurrentIndex(i)
-                if self._stack.widget(i) is self._updates_page and not self._history_loaded:
-                    self._refresh_history()
-                elif self._stack.widget(i) is self._notes_page:
+                if self._stack.widget(i) is self._notes_page:
                     self._refresh_notes()
-
-    # ── Updates › history ─────────────────────────────────────────────────
-
-    _HIST_STATUS = {          # status -> (label colour, pill rgb)
-        "current":  (C.GREEN, C.GREEN_RGB),
-        "included": (C.SECONDARY, "184, 189, 197"),
-        "new":      (C.PRI, C.BLUE_RGB),
-        "failed":   (C.ERROR, "224, 85, 85"),
-        "unknown":  (C.MUTED, "122, 127, 135"),
-    }
-
-    def _build_updates_page(self):
-        scroll, lay = self._page()
-        self._stack.addWidget(scroll)
-        self._updates_page = scroll
-        self._history_loaded = False
-        self._history_busy = False
-        lay.addLayout(self._page_title(
-            "UPDATES", "What changed in each AURON update, when it reached this PC, "
-                       "and whether it installed."))
-
-        card = QWidget()
-        card.setObjectName("updCard")
-        card.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        card.setStyleSheet(f"""
-            #updCard {{
-                background: rgba({C.BLUE_RGB}, 0.05);
-                border: 1px solid rgba({C.BLUE_RGB}, 0.14);
-                border-radius: 14px;
-            }}
-        """)
-        cl = QVBoxLayout(card)
-        cl.setContentsMargins(16, 14, 16, 14)
-        cl.setSpacing(6)
-        self._upd_installed = QLabel("Installed: …")
-        self._upd_installed.setFont(_font(12, QFont.Weight.DemiBold))
-        self._upd_installed.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
-        cl.addWidget(self._upd_installed)
-        self._upd_last_check = self._note("")
-        self._upd_last_install = self._note("")
-        cl.addWidget(self._upd_last_check)
-        cl.addWidget(self._upd_last_install)
-        self._upd_check_btn = self._ghost_btn("CHECK FOR UPDATES")
-        self._upd_check_btn.clicked.connect(self._check_updates_now)
-        self._upd_refresh_btn = self._ghost_btn("REFRESH", 110)
-        self._upd_refresh_btn.clicked.connect(self._refresh_history)
-        cl.addSpacing(4)
-        cl.addLayout(self._row(self._upd_check_btn, self._upd_refresh_btn))
-        lay.addWidget(card)
-
-        box, bl = self._make_field(
-            "refresh", "UPDATE HISTORY",
-            "Newest first. Each line is the update's own description from GitHub. "
-            "Hover for details, click to open it.")
-        self._upd_list = QVBoxLayout()
-        self._upd_list.setSpacing(6)
-        bl.addLayout(self._upd_list)
-        self._upd_status = self._note("Open this page to load the history.")
-        bl.addWidget(self._upd_status)
-        lay.addWidget(box)
-
-        box2, bl2 = self._make_field("clock", "ACTIVITY ON THIS PC",
-                                     "Every check, download and install, with its result.")
-        self._upd_log = QVBoxLayout()
-        self._upd_log.setSpacing(3)
-        bl2.addLayout(self._upd_log)
-        lay.addWidget(box2)
-        lay.addStretch(1)
-
-    def _check_updates_now(self):
-        if callable(self.check_updates_requested):
-            self.check_updates_requested()
-            self._set_note(self._upd_last_check, None, "Checking for updates…")
-            self._upd_check_btn.setEnabled(False)
-            QTimer.singleShot(8000, lambda: (self._upd_check_btn.setEnabled(True),
-                                             self._refresh_history()))
-        else:
-            self._set_note(self._upd_last_check, False, "The updater is not running.")
-
-    def _refresh_history(self):
-        if self._history_busy:
-            return
-        self._history_busy = True
-        self._history_loaded = True
-        self._upd_refresh_btn.setEnabled(False)
-        self._set_note(self._upd_status, None, "Reading updates from GitHub…")
-
-        def work():
-            try:
-                from core import update_history
-                data = update_history.load()
-            except Exception as e:
-                data = {"fatal": str(e)}
-            self._historyDone.emit(data)
-        threading.Thread(target=work, daemon=True, name="AURON-UpdateHistory").start()
-
-    @staticmethod
-    def _clear_layout(layout):
-        while layout.count():
-            item = layout.takeAt(0)
-            w = item.widget()
-            if w is not None:
-                w.deleteLater()
-
-    def _history_row(self, row: dict, fmt_time, labels) -> QWidget:
-        fg, rgb = self._HIST_STATUS.get(row["status"], self._HIST_STATUS["unknown"])
-        w = QWidget()
-        w.setObjectName("updRow")
-        w.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
-        w.setStyleSheet(f"""
-            #updRow {{
-                background: rgba(16, 18, 20, 0.70);
-                border: 1px solid rgba(255, 255, 255, 0.06);
-                border-radius: 10px;
-            }}
-            #updRow:hover {{ border: 1px solid rgba({C.BLUE_RGB}, 0.30); }}
-        """)
-        h = QHBoxLayout(w)
-        h.setContentsMargins(12, 9, 12, 9)
-        h.setSpacing(12)
-        col = QVBoxLayout(); col.setSpacing(3)
-        title = QLabel(row["title"])
-        title.setFont(_font(12, QFont.Weight.DemiBold))
-        title.setWordWrap(True)
-        title.setStyleSheet(f"color: {C.TEXT}; background: transparent;")
-        col.addWidget(title)
-        meta = [f"Published {fmt_time(row.get('date'))}"]
-        if row.get("installed_at"):
-            meta.append(f"installed here {fmt_time(row['installed_at'])}")
-        meta.append(row["sha"][:7])
-        m = QLabel("  ·  ".join(meta))
-        m.setFont(_font(10))
-        m.setStyleSheet(f"color: {C.MUTED}; background: transparent;")
-        col.addWidget(m)
-        h.addLayout(col, 1)
-        pill = QLabel(labels.get(row["status"], row["status"]).upper())
-        pill.setFont(_font(9, QFont.Weight.DemiBold))
-        pill.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        pill.setFixedHeight(22)
-        pill.setStyleSheet(f"""
-            color: {fg}; background: rgba({rgb}, 0.10);
-            border: 1px solid rgba({rgb}, 0.30); border-radius: 11px;
-            padding: 0 10px; letter-spacing: 0.5px;
-        """)
-        h.addWidget(pill, 0, Qt.AlignmentFlag.AlignTop)
-        tip = row.get("details") or row["title"]
-        if row.get("author"):
-            tip += f"\n\nBy {row['author']}"
-        w.setToolTip(tip)
-        if row.get("url"):
-            w.setCursor(Qt.CursorShape.PointingHandCursor)
-            url = row["url"]
-            w.mousePressEvent = lambda _e, u=url: QDesktopServices.openUrl(QUrl(u))
-        return w
-
-    def _on_history_loaded(self, data: dict):
-        self._history_busy = False
-        self._upd_refresh_btn.setEnabled(True)
-        if data.get("fatal"):
-            self._set_note(self._upd_status, False, f"Could not load update history: {data['fatal']}")
-            return
-        from core import update_history as uh
-        self._upd_installed.setText(f"Installed: {data['installed']}")
-
-        lc = data.get("last_check")
-        if lc:
-            self._set_note(self._upd_last_check, bool(lc.get("ok")),
-                           f"Last check {uh.fmt_time(lc.get('time'))}: "
-                           + ((lc.get("detail") or "done") if lc.get("ok")
-                              else f"failed ({lc.get('detail') or 'unknown error'})"))
-        elif data.get("git_checkout"):
-            self._set_note(self._upd_last_check, None,
-                           "This folder is a git checkout, so it is updated with git, "
-                           "not automatically.")
-        else:
-            self._set_note(self._upd_last_check, None, "No update check has run yet.")
-        li = data.get("last_install")
-        if li:
-            self._set_note(self._upd_last_install, bool(li.get("ok")),
-                           f"Last update {uh.fmt_time(li.get('time'))}: "
-                           + ("installed" if li.get("ok")
-                              else f"failed ({li.get('detail') or 'unknown error'})"))
-        else:
-            self._set_note(self._upd_last_install, None, "No update has been installed on this PC yet.")
-
-        self._clear_layout(self._upd_list)
-        rows = data.get("commits") or []
-        for r in rows:
-            self._upd_list.addWidget(self._history_row(r, uh.fmt_time, uh.STATUS_LABEL))
-        if data.get("error"):
-            self._set_note(self._upd_status, False,
-                           f"Could not reach GitHub ({data['error']}). Showing this PC's log only.")
-        elif not rows:
-            self._set_note(self._upd_status, None, "GitHub returned no updates.")
-        else:
-            waiting = sum(1 for r in rows if r["status"] in ("new", "failed"))
-            self._set_note(self._upd_status, None,
-                           f"{len(rows)} recent updates, {waiting} not installed yet."
-                           if waiting else f"{len(rows)} recent updates. AURON is up to date.")
-
-        self._clear_layout(self._upd_log)
-        local = (data.get("local") or [])[:15]
-        if not local:
-            self._upd_log.addWidget(self._note("Nothing yet."))
-        for e in local:
-            lb = self._note(f"{uh.fmt_time(e.get('time'))}   {uh.describe(e)}")
-            self._set_note(lb, True if e.get("ok") and e.get("event") == "install"
-                           else (None if e.get("ok") else False), lb.text())
-            self._upd_log.addWidget(lb)
 
     def _focus(self):
         self.raise_()
@@ -5085,7 +4877,7 @@ class SettingsOverlay(QWidget):
         if audio:
             try:
                 import json as _json
-                cfg_path = BASE_DIR / "core" / "persona" / "persona_config.json"
+                cfg_path = _app_paths.persona_dir() / "persona_config.json"
                 cfg = {}
                 if cfg_path.exists():
                     cfg = _json.loads(cfg_path.read_text(encoding="utf-8"))
@@ -5176,7 +4968,7 @@ class SettingsOverlay(QWidget):
         # Load audio devices from persona_config.json
         try:
             import json as _json
-            cfg_path = BASE_DIR / "core" / "persona" / "persona_config.json"
+            cfg_path = _app_paths.persona_dir() / "persona_config.json"
             if cfg_path.exists():
                 cfg = _json.loads(cfg_path.read_text(encoding="utf-8"))
                 if hasattr(self, '_english_only_btn'):
@@ -5479,6 +5271,7 @@ class MainWindow(QMainWindow):
 
         self.on_text_command  = None
         self.on_remote_clicked = None   # callable: () -> (url, key) | None
+        self.on_phone_remote_changed = None  # callable: (on: bool) -> None
         self.on_screen_captured = None  # callable: (image_bytes, mime) -> None
         self.on_interrupt       = None  # callable: () -> None
         self.on_live_screen     = None  # callable: (image_bytes, mime) -> None
@@ -5787,8 +5580,8 @@ class MainWindow(QMainWindow):
         ov.autostart_requested = self._toggle_autostart
         ov.reset_onboarding_requested = self.reset_onboarding
         ov.performance_changed = self._apply_performance
-        ov.check_updates_requested = (lambda: self._updates.check_now()) \
-            if getattr(self, "_updates", None) else None
+        ov.phone_remote_changed = lambda on: (
+            self.on_phone_remote_changed(on) if callable(self.on_phone_remote_changed) else None)
         ov.refresh_autostart()
         ow, oh = SettingsOverlay._OW, SettingsOverlay._OH
         ov.setGeometry(
@@ -5944,9 +5737,6 @@ class MainWindow(QMainWindow):
         elif command == "[HAND_CONTROL]":
             self._open_hand_control()
             return
-        elif command == "[SMART_HOME]":
-            self._open_smart_home()
-            return
 
         if self.on_text_command:
             self._run_text(command)
@@ -5970,7 +5760,7 @@ class MainWindow(QMainWindow):
         from pathlib import Path
 
         try:
-            out_dir = Path(__file__).resolve().parent.parent / "Data" / "screen_captures"
+            out_dir = _app_paths.data_dir() / "screen_captures"
             out_dir.mkdir(parents=True, exist_ok=True)
             ext = "png" if "png" in (mime or "") else "jpg"
             path = out_dir / f"snap_{_dt.datetime.now().strftime('%Y%m%d_%H%M%S')}.{ext}"
@@ -6075,16 +5865,10 @@ class MainWindow(QMainWindow):
 
         self._add_btn_group(btn_lay, "Dev", C.BLUE, [
             ("Code Helper", "Help me with code"),
-            ("Dev Agent", "Build a project"),
-            ("Code Engine", "Use Code Engine"),
         ])
 
         self._add_btn_group(btn_lay, "More", C.BLUE, [
-            ("Flights", "Search for flights"),
-            ("Games", "Update games"),
             ("Analyze", "Analyze a folder"),
-            ("Smart Home", "[SMART_HOME]"),
-            ("Self Check", "Run a self evaluation"),
             ("Provider Status", "Check AI provider status"),
         ])
 
@@ -6134,15 +5918,8 @@ class MainWindow(QMainWindow):
             return row_w
 
         self._log = LogWidget()
-        try:   # ACTIVITY LOG | SELF IMPROVE tabs (core/self_improve/panel.py)
-            from core.self_improve.panel import build_log_tabs
-            _tabs, _stack, self._self_improve = build_log_tabs(self._log)
-            lay.addWidget(_tabs)
-            lay.addWidget(_stack, stretch=1)
-        except Exception as e:
-            print(f"[UI] Self Improve panel unavailable: {e}")
-            lay.addWidget(_sec("ACTIVITY LOG", "list"))
-            lay.addWidget(self._log, stretch=1)
+        lay.addWidget(_sec("ACTIVITY LOG", "list"))
+        lay.addWidget(self._log, stretch=1)
 
         sep = QFrame()
         sep.setFrameShape(QFrame.Shape.HLine)
@@ -6463,24 +6240,6 @@ class MainWindow(QMainWindow):
         if self._remote_overlay and self._remote_overlay.isVisible():
             self._remote_overlay.mark_connected()
 
-    def _open_smart_home(self):
-        """Left-panel Smart Home button -> dedicated Smart Home overlay."""
-        if getattr(self, "_smart_home_overlay", None):
-            self._smart_home_overlay._do_close()
-        cw = self.centralWidget()
-        ow, oh = SmartHomeOverlay._OW, SmartHomeOverlay._OH
-        ov = SmartHomeOverlay(parent=cw)
-        ov.setGeometry(
-            (cw.width()  - ow) // 2,
-            (cw.height() - oh) // 2,
-            ow, oh,
-        )
-        ov.closed.connect(lambda: setattr(self, "_smart_home_overlay", None))
-        self._smart_home_overlay = ov
-        ov.show()
-        ov.raise_()
-        self._log.append_log("SYS: Smart Home panel opened")
-
     def _open_hand_control(self):
         """Left-panel Hand Control button -> embedded barehands air-board."""
         if getattr(self, "_hand_control_overlay", None):
@@ -6599,10 +6358,6 @@ class MainWindow(QMainWindow):
         txt = self._input.text().strip()
         if not txt: return
         self._input.clear()
-        _si = getattr(self, "_self_improve", None)
-        if _si is not None and _si.isVisible():   # Self Improve tab is open
-            _si.handle(txt)
-            return
         self._log.append_log(f"You: {txt}")
         if self.on_text_command:
             self._run_text(txt)
@@ -6844,11 +6599,11 @@ class JarvisUI:
         self._win.setWindowIcon(self._app.windowIcon())
         self._win.show()
         self.root = _RootShim(self._app)
-        # Self-updater: checks GitHub, downloads quietly, offers a restart.
-        from core.update_toast import attach as _attach_updater
-        self._updates = _attach_updater(self._win)
-        self._win._update_toast = self._updates.toast if self._updates else None
-        self._win._updates = self._updates
+        # Microsoft Store edition: updates come from the Store, so there is no
+        # in-app updater.
+        self._updates = None
+        self._win._update_toast = None
+        self._win._updates = None
 
     def check_for_updates(self) -> None:
         """Manual check (e.g. from a voice command); shows the result as a toast."""
@@ -6886,6 +6641,14 @@ class JarvisUI:
     @on_remote_clicked.setter
     def on_remote_clicked(self, cb):
         self._win.on_remote_clicked = cb
+
+    @property
+    def on_phone_remote_changed(self):
+        return self._win.on_phone_remote_changed
+
+    @on_phone_remote_changed.setter
+    def on_phone_remote_changed(self, cb):
+        self._win.on_phone_remote_changed = cb
 
     @property
     def on_screen_captured(self):

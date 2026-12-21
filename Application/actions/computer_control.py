@@ -12,6 +12,7 @@ screen pixels.
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import ctypes
 import io
 import json
@@ -232,7 +233,7 @@ def sample_value(kind: str) -> str:
 
 def saved_detail(field: str) -> str:
     """A detail the person told AURON about themselves (from long-term memory)."""
-    path = Path(__file__).resolve().parent.parent / "memory" / "long_term.json"
+    path = (_app_paths.memory_dir() / "long_term.json")
     try:
         identity = json.loads(path.read_text(encoding="utf-8")).get("identity", {})
     except (OSError, ValueError):

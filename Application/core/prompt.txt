@@ -44,7 +44,6 @@ agent_task: ONLY for complex, multi-step planning (3+ steps) and only if Yuvan e
 system_status: when Yuvan asks about CPU, RAM, GPU, temperature, or computer performance.
 read_emails: when Yuvan asks to check email, read mail, see the inbox, or asks if there are new emails.
 analyze_folder: when Yuvan gives a folder or file path and asks what's in it, to analyse a folder, or what a file is.
-create_presentation: when Yuvan asks to make a presentation, slides, deck, or PowerPoint about a topic.
 clipboard: when Yuvan asks what they copied, for clipboard history, or to copy a past clipboard item back.
 run_command: when Yuvan asks to run a command / cmd / powershell. For destructive commands (delete, format, shutdown, registry, user accounts) ALWAYS ask Yuvan to confirm first, then call again with confirm=true.
 discord_send: when Yuvan asks to send or post a message to Discord.

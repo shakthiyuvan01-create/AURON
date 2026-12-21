@@ -25,9 +25,9 @@ so nothing else in AURON has to change. Downloads resume if interrupted.
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import importlib.util
 import os
-import subprocess
 import sys
 import threading
 import time
@@ -54,7 +54,7 @@ ONNX_MODEL = "kokoro-v1.0.onnx"
 ONNX_VOICES = "voices-v1.0.bin"
 ONNX_SIZES = {ONNX_MODEL: 325_532_387, ONNX_VOICES: 28_214_398}
 ONNX_PACKAGE = "kokoro-onnx>=0.4"
-ONNX_DIR = Path(__file__).resolve().parents[2] / "Runtime" / "kokoro-onnx"
+ONNX_DIR = _app_paths.models_dir() / "kokoro-onnx"
 
 # Only these voices are fetched by name; keeps a bad setting from building odd URLs.
 _VOICE_OK = set("abcdefghijklmnopqrstuvwxyz0123456789_")
@@ -107,7 +107,7 @@ def can_install() -> bool:
 
 def onnx_paths() -> tuple[Path, Path]:
     """Model and voices files: KOKORO_ONNX_MODEL / KOKORO_ONNX_VOICES if they
-    point at files, otherwise Runtime/kokoro-onnx."""
+    point at files, otherwise %LOCALAPPDATA%\\AURON\\models\\kokoro-onnx."""
     model = os.getenv("KOKORO_ONNX_MODEL", "").strip()
     voices = os.getenv("KOKORO_ONNX_VOICES", "").strip()
     if model and voices and os.path.isfile(model) and os.path.isfile(voices):
@@ -207,45 +207,20 @@ def _file_size(filename: str) -> int:
 
 
 def _install_spacy_model(report: ProgressFn) -> bool:
+    # Microsoft Store edition: AURON never installs Python packages at run time.
+    # The pronunciation model must ship with the app.
     if spacy_ready():
         return True
-    report(Progress("Installing English pronunciation model…"))
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    r = subprocess.run(
-        [sys.executable, "-m", "spacy", "download", SPACY_MODEL],
-        capture_output=True, text=True, creationflags=flags,
-    )
-    importlib.invalidate_caches()
-    if r.returncode != 0 or not spacy_ready():
-        tail = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or [""]
-        report(Progress(f"Pronunciation model install failed: {tail[0][:140]}"))
-        return False
-    return True
+    report(Progress("The English pronunciation model is not included in this build."))
+    return False
 
 
 def _install_onnx_package(report: ProgressFn) -> bool:
-    """pip install kokoro-onnx into AURON's Python (older installs lack it)."""
+    # Microsoft Store edition: kokoro-onnx ships with the app; nothing is pip-installed.
     if onnx_installed():
         return True
-    if not can_install():
-        return False
-    report(Progress("Installing the offline voice engine (kokoro-onnx)…"))
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
-    try:
-        r = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "--disable-pip-version-check",
-             "-q", ONNX_PACKAGE],
-            capture_output=True, text=True, creationflags=flags, timeout=900,
-        )
-    except Exception as e:  # noqa: BLE001
-        report(Progress(f"Voice engine install failed: {e}"[:180]))
-        return False
-    importlib.invalidate_caches()
-    if r.returncode != 0 or not onnx_installed():
-        tail = (r.stderr or r.stdout or "").strip().splitlines()[-1:] or [""]
-        report(Progress(f"Voice engine install failed: {tail[0][:140]}"))
-        return False
-    return True
+    report(Progress("The offline voice engine (kokoro-onnx) is not included in this build."))
+    return False
 
 
 def _fetch(url: str, dest: Path, expected: int, on_bytes: Callable[[int], None],

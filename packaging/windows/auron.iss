@@ -3,13 +3,9 @@
 ;
 ;   iscc /DAppVersion=1.0.42 packaging\windows\auron.iss
 ;
-; Installs per user into %LOCALAPPDATA%\Programs\AURON, so no admin prompt and
-; AURON can keep writing its settings and memory next to AURON.exe like it does
-; in a source checkout. Re-running a newer AURON-Setup.exe upgrades in place
-; and keeps the user's keys, memory and persona files.
-;
-; Silent upgrade (used by the auto-updater):
-;   AURON-Setup.exe /SILENT /SUPPRESSMSGBOXES /NORESTART
+; Installs per user into %LOCALAPPDATA%\Programs\AURON, so no admin prompt.
+; Settings, keys, memory and persona files live in %LOCALAPPDATA%\AURON
+; (core/app_paths.py), so upgrading or uninstalling never touches them.
 
 #ifndef AppVersion
   #define AppVersion "1.0.0"

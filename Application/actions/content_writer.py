@@ -5,6 +5,7 @@ Uses AURON's multi-provider LLM chain (core.llm_client.chat()) instead of an ext
 Adapted from Jarvis AI Assistant's Backend/Automation.py Content() function.
 """
 
+from core import app_paths as _app_paths
 import os
 import sys
 import subprocess
@@ -20,7 +21,7 @@ def _get_base_dir() -> Path:
 
 
 BASE_DIR = _get_base_dir()
-DATA_DIR = BASE_DIR / "Data"
+DATA_DIR = _app_paths.data_dir()
 
 
 def _ensure_data_dir() -> Path:

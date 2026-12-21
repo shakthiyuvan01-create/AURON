@@ -18,6 +18,7 @@ Designed after Hermes Agent's MemoryStore (tools/memory_tool.py by Nous Research
 
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import logging
 import os
@@ -107,7 +108,7 @@ class MemoryStore:
         user_char_limit: int = DEFAULT_USER_CHAR_LIMIT,
     ):
         from pathlib import Path as _Path
-        self._memory_dir = memory_dir or _Path(__file__).resolve().parent.parent / "memory"
+        self._memory_dir = memory_dir or _app_paths.memory_dir()
         self.memory_entries: List[str] = []
         self.user_entries: List[str] = []
         self.memory_char_limit = memory_char_limit
@@ -668,7 +669,7 @@ class MemoryStore:
         Reads existing long_term.json, maps categories to MEMORY.md and USER.md entries.
         """
         if memory_dir is None:
-            memory_dir = Path(__file__).resolve().parent.parent / "memory"
+            memory_dir = _app_paths.memory_dir()
 
         store = cls(memory_dir=memory_dir)
 

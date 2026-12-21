@@ -172,105 +172,98 @@
   </div>
 
   <script>
-    const reactor = document.getElementById('reactor');
-    const phase   = document.getElementById('phase');
-    function setPhase(text, cls) { phase.textContent = text; reactor.className = 'reactor' + (cls ? ' ' + cls : ''); }
+    const $ = id => document.getElementById(id);
+    const reactor = $('reactor'), phase = $('phase'), card = $('card'), errBox = $('err');
+    const input = $('key'), keyWrap = $('key-wrap');
+    const cells = [...document.querySelectorAll('.cell')];
+    const DEVICE = 'auron_device_token';
 
-    // Try auto-reconnect with stored device token (set on first QR login)
-    (async function() {
-      const devTok = localStorage.getItem('auron_device_token');
-      if (!devTok) return;
-      document.getElementById('reconnecting').style.display = 'flex';
-      setPhase('Re-linking', 'busy');
-      try {
-        const r = await fetch('/api/device-login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ device_token: devTok }),
-        });
-        const d = await r.json();
-        if (d.ok && d.token) {
-          sessionStorage.setItem('auron_key', d.key);
-          sessionStorage.setItem('auron_token', d.token);
-          location.replace('/');
-          return;
-        }
-      } catch (_) {}
-      // Device token rejected (server restarted) — clear it and show normal form
-      localStorage.removeItem('auron_device_token');
-      document.getElementById('reconnecting').style.display = 'none';
-      setPhase('Awaiting key');
-    })();
-
-    if (new URLSearchParams(location.search).get('expired')) {
-      document.getElementById('err').textContent =
-        'That QR code has expired or was already used. Press NEW KEY on the PC and scan again.';
-      setPhase('Key expired', 'err');
+    function show(text, mood) {
+      phase.textContent = text;
+      reactor.className = mood ? 'reactor ' + mood : 'reactor';
     }
 
-    const inp   = document.getElementById('key');
-    const wrap  = document.getElementById('key-wrap');
-    const cells = Array.from(document.querySelectorAll('.cell'));
+    function fail(message, label) {
+      errBox.textContent = message;
+      show(label, 'err');
+      card.classList.remove('shake');
+      void card.offsetWidth;            // restart the animation
+      card.classList.add('shake');
+    }
 
-    function paint() {
-      const v = inp.value;
-      cells.forEach((c, i) => {
-        c.textContent = v[i] || '';
-        c.classList.toggle('filled', !!v[i]);
-        c.classList.toggle('cur', i === Math.min(v.length, 5));
+    function openRemote(key, token, device) {
+      sessionStorage.setItem('auron_key', key);
+      sessionStorage.setItem('auron_token', token);
+      if (device) localStorage.setItem(DEVICE, device);
+      location.replace('/');
+    }
+
+    async function post(url, body) {
+      const res = await fetch(url, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      return res.json();
+    }
+
+    // A phone that paired before signs straight back in.
+    async function reconnect() {
+      const device = localStorage.getItem(DEVICE);
+      if (!device) return;
+      $('reconnecting').style.display = 'flex';
+      show('Re-linking', 'busy');
+      try {
+        const reply = await post('/api/device-login', { device_token: device });
+        if (reply.ok && reply.token) return openRemote(reply.key, reply.token);
+      } catch (_) { /* fall through to the key form */ }
+      localStorage.removeItem(DEVICE);
+      $('reconnecting').style.display = 'none';
+      show('Awaiting key');
+    }
+
+    function render() {
+      const value = input.value;
+      cells.forEach((cell, i) => {
+        cell.textContent = value[i] || '';
+        cell.classList.toggle('filled', Boolean(value[i]));
+        cell.classList.toggle('cur', i === Math.min(value.length, cells.length - 1));
       });
     }
-    inp.addEventListener('focus', () => wrap.classList.add('focus'));
-    inp.addEventListener('blur',  () => wrap.classList.remove('focus'));
-    inp.focus();
-    paint();
-
-    inp.addEventListener('input', () => {
-      inp.value = inp.value.toUpperCase().replace(/[^A-Z2-9]/g, '');
-      paint();
-      if (inp.value.length === 6) doLogin();
-    });
-    inp.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
 
     async function doLogin() {
-      const key = inp.value.trim();
-      if (key.length < 6) { shake(); return; }
-      setPhase('Handshake', 'busy');
-      let data;
+      const key = input.value.trim();
+      if (key.length !== 6) return fail('Enter all 6 characters.', 'Awaiting key');
+      show('Handshake', 'busy');
+      let reply;
       try {
-        const r = await fetch('/login', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ pin: key })
-        });
-        data = await r.json();
-      } catch (e) {
-        document.getElementById('err').textContent = 'Connection error';
-        setPhase('No signal', 'err');
-        shake(); return;
+        reply = await post('/login', { pin: key });
+      } catch (_) {
+        return fail('Could not reach AURON. Check that this phone is on the same Wi-Fi.', 'No signal');
       }
-      if (data.ok && data.token) {
-        sessionStorage.setItem('auron_key', key);
-        sessionStorage.setItem('auron_token', data.token);
-        if (data.device_token) localStorage.setItem('auron_device_token', data.device_token);
-        setPhase('Link established');
-        location.href = '/';
-      } else {
-        inp.value = '';
-        paint();
-        inp.focus();
-        document.getElementById('err').textContent = 'Invalid or expired key';
-        setPhase('Access denied', 'err');
-        shake();
+      if (reply.ok && reply.token) {
+        show('Link established');
+        return openRemote(key, reply.token, reply.device_token);
       }
+      input.value = '';
+      render();
+      input.focus();
+      fail('That key is wrong or has expired.', 'Access denied');
     }
 
-    function shake() {
-      const c = document.getElementById('card');
-      c.classList.remove('shake');
-      void c.offsetWidth;
-      c.classList.add('shake');
+    input.addEventListener('focus', () => keyWrap.classList.add('focus'));
+    input.addEventListener('blur', () => keyWrap.classList.remove('focus'));
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') doLogin(); });
+    input.addEventListener('input', () => {
+      input.value = input.value.toUpperCase().replace(/[^A-Z2-9]/g, '');
+      render();
+      if (input.value.length === 6) doLogin();
+    });
+
+    if (new URLSearchParams(location.search).has('expired')) {
+      fail('That QR code has expired or was already used. Press NEW KEY on the PC and scan again.', 'Key expired');
     }
+    render();
+    input.focus();
+    reconnect();
   </script>
 </body>
 </html>

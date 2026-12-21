@@ -15,14 +15,15 @@ an existing one by accident.  Blank profile fields remove that profile entry.
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import os
 from pathlib import Path
 
 BASE_DIR   = Path(__file__).resolve().parent.parent
-CONFIG_DIR = BASE_DIR / "core" / "config"
+CONFIG_DIR = _app_paths.config_dir()
 API_FILE   = CONFIG_DIR / "api_keys.json"
-ENV_FILE   = BASE_DIR / ".env"
+ENV_FILE   = _app_paths.env_file()
 UI_FILE    = CONFIG_DIR / "ui_settings.json"
 
 # Profile keys written to memory/USER.md as "key: value" entries.
@@ -285,7 +286,7 @@ UI_DEFAULTS = {
     "ambient_glow":  True,        # coloured background light behind the HUD
     "hud_quality":   "balanced",  # low | balanced | high  -> particle count
     "hud_fps":       "balanced",  # saver | balanced | smooth -> frame interval
-    "auto_update":   True,        # core/updater.py: download and install new builds
+    "phone_remote":  False,       # Settings > Remote: run the phone remote web app (off until switched on)
     "hud_style":     "reactor",   # reactor (arc reactor ring) | orb (particle sphere)
 }
 
@@ -314,7 +315,7 @@ def load_ui_prefs() -> dict:
             v = default
         elif k == "hud_style" and v not in HUD_STYLES:
             v = default
-        elif k in ("ambient_glow", "auto_update"):
+        elif k in ("ambient_glow", "phone_remote"):
             v = bool(v)
         prefs[k] = v
     return prefs

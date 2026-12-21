@@ -1,9 +1,19 @@
 """
-Text-to-Speech engines for AURON V1.0.
+core/tts.py: AURON's speech output (Microsoft Store edition).
 
-EdgeTTS     – free Microsoft TTS (internet required, no API key)
-Kokoro      – fully offline neural TTS (~330 MB model)
-ElevenLabs  – cloud API (API key required, best quality)
+Voices
+  * Edge      Microsoft neural voices over the internet, no key needed
+  * Kokoro    offline neural voice (ONNX Runtime first, PyTorch otherwise)
+  * ElevenLabs, Fish Audio   cloud voices with the user's own API key
+
+Playback rules
+  * Every request carries a stop token. stop_playback() advances the token,
+    so anything asked for earlier is refused or cut off, even audio that is
+    still being synthesised.
+  * pause_playback() / resume_playback() hold the voice while the user talks
+    over AURON (barge-in) without losing words.
+  * Only the thread that plays a sound touches its PortAudio stream: stopping
+    a stream from another thread can crash the process on Windows.
 """
 from __future__ import annotations
 
@@ -14,72 +24,186 @@ import re
 import threading
 import time
 from collections import deque
-from typing import Callable, Optional
+from typing import Callable, Iterable, Optional
 
 import numpy as np
 import sounddevice as sd
 
 from core.voice_defaults import KOKORO_VOICE, kokoro_voice
 
-
-
-# USE_TF=0 stops transformers from importing TensorFlow (saves 4-8 s startup).
-# Do NOT set USE_TORCH or USE_JAX explicitly — forcing those values breaks
-# transformers' lazy-loader on certain versions, causing AutoModel and other
-# classes to vanish from the public namespace.  Auto-detection is reliable.
-os.environ.setdefault("USE_TF",                 "0")
+os.environ.setdefault("USE_TF", "0")                  # keep TensorFlow out of transformers
 os.environ.setdefault("TOKENIZERS_PARALLELISM", "false")
 
 
 # ---------------------------------------------------------------------------
-# Audio playback helpers
+# Loudness hook (the HUD orb follows AURON's voice)
+# ---------------------------------------------------------------------------
+
+_level_listener: Optional[Callable[[float], None]] = None
+
+
+def set_level_hook(hook: Optional[Callable[[float], None]]) -> None:
+    """Call `hook(level)` with AURON's speech loudness, 0..1, while she talks."""
+    global _level_listener
+    _level_listener = hook
+
+
+def _level(value: float) -> None:
+    listener = _level_listener
+    if listener is not None:
+        try:
+            listener(value)
+        except Exception:
+            pass
+
+
+def report_levels(samples, sample_rate: int) -> None:
+    """No-op kept for old callers; play() reports levels itself."""
+
+
+# ---------------------------------------------------------------------------
+# Stop tokens, pause and shutdown
+# ---------------------------------------------------------------------------
+
+class _Control:
+    def __init__(self) -> None:
+        self.lock = threading.Lock()
+        self.generation = 0
+        self.closed = False
+        self.running = threading.Event()      # set while sound is coming out
+        self.go = threading.Event()           # cleared while paused for barge-in
+        self.go.set()
+        self.loudness: "deque[tuple[float, float]]" = deque(maxlen=64)
+        self.per_thread = threading.local()
+
+
+_ctl = _Control()
+_device_lock = threading.Lock()               # one sound at a time
+
+
+def current_token() -> int:
+    """Token for speech requested now; hand it to use_token() in the worker thread."""
+    with _ctl.lock:
+        return _ctl.generation
+
+
+def use_token(token: Optional[int] = None) -> int:
+    """Bind a stop token to the calling thread; play() on this thread honours it."""
+    value = current_token() if token is None else int(token)
+    _ctl.per_thread.token = value
+    return value
+
+
+def thread_token() -> Optional[int]:
+    return getattr(_ctl.per_thread, "token", None)
+
+
+def is_stopped(token: Optional[int] = None) -> bool:
+    """True after shutdown, or once stop_playback() ran after `token` was taken."""
+    if token is None:
+        token = thread_token()
+    with _ctl.lock:
+        if _ctl.closed:
+            return True
+        return token is not None and token != _ctl.generation
+
+
+def stop_playback() -> None:
+    """Cancel everything said or queued so far. Safe from any thread."""
+    with _ctl.lock:
+        _ctl.generation += 1
+    _ctl.go.set()                              # a paused sound must wake up to notice
+    _level(0.0)
+
+
+def pause_playback() -> None:
+    """Hold the voice where it is (the user started talking)."""
+    _ctl.go.clear()
+    _level(0.0)
+
+
+def resume_playback() -> None:
+    _ctl.go.set()
+
+
+def is_paused() -> bool:
+    return not _ctl.go.is_set()
+
+
+def is_playing() -> bool:
+    """True while sound is actually reaching the speakers."""
+    return _ctl.running.is_set()
+
+
+def recent_output_rms(window: float = 0.7) -> float:
+    """Loudest output RMS (int16 scale) in the last `window` seconds: echo reference."""
+    since = time.monotonic() - window
+    values = [rms for when, rms in tuple(_ctl.loudness) if when >= since]
+    return max(values) if values else 0.0
+
+
+def note_output(rms: float = 3000.0) -> None:
+    """Record that a voice played outside play() (e.g. Windows SAPI) is audible now."""
+    _ctl.loudness.append((time.monotonic(), float(rms)))
+    _level(0.55)
+
+
+def shutdown(timeout: float = 1.5) -> None:
+    """Silence AURON for good; later play() calls return at once."""
+    with _ctl.lock:
+        _ctl.closed = True
+    stop_playback()
+    if _device_lock.acquire(timeout=timeout):
+        try:
+            _out.close()
+        finally:
+            _device_lock.release()
+
+
+# ---------------------------------------------------------------------------
+# Audio helpers
 # ---------------------------------------------------------------------------
 
 def _to_numpy(samples) -> np.ndarray:
-    """Convert samples to float32 numpy array.
-
-    Handles both numpy arrays and PyTorch tensors (Kokoro >= 0.9).
-
-    PyTorch built against numpy 1.x raises RuntimeError('Numpy is not available')
-    when numpy 2.x is installed.  The .tolist() fallback always works regardless
-    of PyTorch / numpy version pairing.
-    """
-    if hasattr(samples, "detach"):                  # PyTorch tensor
-        t = samples.detach().cpu().float()
-        try:
-            return t.numpy()                        # fast path (compatible versions)
-        except RuntimeError:
-            # PyTorch/numpy version mismatch — convert via Python list (always safe)
-            return np.asarray(t.tolist(), dtype=np.float32)
-    return np.asarray(samples, dtype=np.float32)
+    """numpy array from a numpy array, a list, or a (CPU or GPU) torch tensor."""
+    if isinstance(samples, np.ndarray):
+        return samples
+    detach = getattr(samples, "detach", None)
+    if callable(detach):
+        return detach().cpu().numpy()
+    return np.asarray(samples)
 
 
-def _compress_silence(
-    arr: np.ndarray,
-    sample_rate: int    = 24_000,
-    max_silence_ms: int = 280,    # cap punctuation pauses — brisk but natural rhythm
-    threshold: float    = 0.003,  # RMS below this = silence; lower = less clipping
-) -> np.ndarray:
-    """
-    Shorten Kokoro's very long punctuation pauses (1-2 s → ≤280 ms).
-    Conservative settings preserve natural prosody; only trims extreme pauses.
-    """
-    max_samp  = int(max_silence_ms * sample_rate / 1000)
-    frame_len = 240                   # ~10 ms at 24 kHz
-    out: list[np.ndarray] = []
-    silent_acc = 0
+def _float_frames(samples) -> np.ndarray:
+    """Contiguous float32 frames shaped (n, channels); int16 is scaled to -1..1."""
+    arr = _to_numpy(samples)
+    if arr.dtype.kind in "iu":
+        arr = arr.astype(np.float32) / 32768.0
+    else:
+        arr = arr.astype(np.float32, copy=False)
+    if arr.ndim == 1:
+        arr = arr[:, None]
+    return np.ascontiguousarray(arr)
 
-    for i in range(0, len(arr), frame_len):
-        chunk = arr[i : i + frame_len]
-        if np.sqrt(np.mean(chunk ** 2) + 1e-12) < threshold:
-            silent_acc += len(chunk)
-            if silent_acc <= max_samp:
-                out.append(chunk)
-        else:
-            silent_acc = 0
-            out.append(chunk)
 
-    return np.concatenate(out) if out else arr
+def _compress_silence(arr: np.ndarray, sample_rate: int = 24_000,
+                      max_silence_ms: int = 280, threshold: float = 0.01) -> np.ndarray:
+    """Trim quiet ends and shorten quiet gaps inside a sentence to `max_silence_ms`."""
+    arr = np.asarray(arr, dtype=np.float32).reshape(-1)
+    loud = np.abs(arr) > threshold
+    if not loud.any():
+        return arr[:0]
+    idx = np.flatnonzero(loud)
+    arr = arr[idx[0]:idx[-1] + 1]
+    idx = idx - idx[0]
+    limit = int(sample_rate * max_silence_ms / 1000)
+    gaps = np.flatnonzero(np.diff(idx) - 1 > limit)
+    if gaps.size == 0:
+        return arr
+    keep = np.ones(arr.size, dtype=bool)
+    for g in gaps:
+        keep[idx[g] + 1 + limit:idx[g + 1]] = False
+    return arr[keep]
 
 
 def _soften_edges(arr: np.ndarray, sample_rate: int = 24_000, fade_ms: float = 8.0) -> np.ndarray:
@@ -97,307 +221,150 @@ def _soften_edges(arr: np.ndarray, sample_rate: int = 24_000, fade_ms: float = 8
     return out
 
 
-_level_hook: Optional[Callable[[float], None]] = None
-
-
-def set_level_hook(hook: Optional[Callable[[float], None]]) -> None:
-    """Receive AURON's speech loudness (0..1) while audio plays, e.g. to animate the orb."""
-    global _level_hook
-    _level_hook = hook
-
-
-def _emit_level(level: float) -> None:
-    hook = _level_hook
-    if hook is None:
-        return
-    try:
-        hook(level)
-    except Exception:
-        pass
-
-
-def report_levels(samples, sample_rate: int) -> None:
-    """Kept for older callers: levels are now reported by play() itself, in step with the audio."""
-
-
 # ---------------------------------------------------------------------------
-# Playback control: stop, pause (barge-in) and shutdown
+# Output device
 # ---------------------------------------------------------------------------
-#
-# Every utterance carries a stop token, the value of _stop_serial when it was
-# asked for. stop_playback() bumps the serial, so everything asked for before
-# the stop is refused or cut off, including audio that is still being
-# downloaded or synthesised when STOP is pressed. A plain Event would be
-# cleared again by the next chunk and let stale speech through.
-#
-# All audio goes through play(), one sound at a time (_audio_lock), on a
-# stream owned by the playing thread: PortAudio is only ever started, written,
-# aborted and closed from that one thread. Stopping PortAudio from another
-# thread crashes the process on Windows (access violation).
 
-_state_lock = threading.Lock()
-_audio_lock = threading.Lock()
-_stop_serial = 0
-_closed = False
-_resume = threading.Event()        # cleared while the user is talking over AURON
-_resume.set()
-_playing = threading.Event()       # set while a sound is actually coming out
-_local = threading.local()
+class _Output:
+    """One reusable PortAudio stream. Opening a stream on Windows takes ~0.5 s,
+    so it stays open between sentences and closes after a few idle seconds
+    (which also picks up a newly plugged-in headset)."""
 
-_BLOCK_S = 0.04                    # write size; also the worst-case stop delay
+    IDLE_SECONDS = 8.0
 
+    def __init__(self) -> None:
+        self.stream = None
+        self.key = None
+        self.timer: Optional[threading.Timer] = None
 
-def current_token() -> int:
-    """The stop token for speech requested now. Pass it to use_token() in the worker thread."""
-    with _state_lock:
-        return _stop_serial
+    def open(self, rate: int, channels: int, device):
+        if self.timer is not None:
+            self.timer.cancel()
+            self.timer = None
+        key = (int(rate), int(channels), device)
+        if self.stream is None or self.key != key or getattr(self.stream, "closed", False):
+            self.close()
+            self.stream = sd.OutputStream(samplerate=rate, channels=channels,
+                                          dtype="float32", device=device)
+            self.key = key
+        return self.stream
 
+    def close(self) -> None:
+        stream, self.stream, self.key = self.stream, None, None
+        if stream is not None:
+            for step in ("abort", "close"):
+                try:
+                    getattr(stream, step)(ignore_errors=True)
+                except Exception:
+                    pass
 
-def use_token(token: Optional[int] = None) -> int:
-    """Bind a stop token to this thread; play() calls on this thread honour it."""
-    _local.token = current_token() if token is None else token
-    return _local.token
+    def close_later(self) -> None:
+        if self.stream is None:
+            return
+        self.timer = threading.Timer(self.IDLE_SECONDS, self._idle)
+        self.timer.daemon = True
+        self.timer.start()
 
-
-def thread_token() -> Optional[int]:
-    return getattr(_local, "token", None)
-
-
-def is_stopped(token: Optional[int] = None) -> bool:
-    """True once a stop was requested after `token` (default: this thread's token)."""
-    if token is None:
-        token = thread_token()
-    with _state_lock:
-        return _closed or (token is not None and token != _stop_serial)
-
-
-def stop_playback() -> None:
-    """Stop the sound that is playing and cancel all speech already requested. Any thread."""
-    global _stop_serial
-    with _state_lock:
-        _stop_serial += 1
-    _resume.set()                  # a paused player must wake up to see the stop
-    _emit_level(0.0)
+    def _idle(self) -> None:
+        if _device_lock.acquire(blocking=False):
+            try:
+                self.close()
+            finally:
+                _device_lock.release()
 
 
-def pause_playback() -> None:
-    """Hold AURON's voice (user started talking). Speech already playing waits where it is."""
-    _resume.clear()
-    _emit_level(0.0)
+_out = _Output()
+_WRITE_SECONDS = 0.04          # block size, and the longest a stop can take
 
 
-def resume_playback() -> None:
-    _resume.set()
+def play(samples, sample_rate: int, device=None,
+         stop_event: Optional[threading.Event] = None,
+         token: Optional[int] = None) -> bool:
+    """Play a sound to the end (blocking). False if it was stopped first.
 
-
-def is_paused() -> bool:
-    return not _resume.is_set()
-
-
-def is_playing() -> bool:
-    """True while sound is actually coming out of the speakers (not while paused)."""
-    return _playing.is_set()
-
-
-_out_history: "deque[tuple[float, float]]" = deque(maxlen=64)
-
-
-def recent_output_rms(window: float = 0.7) -> float:
-    """AURON's loudest output over the last `window` seconds, RMS in int16 units.
-
-    The voice detector uses it as the echo reference: a phone mic hears AURON
-    with a delay of a few hundred milliseconds, so the latest block alone is not enough.
-    """
-    cutoff = time.monotonic() - window
-    return max((rms for at, rms in tuple(_out_history) if at >= cutoff), default=0.0)
-
-
-def note_output(rms: float = 3000.0) -> None:
-    """For voices played outside play() (Windows SAPI): record that AURON is audible now."""
-    _out_history.append((time.monotonic(), float(rms)))
-    _emit_level(0.55)              # keeps the orb moving with this voice too
-
-
-def shutdown(timeout: float = 1.5) -> None:
-    """Silence AURON for good: stop everything and refuse any later playback."""
-    global _closed
-    with _state_lock:
-        _closed = True
-    stop_playback()
-    # Give the playing thread a moment to abort, then close the shared stream.
-    if _audio_lock.acquire(timeout=timeout):
-        try:
-            _close_stream_locked()
-        finally:
-            _audio_lock.release()
-
-
-def _as_float32(samples) -> np.ndarray:
-    arr = _to_numpy(samples)
-    if arr.dtype.kind in "iu":
-        arr = arr.astype(np.float32) / 32768.0
-    elif arr.dtype != np.float32:
-        arr = arr.astype(np.float32)
-    if arr.ndim == 1:
-        arr = arr.reshape(-1, 1)
-    return np.ascontiguousarray(arr)
-
-
-# Opening a Windows (MME) output stream takes 0.4-0.6 s, and sd.play() opened
-# a new one for every sentence: that was the pause between AURON's sentences.
-# One stream is kept open and reused while the format stays the same, and is
-# closed after a short idle spell so a newly plugged-in headset is picked up.
-_stream: Optional[sd.OutputStream] = None
-_stream_key: Optional[tuple] = None
-_stream_idle_timer: Optional[threading.Timer] = None
-_STREAM_IDLE_S = 8.0
-
-
-def _close_stream_locked() -> None:
-    global _stream, _stream_key
-    if _stream is not None:
-        try:
-            _stream.abort(ignore_errors=True)
-            _stream.close(ignore_errors=True)
-        except Exception:
-            pass
-    _stream = None
-    _stream_key = None
-
-
-def _close_idle_stream() -> None:
-    if _audio_lock.acquire(blocking=False):
-        try:
-            _close_stream_locked()
-        finally:
-            _audio_lock.release()
-
-
-def _stream_for_locked(sample_rate: int, channels: int, device) -> sd.OutputStream:
-    global _stream, _stream_key, _stream_idle_timer
-    if _stream_idle_timer is not None:
-        _stream_idle_timer.cancel()
-        _stream_idle_timer = None
-    key = (int(sample_rate), int(channels), device)
-    if _stream is None or _stream_key != key or _stream.closed:
-        _close_stream_locked()
-        _stream = sd.OutputStream(samplerate=sample_rate, channels=channels,
-                                  dtype="float32", device=device)
-        _stream_key = key
-    return _stream
-
-
-def _schedule_idle_close_locked() -> None:
-    global _stream_idle_timer
-    if _stream is None:
-        return
-    _stream_idle_timer = threading.Timer(_STREAM_IDLE_S, _close_idle_stream)
-    _stream_idle_timer.daemon = True
-    _stream_idle_timer.start()
-
-
-def play(
-    samples,
-    sample_rate: int,
-    device=None,
-    stop_event: Optional[threading.Event] = None,
-    token: Optional[int] = None,
-) -> bool:
-    """Play audio to the end, or until stopped. Blocking. Returns True if it played fully.
-
-    Honours stop_playback() (via the stop token), an optional per-engine
-    stop_event, pause_playback() for barge-in, and shutdown().
+    Honours stop_playback() through the stop token, an optional engine
+    `stop_event`, pause_playback() for barge-in, and shutdown().
     """
     if token is None:
         token = thread_token()
     if token is None:
         token = current_token()
 
-    def stopped() -> bool:
-        return is_stopped(token) or (stop_event is not None and stop_event.is_set())
+    def cancelled() -> bool:
+        return is_stopped(token) or bool(stop_event is not None and stop_event.is_set())
 
-    if stopped():
+    if cancelled():
         return False
-    arr = _as_float32(samples)
-    if arr.size == 0:
+    frames = _float_frames(samples)
+    if not len(frames):
         return True
-    block = max(256, int(sample_rate * _BLOCK_S))
-    peak = float(np.percentile(np.abs(arr), 99)) or 1.0
+    step = max(256, int(sample_rate * _WRITE_SECONDS))
+    scale = float(np.percentile(np.abs(frames), 99)) or 1.0
 
-    with _audio_lock:
-        if stopped():
+    with _device_lock:
+        if cancelled():
             return False
-        completed = False
-        stream = None
         try:
-            stream = _stream_for_locked(sample_rate, arr.shape[1], device)
+            stream = _out.open(sample_rate, frames.shape[1], device)
             stream.start()
-            _playing.set()
+            _ctl.running.set()
             pos = 0
-            while pos < len(arr):
-                if stopped():
+            while pos < len(frames):
+                if cancelled():
                     stream.abort()
                     return False
-                if not _resume.is_set():
-                    # Barge-in: drop what is buffered so AURON goes quiet at once,
-                    # then wait, still listening for STOP, until resumed. The
-                    # dropped buffer is replayed, so no words are lost.
+                if not _ctl.go.is_set():
+                    # Paused: go quiet now, rewind past what was still buffered,
+                    # and wait for resume (or a stop).
                     stream.abort()
-                    _playing.clear()
-                    _emit_level(0.0)
-                    pos = max(0, pos - int(stream.latency * sample_rate) - block)
-                    while not _resume.wait(0.05):
-                        if stopped():
+                    _ctl.running.clear()
+                    _level(0.0)
+                    buffered = int(getattr(stream, "latency", 0.0) * sample_rate)
+                    pos = max(0, pos - buffered - step)
+                    while not _ctl.go.wait(0.05):
+                        if cancelled():
                             return False
-                    if stopped():
+                    if cancelled():
                         return False
                     stream.start()
-                    _playing.set()
-                chunk = arr[pos:pos + block]
-                stream.write(chunk)
-                rms = float(np.sqrt(np.mean(chunk ** 2)))
-                _out_history.append((time.monotonic(), rms * 32768.0))
-                _emit_level(min(1.0, rms / (peak * 0.5)))
-                pos += block
-            stream.stop()          # let the last buffer play out
-            completed = True
+                    _ctl.running.set()
+                block = frames[pos:pos + step]
+                stream.write(block)
+                rms = float(np.sqrt(np.mean(np.square(block))))
+                _ctl.loudness.append((time.monotonic(), rms * 32768.0))
+                _level(min(1.0, rms / (scale * 0.5)))
+                pos += step
+            stream.stop()                      # drain the last block
+            return True
         except Exception:
-            # A device that vanished mid-sentence (headset unplugged): start
-            # fresh next time instead of reusing a broken stream.
-            _close_stream_locked()
+            _out.close()                       # e.g. headset unplugged mid-sentence
             raise
         finally:
-            _playing.clear()
-            _emit_level(0.0)
-            if _closed:
-                _close_stream_locked()
+            _ctl.running.clear()
+            _level(0.0)
+            if _ctl.closed:
+                _out.close()
             else:
-                _schedule_idle_close_locked()
-    return completed
+                _out.close_later()
 
 
 def play_until_stopped(samples, sample_rate: int, device=None) -> bool:
-    """Compatibility wrapper around play()."""
     return play(samples, sample_rate, device=device)
 
 
-def _play_np(samples, sample_rate: int, stop_event: Optional[threading.Event] = None) -> bool:
-    """Play float32 mono (or stereo) audio; accepts numpy arrays or PyTorch tensors."""
-    return play(samples, sample_rate, stop_event=stop_event)
+def _decode(audio_bytes: bytes) -> tuple[np.ndarray, int]:
+    """MP3/WAV/OGG bytes -> (mono float32 samples, sample rate)."""
+    import miniaudio
+    sound = miniaudio.decode(audio_bytes, output_format=miniaudio.SampleFormat.FLOAT32,
+                             nchannels=1)
+    return np.asarray(sound.samples, dtype=np.float32), int(sound.sample_rate)
 
 
 def _play_audio_bytes(audio_bytes: bytes, stop_event: Optional[threading.Event] = None) -> bool:
-    """Decode MP3/WAV/OGG bytes and play them (uses miniaudio)."""
     if is_stopped() or (stop_event is not None and stop_event.is_set()):
         return False
-    import miniaudio
-    decoded = miniaudio.decode(
-        audio_bytes,
-        output_format=miniaudio.SampleFormat.FLOAT32,
-        nchannels=1,
-    )
-    samples = np.array(decoded.samples, dtype=np.float32)
-    return play(samples, decoded.sample_rate, stop_event=stop_event)
+    samples, rate = _decode(audio_bytes)
+    return play(samples, rate, stop_event=stop_event)
 
 
 def _play_queue(audio_q: "_queue.Queue", play_item: Callable, cancelled: Callable[[], bool]) -> None:
@@ -439,35 +406,6 @@ def _join_audio(batch: list):
             return [(np.concatenate([np.asarray(item[0]).reshape(-1) for item in batch]), rate)]
         return batch       # mixed rates: play them one by one
     return [np.concatenate([np.asarray(item).reshape(-1) for item in batch])]
-
-
-# ---------------------------------------------------------------------------
-# Engines
-# ---------------------------------------------------------------------------
-
-_SENTENCE_END = re.compile(r"(?<=[.!?;:])\s+")
-
-
-def speech_chunks(text: str, first_words: int = 4) -> list[str]:
-    """Split speech so the first chunk is short and the rest follow by sentence.
-
-    Local TTS renders roughly at real time on a CPU, so the wait before the
-    first sound is about the length of the first chunk. A short opening phrase
-    (up to the first comma, or about four words) keeps that wait near a second.
-    """
-    sentences = [s.strip() for s in _SENTENCE_END.split(str(text or "").strip()) if s.strip()]
-    if not sentences:
-        return []
-    first = sentences[0]
-    words = first.split()
-    if len(words) > first_words + 3:
-        comma = re.search(r",\s+", first)
-        cut = len(first[:comma.start()].split()) if comma else 0
-        if not (2 <= cut <= first_words + 2):
-            cut = first_words
-        head, tail = " ".join(words[:cut]), " ".join(words[cut:])
-        return [head, tail] + sentences[1:]
-    return sentences
 
 
 # ---------------------------------------------------------------------------
@@ -745,335 +683,201 @@ class SpeechFeed:
         return " ".join(self)
 
 
+_SENTENCE_SPLIT = re.compile(r"(?<=[.!?;:])\s+")
+_FIRST_COMMA = re.compile(r",\s")
+
+
+def speech_chunks(text: str, first_words: int = 4) -> list[str]:
+    """Cut finished text into speakable parts: a short opening, then sentences.
+
+    Local voices render at about real time on a CPU, so the wait before the
+    first sound is roughly the length of the first part. A long first
+    sentence is split at an early comma, or else after `first_words` words.
+    """
+    parts = [p.strip() for p in _SENTENCE_SPLIT.split(str(text or "").strip()) if p.strip()]
+    if not parts:
+        return []
+    words = parts[0].split()
+    if len(words) <= first_words + 3:
+        return parts
+    comma = _FIRST_COMMA.search(parts[0])
+    split_at = len(parts[0][:comma.start() + 1].split()) if comma else 0
+    if not 1 <= split_at <= first_words + 2:
+        split_at = first_words
+    return [" ".join(words[:split_at]), " ".join(words[split_at:])] + parts[1:]
+
+
+# ---------------------------------------------------------------------------
+# Voices
+# ---------------------------------------------------------------------------
+
+def _speak_streamed(parts: Iterable[str], render: Callable[[str], list],
+                    stop_event: Optional[threading.Event] = None,
+                    name: str = "AURON-TTS") -> None:
+    """Render parts on a worker thread and play them in order on this one.
+
+    `render(part)` returns a list of (samples, rate) pairs. Part N+1 renders
+    while part N plays, so there is no gap between sentences, and the first
+    part plays while the rest of the reply is still being written.
+    """
+    token = thread_token()
+    if token is None:
+        token = use_token()
+
+    def cancelled() -> bool:
+        return is_stopped(token) or bool(stop_event is not None and stop_event.is_set())
+
+    pending: "_queue.Queue" = _queue.Queue(maxsize=4)
+    failure: list[BaseException] = []
+
+    def worker() -> None:
+        try:
+            for part in parts:
+                if cancelled():
+                    break
+                for sound in render(part):
+                    if cancelled():
+                        break
+                    pending.put(sound)
+        except BaseException as exc:          # surfaced to the caller below
+            failure.append(exc)
+        finally:
+            pending.put(None)
+
+    thread = threading.Thread(target=worker, daemon=True, name=name)
+    thread.start()
+    _play_queue(pending,
+                lambda sound: play(sound[0], sound[1], stop_event=stop_event, token=token),
+                cancelled)
+    thread.join(timeout=2.0)
+    if failure:
+        raise failure[0]
+
+
 class EdgeTTSEngine:
-    """Microsoft EdgeTTS – free, requires internet."""
+    """Microsoft Edge neural voices: free, needs internet."""
 
     def __init__(self, voice: str = "en-GB-RyanNeural", speed: float = DEFAULT_SPEECH_SPEED):
         self.voice = voice
         self.speed = speed
+
+    async def _fetch(self, text: str) -> bytes:
+        import edge_tts
+        audio = bytearray()
+        async for item in edge_tts.Communicate(text, self.voice, rate=edge_rate(self.speed)).stream():
+            if item.get("type") == "audio":
+                audio += item["data"]
+        return bytes(audio)
+
+    def _render(self, loop: asyncio.AbstractEventLoop, text: str) -> list:
+        data = loop.run_until_complete(self._fetch(text))
+        if not data:
+            raise RuntimeError("Edge TTS returned no audio")   # caller falls back
+        return [_decode(data)]
 
     def speak(self, text: str) -> None:
         if thread_token() is None:
             use_token()
         loop = asyncio.new_event_loop()
         try:
-            audio_bytes = loop.run_until_complete(self._synth(text))
+            samples, rate = self._render(loop, text)[0]
         finally:
             loop.close()
-        if not audio_bytes:
-            # Raise so callers fall through to the next voice instead of silence.
-            raise RuntimeError("Edge TTS returned no audio")
-        _play_audio_bytes(audio_bytes)
+        play(samples, rate)
 
     def speak_stream(self, parts) -> None:
-        """Speak parts (an iterable or a SpeechFeed) as they arrive.
-
-        Each part takes about a second to download, so the next one downloads
-        while the current one plays; part by part with speak() left a gap of
-        that second between every sentence.
-        """
-        import miniaudio
-
-        token = thread_token()
-        if token is None:
-            token = use_token()
-        audio_q: "_queue.Queue[tuple[np.ndarray, int] | None]" = _queue.Queue(maxsize=3)
-        synth_error: list[Exception] = []
-
-        def _cancelled() -> bool:
-            return is_stopped(token)
-
-        def _synth():
-            loop = asyncio.new_event_loop()
-            try:
-                for part in parts:
-                    if _cancelled():
-                        break
-                    audio_bytes = loop.run_until_complete(self._synth(part))
-                    if not audio_bytes:
-                        raise RuntimeError("Edge TTS returned no audio")
-                    decoded = miniaudio.decode(
-                        audio_bytes, output_format=miniaudio.SampleFormat.FLOAT32, nchannels=1)
-                    audio_q.put((np.array(decoded.samples, dtype=np.float32), decoded.sample_rate))
-            except Exception as exc:
-                synth_error.append(exc)
-            finally:
-                loop.close()
-                audio_q.put(None)
-
-        synth_thread = threading.Thread(target=_synth, daemon=True, name="AURON-Edge-Synth")
-        synth_thread.start()
-        _play_queue(audio_q, lambda item: play(item[0], item[1], token=token), _cancelled)
-        synth_thread.join(timeout=2.0)
-        if synth_error:
-            raise synth_error[0]
-
-    async def _synth(self, text: str) -> bytes:
-        import edge_tts
-        comm = edge_tts.Communicate(text, self.voice, rate=edge_rate(self.speed))
-        buf  = bytearray()
-        async for chunk in comm.stream():
-            if chunk["type"] == "audio":
-                buf.extend(chunk["data"])
-        return bytes(buf)
-
-
-# ---------------------------------------------------------------------------
-# Kokoro import helper — auto-upgrades on version-mismatch errors
-# ---------------------------------------------------------------------------
-
-# Errors that indicate the installed kokoro uses old transformers classes
-# (AlbertModel, AutoModel) that are no longer exported at the top level.
-_KOKORO_COMPAT_ERRORS = ("AlbertModel", "AutoModel", "cannot import name")
-
-
-def _import_kokoro_pipeline():
-    """Import KPipeline, auto-upgrading kokoro if a version mismatch is found.
-
-    Old kokoro (<0.9) imports AlbertModel / AutoModel from transformers.
-    Newer transformers versions no longer export these at the top level,
-    causing an ImportError.  kokoro>=0.9 removed these dependencies.
-
-    When the error is detected we:
-      1. Upgrade kokoro to >=0.9 via pip (silent, background)
-      2. Flush stale kokoro entries from sys.modules
-      3. Re-import — this time it should succeed
-    """
-    import sys
-
-    def _try_import():
-        from kokoro import KPipeline  # noqa: PLC0415
-        return KPipeline
-
-    try:
-        return _try_import()
-    except Exception as first_err:
-        err_msg = str(first_err)
-        if not any(marker in err_msg for marker in _KOKORO_COMPAT_ERRORS):
-            # Unrelated error (kokoro not installed, etc.)
-            raise RuntimeError(
-                f"Kokoro import failed: {first_err}\n"
-                "Run: pip install kokoro>=0.9 soundfile"
-            ) from first_err
-
-        # ── Version mismatch: upgrade kokoro silently and retry ──────────
-        print("[TTS] Kokoro/transformers version mismatch detected — upgrading kokoro…")
-        import subprocess
-        result = subprocess.run(
-            [sys.executable, "-m", "pip", "install", "kokoro>=0.9",
-             "--upgrade", "--quiet", "--disable-pip-version-check"],
-            capture_output=True,
-        )
-        if result.returncode != 0:
-            stderr = result.stderr.decode(errors="replace").strip()
-            raise RuntimeError(
-                f"Kokoro auto-upgrade failed: {stderr[:200]}\n"
-                "Run manually: pip install kokoro>=0.9 soundfile"
-            ) from first_err
-
-        # Flush any stale kokoro submodules from the import cache
-        stale = [k for k in sys.modules if k == "kokoro" or k.startswith("kokoro.")]
-        for key in stale:
-            del sys.modules[key]
-
-        print("[TTS] Kokoro upgraded — retrying import…")
+        loop = asyncio.new_event_loop()
         try:
-            return _try_import()
-        except Exception as retry_err:
-            raise RuntimeError(
-                f"Kokoro still broken after upgrade: {retry_err}\n"
-                "Run manually: pip install --upgrade kokoro transformers"
-            ) from retry_err
+            _speak_streamed(parts, lambda part: self._render(loop, part), name="AURON-Edge")
+        finally:
+            loop.close()
 
 
-# Timed at warmup: a typical opening phrase. On a slow CPU Kokoro takes several
-# seconds for it, and AURON then uses a faster voice when Gemini is unavailable.
 KOKORO_SPEED_PROBE = "Sure, here is what I found."
-
-# Kokoro voice prefix → KPipeline lang_code mapping
-_KOKORO_LANG_CODES = {
-    "a": "a",   # American English  (af_*, am_*)
-    "b": "b",   # British English   (bf_*, bm_*)
-    "j": "j",   # Japanese          (jf_*, jm_*)
-    "z": "z",   # Mandarin Chinese  (zf_*, zm_*)
-    "s": "s",   # Spanish           (sf_*, sm_*)
-    "f": "f",   # French            (ff_*, fm_*)
-    "h": "h",   # Hindi             (hf_*, hm_*)
-    "i": "i",   # Italian           (if_*, im_*)
-    "p": "p",   # Brazilian Portuguese
-    "r": "r",   # Russian           (rf_*, rm_*)
-    "e": "e",   # German            (ef_*, em_*)
-}
+_KOKORO_LANGS = set("abjzsfhipre")      # first letter of a Kokoro voice name
 
 
 class KokoroTTSEngine:
-    """Fully offline Kokoro neural TTS.
+    """Offline Kokoro voice on PyTorch (the `kokoro` package).
 
-    Model (~330 MB) is downloaded from HuggingFace on first use,
-    then cached locally — subsequent starts load from disk.
-
-    Warmup strategy: _init() runs synchronously in the background
-    _do_tts() thread (not the UI thread).  After the pipeline loads,
-    a dummy inference compiles the PyTorch JIT graph immediately so
-    the first real speak() call has zero compilation overhead.
+    The model is fetched from Hugging Face on first use and cached. Loading
+    is blocking, so create the engine on a background thread.
     """
 
     def __init__(self, voice: str = KOKORO_VOICE, speed: float = 1.0):
-        self.voice     = voice
-        self.speed     = speed
-        # Seconds to render a short opening phrase; measured at warmup.
+        self.voice = voice
+        self.speed = speed
         self.first_audio_seconds: Optional[float] = None
         self._pipeline = None
-        self._lock     = threading.Lock()
+        self._lock = threading.Lock()
         self._stop_event = threading.Event()
-        self._init()   # blocking, but called from background thread
+        self._load()
 
-    @property
-    def _lang_code(self) -> str:
-        prefix = self.voice[0].lower() if self.voice else "a"
-        return _KOKORO_LANG_CODES.get(prefix, "a")
-
-    def _init(self) -> None:
+    def _load(self) -> None:
         if self._pipeline is not None:
             return
-
-        lang = self._lang_code
-
-        # Prefer GPU — Kokoro on CUDA is ~10x faster than CPU.
+        try:
+            from kokoro import KPipeline
+        except Exception as exc:
+            raise RuntimeError(f"Kokoro voice is not available: {exc}") from exc
+        lang = (self.voice or "a")[0].lower()
+        lang = lang if lang in _KOKORO_LANGS else "a"
+        device = "cpu"
         try:
             import torch
-            device = "cuda" if torch.cuda.is_available() else "cpu"
-            if device == "cpu":
-                import os as _os
-                # Measured on a 12-thread laptop CPU: 8 threads starts speech
-                # about 30% sooner than 4; more than that gains nothing.
-                n_threads = max(1, min(8, (_os.cpu_count() or 4) - 2))
+            if torch.cuda.is_available():
+                device = "cuda"
+            else:
                 try:
-                    torch.set_num_threads(n_threads)
-                    torch.set_num_interop_threads(2)
+                    torch.set_num_threads(max(1, min(8, (os.cpu_count() or 4) - 2)))
                 except RuntimeError:
                     pass
-                print(
-                    f"[TTS] Kokoro on CPU — for faster speech install CUDA PyTorch:\n"
-                    "      pip install torch --index-url https://download.pytorch.org/whl/cu118"
-                )
         except Exception:
-            device = "cpu"
-
-        print(f"[TTS] Kokoro — loading (lang='{lang}', device='{device}')…")
-
-        KPipeline = _import_kokoro_pipeline()
-
-        def _create_pipeline():
-            try:
-                return KPipeline(lang_code=lang, device=device)
-            except TypeError:
-                return KPipeline(lang_code=lang)   # older build — no device param
-
+            pass
         try:
-            self._pipeline = _create_pipeline()
-        except Exception as _first_err:
-            # Offline flag set but model not cached yet → clear flags and download once.
-            # Keywords cover multiple huggingface_hub error message variants across versions.
-            _e = str(_first_err).lower()
-            _offline_keywords = (
-                "offline", "not found", "cache", "localentry",
-                "does not exist", "outgoing", "local_files_only",
-            )
-            if any(k in _e for k in _offline_keywords):
-                print("[TTS] Kokoro model not in local cache — downloading (one-time, internet required)…")
-                os.environ.pop("HF_HUB_OFFLINE",      None)
-                os.environ.pop("TRANSFORMERS_OFFLINE", None)
-                os.environ.pop("HF_DATASETS_OFFLINE",  None)
-                try:
-                    self._pipeline = _create_pipeline()
-                except Exception as _dl_err:
-                    raise RuntimeError(
-                        f"Kokoro model download failed.\n"
-                        f"Internet access is required the first time to download the voice model (~330 MB).\n"
-                        f"After the first download it runs fully offline.\n"
-                        f"Tip: Switch to EdgeTTS (free, no download) in the Configure panel if offline.\n"
-                        f"Details: {_dl_err}"
-                    ) from _dl_err
-            else:
-                raise
-
-        print("[TTS] Kokoro compiling (first-time only)…")
-        # Warmup: compiles PyTorch JIT graph so first real speak() call is instant.
+            self._pipeline = KPipeline(lang_code=lang, device=device)
+        except TypeError:
+            self._pipeline = KPipeline(lang_code=lang)
+        # Warm up so the first real reply doesn't pay for graph setup, and
+        # time a short phrase so AURON knows how quick this voice is here.
         try:
             for _ in self._pipeline("hello", voice=self.voice, speed=self.speed):
                 pass
-            started = time.monotonic()
+            began = time.monotonic()
             for _ in self._pipeline(KOKORO_SPEED_PROBE, voice=self.voice, speed=self.speed):
                 pass
-            self.first_audio_seconds = time.monotonic() - started
-            print(f"[TTS] Kokoro ready ({self.first_audio_seconds:.1f} s for a short phrase).")
-        except Exception as e:
-            print(f"[TTS] Kokoro warmup warning: {e}")
+            self.first_audio_seconds = time.monotonic() - began
+        except Exception as exc:
+            print(f"[TTS] Kokoro warm-up: {exc}")
+
+    def _render(self, part: str) -> list:
+        sounds = []
+        for _, _, audio in self._pipeline(part, voice=self.voice, speed=self.speed):
+            if audio is None:
+                continue
+            arr = _compress_silence(_to_numpy(audio))
+            if arr.size:
+                sounds.append((arr, 24000))
+        return sounds
 
     def speak(self, text: str) -> None:
-        # A short opening phrase first, then sentence by sentence, so speech
-        # starts in about a second instead of after the whole reply has been
-        # rendered (Kokoro itself splits only on newlines).
         self.speak_stream(speech_chunks(text))
 
     def speak_stream(self, parts) -> None:
-        """Speak parts (an iterable or a SpeechFeed) as they arrive.
-
-        Part N+1 is synthesised while part N plays, so there is no gap between
-        sentences, and the first part starts playing as soon as it is rendered
-        even while the LLM is still writing the rest of the reply.
-        """
         self._stop_event.clear()
         with self._lock:
             if self._pipeline is None:
-                self._init()
-        audio_q: "_queue.Queue[np.ndarray | None]" = _queue.Queue(maxsize=4)
-        synth_error: list[Exception] = []
-        token = thread_token()
-        if token is None:
-            token = use_token()
-
-        def _cancelled() -> bool:
-            return self._stop_event.is_set() or is_stopped(token)
-
-        def _synth():
-            try:
-                for chunk in parts:
-                    if _cancelled():
-                        break
-                    for _, _, audio in self._pipeline(chunk, voice=self.voice, speed=self.speed):
-                        if _cancelled():
-                            break
-                        if audio is not None:
-                            arr = _compress_silence(_to_numpy(audio))
-                            if arr.size > 0:
-                                audio_q.put(arr)      # blocks if player is slow (backpressure)
-            except Exception as exc:
-                synth_error.append(exc)
-            finally:
-                audio_q.put(None)                     # sentinel → player exits
-
-        synth_thread = threading.Thread(target=_synth, daemon=True)
-        synth_thread.start()
-        _play_queue(audio_q, lambda arr: play(arr, 24000, stop_event=self._stop_event, token=token),
-                    _cancelled)
-        synth_thread.join(timeout=2.0)
-        if synth_error:
-            raise synth_error[0]
+                self._load()
+        _speak_streamed(parts, self._render, self._stop_event, name="AURON-Kokoro")
 
     def stop(self) -> None:
-        self._stop_event.set()   # the playback loop stops the audio on its own thread
+        self._stop_event.set()
 
 
 class KokoroOnnxEngine:
-    """Kokoro voice on ONNX Runtime: the same voices, about twice as fast on a CPU.
+    """Kokoro voices on ONNX Runtime: same voices, roughly twice as fast on a CPU.
 
-    Measured on a 12-thread laptop CPU: first sound after 0.9 s and 0.6 s of
-    compute per second of speech, versus 1.8 s and 0.85 s for PyTorch Kokoro.
-    Uses the model files in Runtime/kokoro-onnx (fetched by Setup AURON and
-    first-run setup, see core/kokoro_setup.py), or KOKORO_ONNX_MODEL and
-    KOKORO_ONNX_VOICES when they point at files elsewhere.
+    Uses the model files located by core.kokoro_setup.onnx_paths().
     """
 
     _LANGS = {"a": "en-us", "b": "en-gb", "e": "es", "f": "fr-fr", "h": "hi",
@@ -1081,10 +885,7 @@ class KokoroOnnxEngine:
 
     @staticmethod
     def paths() -> tuple[str, str]:
-        try:
-            from core.kokoro_setup import onnx_paths
-        except ImportError:
-            from kokoro_setup import onnx_paths
+        from core.kokoro_setup import onnx_paths
         model, voices = onnx_paths()
         return str(model), str(voices)
 
@@ -1092,9 +893,9 @@ class KokoroOnnxEngine:
     def configured() -> bool:
         try:
             from core.kokoro_setup import onnx_ready
-        except ImportError:
-            from kokoro_setup import onnx_ready
-        return onnx_ready()
+            return bool(onnx_ready())
+        except Exception:
+            return False
 
     def __init__(self, voice: str = KOKORO_VOICE, speed: float = 1.0):
         from kokoro_onnx import Kokoro
@@ -1102,194 +903,133 @@ class KokoroOnnxEngine:
         self.speed = speed
         self.lang = self._LANGS.get((voice or "a")[0].lower(), "en-us")
         self._stop_event = threading.Event()
-        print("[TTS] Kokoro (ONNX) — loading…")
-        self._kokoro = Kokoro(*self.paths())
-        self._kokoro.create("ready", voice=self.voice, speed=self.speed, lang=self.lang)
-        started = time.monotonic()
-        self._kokoro.create(KOKORO_SPEED_PROBE, voice=self.voice, speed=self.speed, lang=self.lang)
-        self.first_audio_seconds = time.monotonic() - started
-        print(f"[TTS] Kokoro (ONNX) ready ({self.first_audio_seconds:.1f} s for a short phrase).")
+        self._model = Kokoro(*self.paths())
+        self._model.create("ready", voice=voice, speed=speed, lang=self.lang)
+        began = time.monotonic()
+        self._model.create(KOKORO_SPEED_PROBE, voice=voice, speed=speed, lang=self.lang)
+        self.first_audio_seconds = time.monotonic() - began
+
+    def _render(self, part: str) -> list:
+        samples, rate = self._model.create(part, voice=self.voice, speed=self.speed, lang=self.lang)
+        arr = _compress_silence(_to_numpy(samples), sample_rate=int(rate))
+        return [(_soften_edges(arr, int(rate)), int(rate))] if arr.size else []
 
     def speak(self, text: str) -> None:
         self.speak_stream(speech_chunks(text))
 
     def speak_stream(self, parts) -> None:
-        """Speak parts (an iterable or a SpeechFeed) as they arrive; see KokoroTTSEngine."""
         self._stop_event.clear()
-        audio_q: "_queue.Queue[tuple[np.ndarray, int] | None]" = _queue.Queue(maxsize=4)
-        synth_error: list[Exception] = []
-        token = thread_token()
-        if token is None:
-            token = use_token()
-
-        def _cancelled() -> bool:
-            return self._stop_event.is_set() or is_stopped(token)
-
-        def _synth():
-            try:
-                for chunk in parts:
-                    if _cancelled():
-                        break
-                    samples, rate = self._kokoro.create(chunk, voice=self.voice,
-                                                        speed=self.speed, lang=self.lang)
-                    arr = _compress_silence(_to_numpy(samples), sample_rate=int(rate))
-                    if arr.size > 0:
-                        audio_q.put((_soften_edges(arr, int(rate)), rate))
-            except Exception as exc:
-                synth_error.append(exc)
-            finally:
-                audio_q.put(None)
-
-        synth_thread = threading.Thread(target=_synth, daemon=True)
-        synth_thread.start()
-        _play_queue(audio_q, lambda item: play(item[0], item[1], stop_event=self._stop_event,
-                                              token=token), _cancelled)
-        synth_thread.join(timeout=2.0)
-        if synth_error:
-            raise synth_error[0]
+        _speak_streamed(parts, self._render, self._stop_event, name="AURON-Kokoro-ONNX")
 
     def stop(self) -> None:
-        self._stop_event.set()   # the playback loop stops the audio on its own thread
+        self._stop_event.set()
 
 
-class ElevenLabsTTSEngine:
-    """ElevenLabs cloud TTS – API key required."""
+class _CloudVoice:
+    """A voice behind an HTTP API that returns one audio file per request."""
 
+    def __init__(self, speed: float = DEFAULT_SPEECH_SPEED):
+        self.speed = speed
+
+    def _request(self, text: str) -> bytes:
+        raise NotImplementedError
+
+    def speak(self, text: str) -> None:
+        _play_audio_bytes(self._request(text))
+
+
+class ElevenLabsTTSEngine(_CloudVoice):
     def __init__(self, api_key: str, voice_id: str = "pNInz6obpgDQGcFmaJgB",
                  speed: float = DEFAULT_SPEECH_SPEED):
-        self.api_key  = api_key
+        super().__init__(speed)
+        self.api_key = api_key
         self.voice_id = voice_id
-        self.speed    = speed
 
-    def speak(self, text: str) -> None:
+    def _request(self, text: str) -> bytes:
         import requests
-        headers = {
-            "xi-api-key":   self.api_key,
-            "Content-Type": "application/json",
-        }
-        payload = {
-            "text":     text,
-            "model_id": "eleven_multilingual_v2",
-            # ElevenLabs accepts speed 0.7-1.2.
-            "voice_settings": {"stability": 0.5, "similarity_boost": 0.75,
-                               "speed": max(0.7, min(1.2, self.speed))},
-        }
-        resp = requests.post(
+        reply = requests.post(
             f"https://api.elevenlabs.io/v1/text-to-speech/{self.voice_id}",
-            json=payload, headers=headers, timeout=30,
-        )
-        resp.raise_for_status()
-        _play_audio_bytes(resp.content)
+            headers={"xi-api-key": self.api_key, "Content-Type": "application/json"},
+            json={"text": text, "model_id": "eleven_multilingual_v2",
+                  "voice_settings": {"stability": 0.5, "similarity_boost": 0.75,
+                                     "speed": min(1.2, max(0.7, self.speed))}},
+            timeout=30)
+        reply.raise_for_status()
+        return reply.content
 
 
-class FishAudioTTSEngine:
-    """Fish Audio cloud TTS – API key and model ID required."""
-
+class FishAudioTTSEngine(_CloudVoice):
     def __init__(self, api_key: str, model_id: str, speed: float = DEFAULT_SPEECH_SPEED):
-        self.api_key  = api_key
+        super().__init__(speed)
+        self.api_key = api_key
         self.model_id = model_id
-        self.speed    = speed
 
-    def speak(self, text: str) -> None:
+    def _request(self, text: str) -> bytes:
         import requests
-        headers = {
-            "Authorization": f"Bearer {self.api_key}",
-            "Content-Type":  "application/json",
-        }
-        payload = {
-            "text":         text,
-            "reference_id": self.model_id,
-            "format":       "mp3",
-            "normalize":    True,
-            "prosody":      {"speed": round(self.speed, 2)},
-        }
-        resp = requests.post(
+        reply = requests.post(
             "https://api.fish.audio/v1/tts",
-            json=payload, headers=headers, timeout=30,
-        )
-        resp.raise_for_status()
-        _play_audio_bytes(resp.content)
+            headers={"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"},
+            json={"text": text, "reference_id": self.model_id, "format": "mp3",
+                  "normalize": True, "prosody": {"speed": round(self.speed, 2)}},
+            timeout=30)
+        reply.raise_for_status()
+        return reply.content
 
-
-# ---------------------------------------------------------------------------
-# Thread-safe player wrapper
-# ---------------------------------------------------------------------------
 
 class TTSPlayer:
-    """
-    Wraps any *Engine. Exposes a blocking speak() method
-    meant to be called from a dedicated background thread.
-    """
+    """Blocking speak() around any voice engine; call it from a worker thread."""
 
     def __init__(self, engine):
-        self._engine  = engine
-        self._playing = False
-        self._lock    = threading.Lock()
+        self._engine = engine
+        self._busy = threading.Event()
 
     @property
     def is_playing(self) -> bool:
-        return self._playing
+        return self._busy.is_set()
 
-    def speak(
-        self,
-        text:     str,
-        on_start: Optional[Callable] = None,
-        on_done:  Optional[Callable] = None,
-    ) -> None:
-        """Synthesise and play text. BLOCKING – call from a dedicated thread."""
-        use_token()          # a later stop_playback() cancels this utterance
+    def speak(self, text: str, on_start: Optional[Callable] = None,
+              on_done: Optional[Callable] = None) -> None:
+        use_token()
+        self._busy.set()
         try:
-            with self._lock:
-                self._playing = True
             if on_start:
                 on_start()
             self._engine.speak(text)
-        except Exception as e:
-            print(f"[TTS] Error: {e}")
+        except Exception as exc:
+            print(f"[TTS] Error: {exc}")
         finally:
-            with self._lock:
-                self._playing = False
+            self._busy.clear()
             if on_done:
                 on_done()
 
     def stop(self) -> None:
-        engine_stop = getattr(self._engine, "stop", None)
-        if callable(engine_stop):
-            engine_stop()
+        stop = getattr(self._engine, "stop", None)
+        if callable(stop):
+            stop()
         stop_playback()
-        with self._lock:
-            self._playing = False
+        self._busy.clear()
 
-
-# ---------------------------------------------------------------------------
-# Factory
-# ---------------------------------------------------------------------------
 
 def create_tts_player(config: dict) -> TTSPlayer:
-    engine_name = config.get("tts_engine", "edgetts").lower()
+    """The voice chosen in Settings, wrapped in a TTSPlayer."""
+    choice = str(config.get("tts_engine", "edgetts")).lower()
     speed = speech_speed(config)
-    if engine_name == "kokoro":
-        voice  = kokoro_voice(config.get("tts_voice"))
-        engine = None
+    if choice == "kokoro":
+        voice = kokoro_voice(config.get("tts_voice"))
         if KokoroOnnxEngine.configured():
             try:
-                engine = KokoroOnnxEngine(voice=voice, speed=speed)
+                return TTSPlayer(KokoroOnnxEngine(voice=voice, speed=speed))
             except Exception as exc:
-                print(f"[TTS] Fast Kokoro (ONNX) unavailable, using PyTorch Kokoro: {exc}")
-        if engine is None:
-            engine = KokoroTTSEngine(voice=voice, speed=speed)
-    elif engine_name == "elevenlabs":
-        api_key  = config.get("elevenlabs_api_key", "")
-        voice_id = config.get("tts_voice", "pNInz6obpgDQGcFmaJgB")
-        engine   = ElevenLabsTTSEngine(api_key=api_key, voice_id=voice_id, speed=speed)
-    elif engine_name == "fishaudio":
-        api_key  = config.get("fish_audio_api_key", "")
-        model_id = config.get("fish_audio_model_id", "")
-        engine   = FishAudioTTSEngine(api_key=api_key, model_id=model_id, speed=speed)
-    else:   # edgetts (default)
-        voice  = config.get("tts_voice", "en-GB-RyanNeural")
-        engine = EdgeTTSEngine(voice=voice, speed=speed)
-    return TTSPlayer(engine)
+                print(f"[TTS] Kokoro ONNX unavailable, trying PyTorch Kokoro: {exc}")
+        return TTSPlayer(KokoroTTSEngine(voice=voice, speed=speed))
+    if choice == "elevenlabs":
+        return TTSPlayer(ElevenLabsTTSEngine(config.get("elevenlabs_api_key", ""),
+                                             config.get("tts_voice", "pNInz6obpgDQGcFmaJgB"),
+                                             speed=speed))
+    if choice == "fishaudio":
+        return TTSPlayer(FishAudioTTSEngine(config.get("fish_audio_api_key", ""),
+                                            config.get("fish_audio_model_id", ""), speed=speed))
+    return TTSPlayer(EdgeTTSEngine(voice=config.get("tts_voice", "en-GB-RyanNeural"), speed=speed))
 
 
 def speak_parts(engine, parts) -> None:

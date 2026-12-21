@@ -21,7 +21,20 @@ from random import randint
 import requests
 from PIL import Image
 
-from core.config import get_config, is_windows, is_mac, is_linux
+from core.app_paths import api_keys_file, data_dir
+
+
+def get_config() -> dict:
+    try:
+        import json
+        return json.loads(api_keys_file().read_text(encoding="utf-8"))
+    except Exception:
+        return {}
+
+
+def is_windows() -> bool: return sys.platform == "win32"
+def is_mac() -> bool: return sys.platform == "darwin"
+def is_linux() -> bool: return sys.platform.startswith("linux")
 
 
 def _get_base_dir() -> Path:
@@ -31,7 +44,7 @@ def _get_base_dir() -> Path:
 
 
 BASE_DIR = _get_base_dir()
-IMAGES_DIR = BASE_DIR / "Data" / "generated_images"
+IMAGES_DIR = data_dir() / "generated_images"
 
 # HuggingFace Inference API endpoint for Stable Diffusion XL
 API_URL = "https://api-inference.huggingface.co/models/stabilityai/stable-diffusion-xl-base-1.0"

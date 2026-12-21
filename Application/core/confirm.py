@@ -1,164 +1,107 @@
 """
-core/confirm.py — a confirmation the model cannot forge.
+core/confirm.py: on-screen confirmation for actions AURON must not take alone.
 
-THE PROBLEM WITH THE OLD GATE
-    computer_settings guarded shutdown and restart like this:
-
-        confirmed = str(params.get("confirmed", "")).lower()
-        if confirmed not in ("yes", "true", "1", "confirm"):
-            return "Please confirm by calling again with confirmed=yes."
-
-    `confirmed` is a tool parameter, which means the *model* writes it. Nothing
-    stops it from sending confirmed=yes on the first call, and nothing checks
-    that a human was ever involved. It is a convention, not a gate — and its
-    coverage was two actions, so deleting files and switching off the WiFi the
-    assistant is talking over went through with no gate at all.
-
-THE DESIGN HERE
-    The confirmation token is issued by the *interface*, never by the model:
-
-      1. An action calls `request(...)` with a callable that does the real work.
-      2. This module hands the UI a banner with CONFIRM / CANCEL and returns
-         IMMEDIATELY with a sentence for the model to say out loud.
-      3. If — and only if — the user presses CONFIRM, the UI calls `resolve()`,
-         which runs the stored callable off the Qt thread.
-
-    Nothing blocks. The model keeps talking while the banner is up, so this
-    costs no latency at all; in fact it is cheaper than the old gate, which
-    burned two tool round trips (reject, then re-call) on every shutdown.
-
-WHAT BELONGS HERE AND WHAT DOES NOT
-    Only genuinely irreversible things. Anything that can be reversed should be
-    done at once and pushed onto core/undo.py instead — undo is faster than a
-    question, and an assistant that asks before every action is one nobody uses.
+A tool that would post, send, delete or change something calls request()
+with a `run` callback. The model gets a "waiting for you" note back at once,
+and the HUD shows a Yes/No dialog. Only a click on CONFIRM runs the action;
+CANCEL, closing the dialog, or TIMEOUT_SECONDS passing drops it. The model
+cannot answer the dialog itself.
 """
-
 from __future__ import annotations
 
 import threading
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Callable, Optional
 
-# A pending confirmation is abandoned after this long. Chosen to outlast a
-# normal "hang on, let me look at the screen" pause without leaving a live
-# shutdown button sitting on the HUD for the rest of the day.
 TIMEOUT_SECONDS = 90.0
 
 
 @dataclass
-class _Pending:
-    key:     str
-    title:   str
-    detail:  str
-    run:     Callable[[], str]
-    at:      float
+class _Request:
+    key: str
+    title: str
+    detail: str
+    run: Callable[[], str]
+    asked_at: float = field(default_factory=time.monotonic)
+
+    def expired(self) -> bool:
+        return time.monotonic() - self.asked_at > TIMEOUT_SECONDS
 
 
-_pending: Optional[_Pending] = None
 _lock = threading.Lock()
-
-# Set once at startup by main.py. Signature: (title, detail) -> None for show,
-# and () -> None for hide. Both are marshalled onto the Qt thread by the UI.
-_show_cb: Optional[Callable[[str, str], None]] = None
-_hide_cb: Optional[Callable[[], None]] = None
-_log_cb:  Optional[Callable[[str], None]] = None
+_waiting: Optional[_Request] = None
+_show: Callable[[str, str], None] = lambda title, detail: None
+_hide: Callable[[], None] = lambda: None
+_log_fn: Optional[Callable[[str], None]] = None
 
 
-def bind(show, hide, log=None) -> None:
-    """Wire this module to the HUD. Called once from main.py at startup."""
-    global _show_cb, _hide_cb, _log_cb
-    _show_cb, _hide_cb, _log_cb = show, hide, log
+def bind(show: Callable[[str, str], None], hide: Callable[[], None],
+         log: Optional[Callable[[str], None]] = None) -> None:
+    """Connect the HUD: show(title, detail) opens the dialog, log() writes to the activity log."""
+    global _show, _hide, _log_fn
+    _show, _hide, _log_fn = show, hide, log
 
 
-def _log(msg: str) -> None:
-    if _log_cb:
+def _log(message: str) -> None:
+    if _log_fn is not None:
         try:
-            _log_cb(msg)
+            _log_fn(message)
+            return
         except Exception:
             pass
-
-
-def request(key: str, title: str, detail: str, run: Callable[[], str]) -> str:
-    """Park an irreversible action behind the on-screen gate.
-
-    Returns the sentence the tool should hand back to the model — phrased as an
-    instruction so the assistant asks the user out loud in their own language,
-    rather than reading an English string verbatim."""
-    global _pending
-
-    if _show_cb is None:
-        # No interface bound (headless, or a very early call). Refuse rather
-        # than silently performing something irreversible.
-        return (f"I cannot confirm '{title}' right now because the interface is "
-                f"not available, so I have not done it.")
-
-    with _lock:
-        if _pending is not None and time.monotonic() - _pending.at <= TIMEOUT_SECONDS:
-            return (f"A confirmation is already waiting for '{_pending.title}'. "
-                    "Nothing else was done; ask the user to respond to the visible dialog first.")
-        _pending = _Pending(key=key, title=title, detail=detail,
-                            run=run, at=time.monotonic())
-
-    try:
-        _show_cb(title, detail)
-    except Exception as e:
-        with _lock:
-            _pending = None
-        return f"Could not ask for confirmation: {e}. Nothing was done."
-
-    _log(f"SYS: Awaiting confirmation — {title}")
-    return (
-        f"[CONFIRMATION_PENDING] I have put a confirmation on screen for: {title}. "
-        f"Say ONE short sentence in the user's own language telling them you need "
-        f"them to confirm it on the HUD before you do it. Do not claim it is done."
-    )
-
-
-def resolve(accepted: bool) -> None:
-    """Called by the UI when the user presses CONFIRM or CANCEL.
-
-    Runs the stored callable on a worker thread — this is invoked from the Qt
-    thread, and shutting the machine down from inside a button handler would
-    freeze the interface on its way out."""
-    global _pending
-
-    with _lock:
-        p, _pending = _pending, None
-
-    if _hide_cb:
-        try:
-            _hide_cb()
-        except Exception:
-            pass
-
-    if p is None:
-        return
-
-    if time.monotonic() - p.at > TIMEOUT_SECONDS:
-        _log(f"SYS: Confirmation expired — {p.title}")
-        return
-
-    if not accepted:
-        _log(f"SYS: Cancelled — {p.title}")
-        return
-
-    def _worker():
-        try:
-            result = p.run() or "Done."
-            _log(f"SYS: Confirmed — {p.title}. {result}")
-        except Exception as e:
-            _log(f"ERR: {p.title} failed — {e}")
-
-    threading.Thread(target=_worker, daemon=True,
-                     name=f"confirm-{p.key}").start()
+    print(message)
 
 
 def pending_title() -> str:
-    """'' when nothing is waiting. Lets an action avoid stacking two banners."""
+    """Title of the confirmation still on screen, or "" when none is waiting."""
     with _lock:
-        if _pending is None:
+        if _waiting is None or _waiting.expired():
             return ""
-        if time.monotonic() - _pending.at > TIMEOUT_SECONDS:
-            return ""
-        return _pending.title
+        return _waiting.title
+
+
+def request(key: str, title: str, detail: str, run: Callable[[], str]) -> str:
+    """Ask the user to confirm on screen; `run()` happens only if they click CONFIRM."""
+    global _waiting
+    with _lock:
+        if _waiting is not None and not _waiting.expired():
+            return (f"'{_waiting.title}' is still waiting for the user's answer on screen. "
+                    "Nothing else was done.")
+        _waiting = _Request(key, title, detail, run)
+    try:
+        _show(title, detail)
+    except Exception as exc:
+        with _lock:
+            _waiting = None
+        return f"Could not show the confirmation dialog: {exc}"
+    return (f"Waiting for the user to confirm '{title}' on screen. Nothing has happened yet; "
+            "tell the user to click CONFIRM or CANCEL.")
+
+
+def resolve(accepted: bool) -> None:
+    """Called by the HUD dialog with the user's answer."""
+    global _waiting
+    with _lock:
+        item, _waiting = _waiting, None
+    try:
+        _hide()
+    except Exception:
+        pass
+    if item is None:
+        return
+    if item.expired():
+        _log(f"SYS: '{item.title}' timed out; nothing was done.")
+        return
+    if not accepted:
+        _log(f"SYS: Cancelled: {item.title}.")
+        return
+
+    def work() -> None:
+        try:
+            result = item.run()
+            _log(f"SYS: {item.title}: {result or 'done.'}")
+        except Exception as exc:
+            _log(f"SYS: {item.title} failed: {exc}")
+
+    threading.Thread(target=work, daemon=True, name=f"AURON-Confirm-{item.key}").start()

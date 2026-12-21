@@ -13,6 +13,7 @@ Where things are saved (the same places the rest of AURON already reads):
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import os
 import platform
@@ -24,9 +25,9 @@ from typing import Callable, Dict, List, Optional
 from core import user_profile
 
 BASE_DIR = Path(__file__).resolve().parent.parent          # Application/
-CONFIG_DIR = BASE_DIR / "core" / "config"
+CONFIG_DIR = _app_paths.config_dir()
 API_FILE = CONFIG_DIR / "api_keys.json"
-ENV_FILE = BASE_DIR / ".env"
+ENV_FILE = _app_paths.env_file()
 
 # ── Links shown beside each field ("How to get it?") ──────────────────────
 GEMINI_KEY_URL = "https://aistudio.google.com/apikey"

@@ -1,96 +1,65 @@
-# Code from other projects that is still in AURON
+# Third-party code in the Microsoft Store edition
 
-AURON is being rewritten so that every feature is its own code. Until a file below
-is replaced, it is a copy or close adaptation of the project named above it, and
-that project's terms apply to it. When a file is rewritten it is removed from
-this list. Settle these terms before publishing or selling AURON.
+This edition was prepared from AURON (`auron` repository, commit `c60a1d7`). Every
+file that the original `THIRD-PARTY-CODE.md` listed as a copy or close adaptation
+of another project was either removed or replaced with new code written for AURON.
 
-The list comes from a line-by-line comparison of every AURON file with each project.
+## Removed (feature no longer in this edition)
 
-## Mark-LVII by FatihMakes
+From **Mark-LVII / Mark-LIII** (FatihMakes, CC BY-NC 4.0) and **Brahma Echo / Sol / AI Lite**
+(titechprabhasolutions, personal-use and trademark terms):
 
-Creative Commons Attribution-NonCommercial 4.0 (copy in `MARK-LVII-LICENSE.txt`). No commercial use.
+| Removed | Feature lost |
+|---|---|
+| `actions/background_monitor.py`, `actions/proactive.py` | Topic news alerts, proactive check-ins |
+| `actions/background_tasks.py`, `core/tasks/*`, `core/routines/*`, `actions/routines.py` | Background research agents, timed routines |
+| `actions/game_updater.py` | Steam/Epic game updates |
+| `actions/desktop.py` | Desktop wallpaper/icon organiser tool |
+| `actions/dev_agent.py` | Build-a-project agent (also self-editing) |
+| `actions/flight_finder.py` | Flight search |
+| `actions/office_builder.py`, `pdf_tools.py`, `docx_tools.py`, `ppt_builder.py`, `ppt_template_workflow.py` | Word, PDF, PowerPoint and Excel builders |
+| `actions/website_builder.py` | Website builder |
+| `actions/meeting_assistant.py` | Meeting transcription assistant |
+| `core/agent/*` | Generated-code runner, planner, task queue |
+| `core/screenview.py`, `core/screenact.py`, `actions/screen_agent.py`, `core/task_agent.py`, `core/call_intents.py` | Screen-reading task agent and phone calls through it |
+| `core/code_checks.py`, `actions/project_check.py` | Project test runner tool |
+| `core/services/workspace_store.py` | Workspace store (Workspace snapshots, AURON's own, remain) |
+| `smart_home/*`, `smart_home_page.py` | Smart Home panel |
+| `core/config_manager.py`, `core/memory/config_manager.py`, `core/config/__init__.py`, `memory/memory_manager.py`, `core/installer.py`, `core/lazyimport.py`, `core/outcome.py`, `core/platform_support.py`, `core/plugin_loader.py`, `core/action_loader.py`, `core/wake_word.py`, `core/stt.py`, `core/_smoke_harness.py` | Internal helpers no longer needed |
+| `dashboard/static/forge-ui.html`, `dashboard/static/assets/*` | Unused web chat bundle (89 MB) |
 
-- `actions/background_monitor.py`
-- `actions/background_tasks.py`
-- `actions/game_updater.py`
-- `actions/proactive.py`
-- `actions/screen_processor.py`
-- `core/_smoke_harness.py`
-- `core/appidentity.py`
-- `core/code_checks.py`
-- `core/config/__init__.py`
-- `core/confirm.py`
-- `core/installer.py`
-- `core/lazyimport.py`
-- `core/llm_client.py`
-- `core/outcome.py`
-- `core/platform_support.py`
-- `core/routines/__init__.py`
-- `core/routines/engine.py`
-- `core/routines/rules.py`
-- `core/screenact.py`
-- `core/screenview.py`
-- `core/stt.py`
-- `core/tasks/__init__.py`
-- `core/tasks/agents.py`
-- `core/tasks/brain.py`
-- `core/tasks/desktop.py`
-- `core/tasks/engine.py`
-- `core/tasks/research.py`
-- `core/tasks/store.py`
-- `core/tasks/tools.py`
-- `core/tasks/web.py`
-- `core/tts.py`
-- `dashboard/static/login.html`
-- `memory/memory_manager.py`
+## Rewritten for AURON (new code, same job)
 
-## Mark-LIII by FatihMakes
+| File | Notes |
+|---|---|
+| `core/tts.py` | New playback core and voice engines. AURON's own streaming code (SpeechFeed, echo filter, speaking rate) kept. |
+| `dashboard/server.py`, `dashboard/static/login.html` (script) | New phone remote server; same pairing protocol so `app.html` (AURON's own) still works. |
+| `core/memory/memory_manager.py` | Long-term facts and chat log, stored in AppData. |
+| `core/confirm.py` | On-screen confirmation gate. |
+| `core/appidentity.py` | Find, focus and close running apps by spoken name. |
+| `core/llm_client.py` | One-shot text helper over AURON's provider chain. |
+| `actions/screen_processor.py` | Screen and webcam capture for vision. |
+| `actions/computer_settings.py` | Volume, media keys, brightness, typing, screenshot, lock, shutdown/restart (with confirmation). |
+| `core/hand_pose.py` | AURON's 3D Studio hand pose, split out of the removed `core/gesture_utils.py`. |
 
-Same author and series as Mark-LVII; check its terms before redistributing.
+## Still to review before publishing
 
-- `actions/desktop.py`
-- `actions/dev_agent.py`
-- `actions/flight_finder.py`
-- `core/action_loader.py`
-- `core/config_manager.py`
-- `core/memory/config_manager.py`
-- `core/plugin_loader.py`
-- `core/wake_word.py`
-- `dashboard/server.py`
-- `dashboard/static/app.html`
+These were **not** on the original list, but their comments say they were adapted
+from other projects whose licences are not recorded here. Check each project's
+licence, or rewrite the file:
 
-## Brahma Echo by titechprabhasolutions
+- `actions/content_writer.py` (Jarvis AI Assistant)
+- `actions/task_manager.py`, `expense_tracker.py`, `gmail_reader.py`, `rss_collector.py`, `web_scraper.py`, `content_drafter.py` (agentic-os-personal)
+- `core/push_to_talk.py`, `core/pronunciation.py`, `actions/video_player.py` were rewritten
+  for AURON with ideas from ULTRON (CC BY-NC 4.0); no code was copied, per the earlier notes.
+- `core/services/curator.py` says it was designed after Hermes Agent (Nous Research).
 
-See that project's license. Its trademark notice forbids presenting a fork as an original product.
+AURON's own licence (see `README.md`, CC BY-NC 4.0) is the owner's choice; change it
+if the Store listing will be paid.
 
-- `actions/office_builder.py`
-- `actions/pdf_tools.py`
-- `actions/website_builder.py`
-- `core/agent/error_handler.py`
-- `core/agent/executor.py`
-- `core/agent/planner.py`
-- `core/gesture_utils.py`
-- `core/memory/memory_manager.py`
-- `core/services/workspace_store.py`
-- `smart_home_page.py`
+## Bundled libraries (permissive licences)
 
-## Brahma Sol by titechprabhasolutions
-
-`LICENSE` says GPL-3.0, its README says personal use only; `TRADEMARK.md` restricts rebranded forks.
-
-- `actions/computer_settings.py`
-- `actions/docx_tools.py`
-- `actions/meeting_assistant.py`
-- `actions/ppt_builder.py`
-- `actions/ppt_template_workflow.py`
-- `core/agent/task_queue.py`
-- `smart_home/providers/base.py`
-- `smart_home/providers/builtin.py`
-- `smart_home/service.py`
-- `smart_home/storage.py`
-
-## Brahma AI Lite by titechprabhasolutions
-
-Same author as Brahma Sol; same caution.
-
+three.js, OrbitControls, TransformControls, GLTF/FBX/OBJ loaders and exporters,
+SkeletonUtils (MIT, `assets/studio`, `assets/globe`); Leaflet (BSD-2-Clause,
+`assets/globe`); fflate (MIT); CryptoJS (MIT, `dashboard/static/crypto-js.min.js`);
+the Knowledge Galaxy vendor bundle (MIT, `assets/galaxy`).

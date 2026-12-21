@@ -17,9 +17,8 @@ APP = ROOT / "Application"
 
 # Folders that hold AURON's Python code. Everything under them is imported as a
 # hidden import (so PyInstaller finds their dependencies) and copied as data.
-CODE_DIRS = ["core", "actions", "agents", "plugins", "smart_home",
-             "memory", "dashboard"]
-TOP_LEVEL_MODULES = ["smart_home_page", "snake_game"]
+CODE_DIRS = ["core", "actions", "agents", "dashboard"]
+TOP_LEVEL_MODULES = ["snake_game"]
 
 # Never ship these (secrets, per-user data, dev-only or unrelated sub-projects).
 SKIP_DIRS = {"__pycache__", ".venv", "venv", "node_modules", ".next", "tests",
@@ -154,7 +153,7 @@ def third_party() -> tuple[list, list, list]:
 
 
 def version_json(build_tmp: Path, version: str, commit: str) -> Path:
-    """Write version.json (read by the launcher and the updater) and return it."""
+    """Write version.json (read by the launcher) and return it."""
     build_tmp.mkdir(parents=True, exist_ok=True)
     path = build_tmp / "version.json"
     path.write_text(json.dumps({"version": version, "commit": commit}, indent=2), encoding="utf-8")

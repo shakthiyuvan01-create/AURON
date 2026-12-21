@@ -16,12 +16,6 @@ def test_gemini_uses_a_male_voice():
     assert vd.gemini_voice("puck") == "Puck"
 
 
-def test_settings_offer_only_male_gemini_voices():
-    from core import config_manager
-    assert config_manager.DEFAULT_VOICE == "Charon"
-    assert all(v in vd.GEMINI_MALE_VOICES for v in config_manager.AVAILABLE_VOICES)
-
-
 def test_old_default_style_becomes_the_jarvis_style():
     from core import voice_defaults as vd
     old = vd._OLD_DEFAULT_STYLES[0]

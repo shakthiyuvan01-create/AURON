@@ -1,17 +1,17 @@
 """
-dashboard/server.py — AURON phone remote (local HTTP dashboard)
+dashboard/server.py: AURON's phone remote, a small web app on the home Wi-Fi.
 
-Plain HTTP on the local Wi-Fi (port 8000, or the next free port up to 8010).
-Security at the application layer: one-time 6-character keys, bearer tokens,
-and AES-256-CBC for commands with a session-key-derived key.
+It only runs while Settings > Remote > Phone remote is switched on.
 
-Flow:
-  1. Settings → Remote → OPEN REMOTE CONTROL makes a one-time key and a QR.
-  2. The QR opens  http://<pc-ip>:<port>/auto-login?key=XXXXXX  on the phone.
-     That page logs in with JavaScript (so link previewers can't burn the key),
-     remembers the phone, and opens the remote.
-  3. The phone stays paired: next time, http://<pc-ip>:<port> reconnects on its
-     own, even after AURON restarts.
+Pairing
+  * The desktop shows a QR code for  http://<pc>:<port>/auto-login?key=ABC123.
+    The key is good for one sign-in within ten minutes. The page posts it with
+    JavaScript, so a chat app that previews the link cannot use it up.
+  * A signed-in phone gets a bearer token for this run and a device token it
+    keeps, so it reconnects after AURON restarts without a new QR code.
+
+Commands from the phone are AES-256-CBC encrypted with a key derived from the
+pairing key (app.html derives the same key with CryptoJS).
 """
 
 import asyncio
@@ -29,281 +29,280 @@ import threading
 import time
 from pathlib import Path
 
-_DEPS_OK = False
 try:
-    from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Request
-    from fastapi.responses import HTMLResponse, JSONResponse, FileResponse, RedirectResponse
     import uvicorn
+    from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
+    from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
     _DEPS_OK = True
 except ImportError:
-    pass
+    _DEPS_OK = False
 
-# python-multipart is needed for file uploads — optional dependency
-_UPLOAD_OK = False
-try:
+try:                                           # needed only for phone uploads
     import python_multipart  # noqa: F401
     _UPLOAD_OK = True
 except Exception:
     try:
-        import multipart  # noqa: F401  (older python-multipart)
+        import multipart  # noqa: F401
         _UPLOAD_OK = True
     except Exception:
-        pass
+        _UPLOAD_OK = False
 
-BASE_DIR      = Path(__file__).resolve().parent.parent
-STATIC_DIR    = Path(__file__).parent / "static"
-PORT          = 8000                  # first port tried
-PORT_RANGE    = range(8000, 8011)     # fallbacks when 8000 is taken
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+PORTS = range(8000, 8011)
+PORT = PORTS.start
 MAX_UPLOAD_MB = 500
 FIREWALL_RULE = "AURON Phone Remote"
+KEY_LIFETIME_S = 600
+_AES_SALT = b"AURON-DASHBOARD-v1"              # app.html uses the same text
+_KEY_ALPHABET = "".join(c for c in string.ascii_uppercase + string.digits if c not in "OIL01")
+_UNSAFE = re.compile(r"[^A-Za-z0-9._ ()\-]+")
 
 
-def _make_uploads_dir() -> Path:
-    """Return (and create) the cross-platform uploads folder."""
-    for candidate in [
-        Path.home() / "Downloads" / "AURON Uploads",
-        Path.home() / "Documents" / "AURON Uploads",
-        BASE_DIR / "uploads",
-    ]:
+def _data_dir() -> Path:
+    from core.app_paths import data_dir
+    return data_dir()
+
+
+def _uploads_dir() -> Path:
+    for folder in (Path.home() / "Downloads" / "AURON Uploads",
+                   Path.home() / "Documents" / "AURON Uploads",
+                   _data_dir() / "uploads"):
         try:
-            candidate.mkdir(parents=True, exist_ok=True)
-            return candidate
-        except Exception:
-            pass
-    return BASE_DIR / "uploads"
+            folder.mkdir(parents=True, exist_ok=True)
+            return folder
+        except OSError:
+            continue
+    return _data_dir() / "uploads"
 
 
-UPLOADS_DIR = _make_uploads_dir()
+UPLOADS_DIR = _uploads_dir()
 
 
 def _devices_file() -> Path:
-    """Where paired phones are remembered, so they reconnect after a restart."""
-    try:
-        from core.user_paths import get_user_data_dir
-        return get_user_data_dir() / "remote_devices.json"
-    except Exception:
-        return BASE_DIR / "core" / "config" / "remote_devices.json"
+    """Paired phones, kept in the user's AppData so they reconnect after a restart."""
+    return _data_dir() / "remote_devices.json"
 
 
-_KEY_CHARS = [c for c in (string.ascii_uppercase + string.digits)
-              if c not in ('O', 'I', 'L', '0', '1')]
+# ── crypto ───────────────────────────────────────────────────────────────────
 
-# ── AES-256-CBC ───────────────────────────────────────────────────────────────
-_AES_SALT = b'AURON-DASHBOARD-v1'   # app.html uses the same salt
-
-
-def _derive_key(session_key: str) -> bytes:
-    """SHA-256(sessionKey‖salt) → 32-byte AES-256 key."""
-    return hashlib.sha256(session_key.encode('utf-8') + _AES_SALT).digest()
+def _derive_key(pairing_key: str) -> bytes:
+    return hashlib.sha256(pairing_key.encode("utf-8") + _AES_SALT).digest()
 
 
-def _decrypt_cbc(aes_key: bytes, enc_b64: str) -> str:
-    """Decrypt base64(IV[16] ‖ ciphertext) with AES-256-CBC + PKCS7."""
+def _decrypt(key: bytes, blob_b64: str) -> str:
+    from cryptography.hazmat.primitives import padding
     from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
-    from cryptography.hazmat.primitives import padding as sym_pad
-    raw      = base64.b64decode(enc_b64)
-    iv, ct   = raw[:16], raw[16:]
-    dec      = Cipher(algorithms.AES(aes_key), modes.CBC(iv)).decryptor()
-    padded   = dec.update(ct) + dec.finalize()
-    unpadder = sym_pad.PKCS7(128).unpadder()
-    return (unpadder.update(padded) + unpadder.finalize()).decode('utf-8')
+    blob = base64.b64decode(blob_b64)
+    decryptor = Cipher(algorithms.AES(key), modes.CBC(blob[:16])).decryptor()
+    padded = decryptor.update(blob[16:]) + decryptor.finalize()
+    unpad = padding.PKCS7(128).unpadder()
+    return (unpad.update(padded) + unpad.finalize()).decode("utf-8")
 
 
-# ── CryptoJS (shipped in static/, CDN only as a last resort) ─────────────────
-_CRYPTOJS_CDN  = ("https://cdnjs.cloudflare.com/ajax/libs/"
-                  "crypto-js/4.2.0/crypto-js.min.js")
-_CRYPTOJS_FILE = STATIC_DIR / "crypto-js.min.js"
-
-
-# ── network helpers ───────────────────────────────────────────────────────────
+# ── network ──────────────────────────────────────────────────────────────────
 
 def _is_lan(ip: str) -> bool:
     try:
-        a = ipaddress.ip_address(ip)
+        addr = ipaddress.ip_address(ip)
     except ValueError:
         return False
-    return a.version == 4 and a.is_private and not a.is_loopback and not a.is_link_local
+    return addr.version == 4 and addr.is_private and not (addr.is_loopback or addr.is_link_local)
 
 
 def _lan_rank(ip: str) -> int:
-    """Lower is better: home Wi-Fi ranges first, VM/Docker-style ranges last."""
-    if ip.startswith("192.168."):
-        return 0
-    if ip.startswith("10."):
-        return 1
-    if ip.startswith("172."):
-        return 2
+    """Home routers use 192.168/16 and 10/8; 172.16/12 is usually WSL, Docker or Hyper-V."""
+    for rank, prefix in enumerate(("192.168.", "10.", "172.")):
+        if ip.startswith(prefix):
+            return rank
     return 3
 
 
-def _candidate_ips() -> list[str]:
-    ips: list[str] = []
-    # The address used for the default route — normally the Wi-Fi/Ethernet one.
-    # UDP connect sends no packets, so this works offline too.
-    for probe in ("8.8.8.8", "1.1.1.1", "192.168.1.1", "10.255.255.255"):
-        try:
-            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-            s.settimeout(0.5)
-            s.connect((probe, 80))
-            ip = s.getsockname()[0]
-            s.close()
-            if _is_lan(ip) and ip not in ips:
-                ips.append(ip)
-                break
-        except Exception:
-            pass
-    try:
-        for ip in socket.gethostbyname_ex(socket.gethostname())[2]:
-            if _is_lan(ip) and ip not in ips:
-                ips.append(ip)
-    except Exception:
-        pass
-    return ips
-
-
 def _local_ip() -> str:
-    """Best LAN-facing IPv4 address for the phone to reach, no internet required."""
-    ips = _candidate_ips()
-    if not ips:
+    """The PC's address on the home network (no internet needed)."""
+    found: list[str] = []
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as probe:
+            probe.connect(("192.0.2.1", 9))     # sends nothing; picks the default route
+            ip = probe.getsockname()[0]
+            if _is_lan(ip):
+                found.append(ip)
+    except OSError:
+        pass
+    try:
+        found += [ip for ip in socket.gethostbyname_ex(socket.gethostname())[2]
+                  if _is_lan(ip) and ip not in found]
+    except OSError:
+        pass
+    if not found:
         return "127.0.0.1"
-    first = ips[0]
-    # Keep the default-route address unless it looks like a virtual adapter
-    # (e.g. 172.x from WSL/Hyper-V) and a home-network address exists.
-    best = min(ips, key=_lan_rank)
-    return best if _lan_rank(best) < _lan_rank(first) else first
+    best = min(found, key=_lan_rank)
+    return best if _lan_rank(best) < _lan_rank(found[0]) else found[0]
 
 
-def _bind_socket() -> "socket.socket | None":
-    """Bind the first free port in PORT_RANGE on all interfaces."""
-    for port in PORT_RANGE:
-        s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+def _listen() -> "socket.socket | None":
+    for port in PORTS:
+        sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
         try:
             if sys.platform != "win32":
-                s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            s.bind(("0.0.0.0", port))
-            s.listen(64)
-            s.setblocking(False)
-            return s
+                sock.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            sock.bind(("0.0.0.0", port))
+            sock.listen(64)
+            sock.setblocking(False)
+            return sock
         except OSError:
-            s.close()
+            sock.close()
     return None
 
 
-def ensure_firewall_rule() -> str:
-    """Windows: allow phones on the Wi-Fi to reach AURON's remote port.
+def _netsh_rule_exists() -> bool:
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    out = subprocess.run(["netsh", "advfirewall", "firewall", "show", "rule", f"name={FIREWALL_RULE}"],
+                         capture_output=True, text=True, timeout=10, creationflags=flags)
+    return out.returncode == 0 and FIREWALL_RULE in (out.stdout or "")
 
-    Windows Firewall silently blocks incoming connections when its first-run
-    prompt was dismissed or the Wi-Fi is marked "Public". This adds one inbound
-    rule for the remote ports (one admin prompt, only once). Returns a short
-    status: "ok", "added", "declined", "skipped" or an error text.
+
+def ensure_firewall_rule() -> str:
+    """Windows: ask once (UAC) to let phones on the Wi-Fi reach the remote ports.
+
+    Only called after the user switches the phone remote on and opens it.
+    Returns "ok", "added", "declined", "skipped" or "error: ...".
     """
     if sys.platform != "win32":
         return "skipped"
-    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
     try:
-        r = subprocess.run(
-            ["netsh", "advfirewall", "firewall", "show", "rule", f"name={FIREWALL_RULE}"],
-            capture_output=True, text=True, timeout=10, creationflags=flags,
-        )
-        if r.returncode == 0 and FIREWALL_RULE in (r.stdout or ""):
+        if _netsh_rule_exists():
             return "ok"
-        ports = f"{PORT_RANGE.start}-{PORT_RANGE.stop - 1}"
-        args = (f'advfirewall firewall add rule name="{FIREWALL_RULE}" dir=in '
-                f'action=allow protocol=TCP localport={ports} profile=any')
-        ps = ("Start-Process -FilePath netsh -Verb RunAs -WindowStyle Hidden -Wait "
-              f"-ArgumentList '{args}'")
-        subprocess.run(["powershell", "-NoProfile", "-Command", ps],
-                       capture_output=True, text=True, timeout=120, creationflags=flags)
-        r = subprocess.run(
-            ["netsh", "advfirewall", "firewall", "show", "rule", f"name={FIREWALL_RULE}"],
-            capture_output=True, text=True, timeout=10, creationflags=flags,
-        )
-        return "added" if (r.returncode == 0 and FIREWALL_RULE in (r.stdout or "")) else "declined"
-    except Exception as e:
-        return f"error: {e}"
+        rule = (f'advfirewall firewall add rule name="{FIREWALL_RULE}" dir=in action=allow '
+                f'protocol=TCP localport={PORTS.start}-{PORTS.stop - 1} profile=private,domain')
+        subprocess.run(["powershell", "-NoProfile", "-Command",
+                        f"Start-Process netsh -Verb RunAs -WindowStyle Hidden -Wait -ArgumentList '{rule}'"],
+                       capture_output=True, text=True, timeout=120,
+                       creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        return "added" if _netsh_rule_exists() else "declined"
+    except Exception as exc:
+        return f"error: {exc}"
 
 
-def _read(name: str) -> str:
-    return (STATIC_DIR / name).read_text(encoding="utf-8")
+def ensure_firewall_rule_async(on_done=None) -> None:
+    def work():
+        result = ensure_firewall_rule()
+        if on_done:
+            try:
+                on_done(result)
+            except Exception:
+                pass
+    threading.Thread(target=work, daemon=True, name="AURON-Firewall").start()
 
 
-_SAFE_NAME = re.compile(r'[^A-Za-z0-9._ ()\-]+')
+def _safe_name(name: str) -> str:
+    cleaned = _UNSAFE.sub("_", Path(name or "file").name).strip(" .")
+    return (cleaned or "file")[:150]
 
 
-def _safe_filename(name: str) -> str:
-    name = Path(name or "file").name
-    name = _SAFE_NAME.sub("_", name).strip(" .") or "file"
-    return name[:150]
+# ── pairing state ────────────────────────────────────────────────────────────
+
+class _Pairing:
+    def __init__(self, devices_path: Path):
+        self.devices_path = devices_path
+        self.one_time: dict[str, float] = {}         # pairing key -> expiry
+        self.sessions: dict[str, bytes] = {}         # bearer token -> AES key
+        self.devices: dict[str, dict] = self._load()
+
+    def _load(self) -> dict:
+        try:
+            raw = json.loads(self.devices_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return {tok: info for tok, info in raw.items() if isinstance(info, dict) and info.get("key")}
+
+    def _save(self) -> None:
+        try:
+            self.devices_path.parent.mkdir(parents=True, exist_ok=True)
+            self.devices_path.write_text(json.dumps(self.devices), encoding="utf-8")
+        except OSError as exc:
+            print(f"[Remote] Could not remember paired phones: {exc}")
+
+    def make_key(self) -> str:
+        now = time.time()
+        self.one_time = {k: t for k, t in self.one_time.items() if t > now}
+        key = "".join(secrets.choice(_KEY_ALPHABET) for _ in range(6))
+        self.one_time[key] = now + KEY_LIFETIME_S
+        return key
+
+    def _session(self, pairing_key: str) -> str:
+        token = secrets.token_urlsafe(32)
+        self.sessions[token] = _derive_key(pairing_key)
+        return token
+
+    def sign_in(self, key: str) -> dict | None:
+        key = key.strip().upper()
+        if self.one_time.pop(key, 0) <= time.time():
+            return None
+        device = secrets.token_urlsafe(32)
+        self.devices[device] = {"key": key, "paired": time.time()}
+        self._save()
+        return {"token": self._session(key), "key": key, "device_token": device}
+
+    def reconnect(self, device: str) -> dict | None:
+        info = self.devices.get(device.strip()) if device else None
+        if not info:
+            return None
+        return {"token": self._session(info["key"]), "key": info["key"]}
+
+    def forget(self) -> None:
+        self.devices.clear()
+        self._save()
+
+    def valid(self, token: str) -> bool:
+        return bool(token) and token in self.sessions
+
+    def open(self, token: str, blob: str) -> str | None:
+        key = self.sessions.get(token)
+        if key is None:
+            return None
+        try:
+            return _decrypt(key, blob)
+        except Exception:
+            return None
 
 
-# ── DashboardServer ───────────────────────────────────────────────────────────
+# ── server ───────────────────────────────────────────────────────────────────
 
 class DashboardServer:
+    """Phone remote web app. Create it, then await serve(); stop() ends it."""
 
     def __init__(self):
         if not _DEPS_OK:
-            raise RuntimeError(
-                'Phone remote needs: pip install fastapi "uvicorn[standard]" cryptography'
-            )
-        self._ip                          = _local_ip()
-        self._sock                        = _bind_socket()
-        self.port                         = self._sock.getsockname()[1] if self._sock else PORT
-        self.running                      = False
-        self.error: str | None            = None if self._sock else (
-            f"Ports {PORT_RANGE.start}-{PORT_RANGE.stop - 1} are all in use.")
-        self._tokens: set[str]            = set()
-        self._token_keys: dict[str, str]  = {}   # auth_token → session_key
-        self._aes_cache:  dict[str, bytes]= {}   # session_key → AES bytes
+            raise RuntimeError("The phone remote needs fastapi, uvicorn and cryptography.")
+        self._ip = _local_ip()
+        self._sock = _listen()
+        self.port = self._sock.getsockname()[1] if self._sock else PORT
+        self.error: str | None = None if self._sock else (
+            f"Ports {PORTS.start}-{PORTS.stop - 1} are all in use.")
+        self.running = False
+        self._pairing = _Pairing(_devices_file())
+        self._uploads_dir = UPLOADS_DIR
+        self._command_queue: asyncio.Queue = asyncio.Queue()
         self._clients: set = set()
-        self._history: list[dict]         = []
-        self._command_queue               = asyncio.Queue()
-        self._wake_callback               = None
-        self._connect_callback            = None
-        self._pending_keys: dict[str, float] = {}
-        self._devices_path                = _devices_file()
-        self._device_sessions: dict[str, dict] = self._load_devices()
-        self._uploads_dir                 = UPLOADS_DIR
-        self._login_html                  = _read("login.html")
-        self._app_html                    = _read("app.html")
-        self._auto_html                   = _read("auto-login.html")
-        self.app                          = self._build_app()
+        self._history: list[dict] = []
+        self._on_wake = None
+        self._on_connect = None
+        self._uvicorn = None
+        self._pages = {name: (STATIC_DIR / f"{name}.html").read_text(encoding="utf-8")
+                       for name in ("login", "app", "auto-login")}
+        self.app = self._routes()
 
-    # ── paired phones ─────────────────────────────────────────────────────
+    # Compatibility with code and tests that look at the pending keys.
+    @property
+    def _pending_keys(self) -> dict:
+        return self._pairing.one_time
 
-    def _load_devices(self) -> dict:
-        try:
-            data = json.loads(self._devices_path.read_text(encoding="utf-8"))
-            return {k: v for k, v in data.items() if isinstance(v, dict) and v.get("key")}
-        except Exception:
-            return {}
+    # ── desktop side ──────────────────────────────────────────────────────
 
-    def _save_devices(self) -> None:
-        try:
-            self._devices_path.parent.mkdir(parents=True, exist_ok=True)
-            self._devices_path.write_text(json.dumps(self._device_sessions), encoding="utf-8")
-        except Exception as e:
-            print(f"[Dashboard] Could not save paired phones: {e}")
-
-    def forget_devices(self) -> None:
-        self._device_sessions.clear()
-        self._save_devices()
-
-    def _issue_token(self, session_key: str) -> str:
-        tok = secrets.token_urlsafe(32)
-        self._tokens.add(tok)
-        self._token_keys[tok] = session_key
-        self._aes_key(session_key)
-        return tok
-
-    # ── one-time key management ───────────────────────────────────────────
-
-    def new_key(self, expiry_secs: int = 600) -> str:
-        now = time.time()
-        self._pending_keys = {k: v for k, v in self._pending_keys.items() if v > now}
-        key = ''.join(secrets.choice(_KEY_CHARS) for _ in range(6))
-        self._pending_keys[key] = now + expiry_secs
-        # Wi-Fi may have changed since AURON started.
-        ip = _local_ip()
+    def new_key(self, expiry_secs: int = KEY_LIFETIME_S) -> str:
+        key = self._pairing.make_key()
+        self._pairing.one_time[key] = time.time() + expiry_secs
+        ip = _local_ip()                       # the Wi-Fi may have changed
         if ip != "127.0.0.1":
             self._ip = ip
         return key
@@ -318,289 +317,234 @@ class DashboardServer:
         return f"{self.get_url()}/auto-login?key={key}"
 
     def status_text(self) -> str:
-        """One line for the desktop: what the phone needs, or what's wrong."""
         if self.error:
             return self.error
         if self._ip == "127.0.0.1":
             return "No Wi-Fi network found. Connect this PC to Wi-Fi first."
         return "Phone must be on the same Wi-Fi as this PC."
 
-    def _aes_key(self, session_key: str) -> bytes:
-        if session_key not in self._aes_cache:
-            self._aes_cache[session_key] = _derive_key(session_key)
-        return self._aes_cache[session_key]
-
-    def _decrypt(self, token: str, enc_b64: str) -> str | None:
-        sk = self._token_keys.get(token)
-        if not sk:
-            return None
-        try:
-            return _decrypt_cbc(self._aes_key(sk), enc_b64)
-        except Exception:
-            return None
-
-    # ── callbacks ────────────────────────────────────────────────────────
+    def forget_devices(self) -> None:
+        self._pairing.forget()
 
     def set_wake_callback(self, fn) -> None:
-        self._wake_callback = fn
+        self._on_wake = fn
 
     def set_connect_callback(self, fn) -> None:
-        self._connect_callback = fn
+        self._on_connect = fn
 
-    def _connected(self) -> None:
-        if self._connect_callback:
+    def _call(self, fn) -> None:
+        if fn:
             try:
-                self._connect_callback()
-            except Exception as e:
-                print(f"[Dashboard] connect callback failed: {e}")
+                fn()
+            except Exception as exc:
+                print(f"[Remote] callback failed: {exc}")
 
-    # ── broadcast ────────────────────────────────────────────────────────
-
-    async def broadcast(self, msg: dict) -> None:
-        self._history.append(msg)
-        if len(self._history) > 300:
-            self._history = self._history[-300:]
-        dead = set()
+    async def broadcast(self, message: dict) -> None:
+        self._history = (self._history + [message])[-300:]
         for ws in list(self._clients):
             try:
-                await ws.send_json(msg)
+                await ws.send_json(message)
             except Exception:
-                dead.add(ws)
-        self._clients -= dead
+                self._clients.discard(ws)
 
-    async def _queue_command(self, text: str) -> None:
+    async def _command(self, text: str) -> None:
         text = (text or "").strip()
-        if not text:
-            return
-        await self._command_queue.put(text)
-        if self._wake_callback:
-            try:
-                self._wake_callback()
-            except Exception:
-                pass
+        if text:
+            await self._command_queue.put(text)
+            self._call(self._on_wake)
 
-    # ── FastAPI app ───────────────────────────────────────────────────────
+    # ── web side ──────────────────────────────────────────────────────────
 
-    def _build_app(self) -> "FastAPI":
+    def _routes(self) -> "FastAPI":
         app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+        fresh = {"Cache-Control": "no-store"}
 
-        def _token_of(req: Request) -> str:
-            tok = req.headers.get("authorization", "").removeprefix("Bearer ").strip()
-            return tok or req.query_params.get("token", "").strip()
+        def token_of(req) -> str:
+            header = req.headers.get("authorization", "")
+            token = header[7:].strip() if header.lower().startswith("bearer ") else ""
+            return token or req.query_params.get("token", "").strip()
 
-        def _auth(req: Request) -> bool:
-            tok = _token_of(req)
-            return bool(tok) and tok in self._tokens
+        def denied():
+            return JSONResponse({"error": "Unauthorized"}, status_code=401)
 
-        no_store = {"Cache-Control": "no-store"}
+        async def body(req) -> dict:
+            try:
+                data = await req.json()
+                return data if isinstance(data, dict) else {}
+            except Exception:
+                return {}
 
-        @app.get("/static/crypto.js")
-        async def serve_crypto():
-            if _CRYPTOJS_FILE.exists():
-                return FileResponse(str(_CRYPTOJS_FILE), media_type="application/javascript")
-            return RedirectResponse(_CRYPTOJS_CDN)
+        def page(name: str, **subs) -> HTMLResponse:
+            html = self._pages[name]
+            for marker, value in subs.items():
+                html = html.replace(marker, value)
+            return HTMLResponse(html, headers=fresh)
+
+        @app.get("/")
+        async def home():
+            return page("app", __IP__=self._ip, __PORT__=str(self.port))
+
+        @app.get("/login")
+        async def login_page():
+            return page("login")
+
+        @app.get("/auto-login")
+        async def auto_login_page():
+            return page("auto-login")
 
         @app.get("/health")
         async def health():
-            return JSONResponse({"ok": True, "app": "AURON"}, headers=no_store)
+            return JSONResponse({"ok": True, "app": "AURON"}, headers=fresh)
+
+        @app.get("/static/crypto.js")
+        async def crypto_js():
+            return FileResponse(str(STATIC_DIR / "crypto-js.min.js"), media_type="application/javascript")
 
         @app.get("/favicon.ico")
         async def favicon():
-            icon = STATIC_DIR / "favicon.svg"
-            if icon.exists():
-                return FileResponse(str(icon), media_type="image/svg+xml")
-            return JSONResponse({}, status_code=404)
-
-        @app.get("/login", response_class=HTMLResponse)
-        async def login_page():
-            return HTMLResponse(self._login_html, headers=no_store)
-
-        @app.get("/auto-login", response_class=HTMLResponse)
-        async def auto_login_page():
-            # The key is read by the page's JavaScript and posted to /login, so
-            # a QR app or chat app that previews the link can't use it up.
-            return HTMLResponse(self._auto_html, headers=no_store)
-
-        @app.get("/", response_class=HTMLResponse)
-        async def index():
-            html = (self._app_html
-                    .replace("__IP__", self._ip)
-                    .replace("__PORT__", str(self.port)))
-            return HTMLResponse(html, headers=no_store)
+            return FileResponse(str(STATIC_DIR / "favicon.svg"), media_type="image/svg+xml")
 
         @app.post("/login")
         async def login(req: Request):
-            try:
-                body = await req.json()
-            except Exception:
-                body = {}
-            entered = str(body.get("pin", "")).strip().upper()
-            now     = time.time()
-            if entered in self._pending_keys and self._pending_keys[entered] > now:
-                del self._pending_keys[entered]          # one-time use
-                tok = self._issue_token(entered)
-                device_token = secrets.token_urlsafe(32)
-                self._device_sessions[device_token] = {"key": entered, "paired": now}
-                self._save_devices()
-                self._connected()
-                asyncio.create_task(self.broadcast(
-                    {"type": "sys", "text": "Remote connection established."}
-                ))
-                return JSONResponse({"ok": True, "token": tok, "key": entered,
-                                     "device_token": device_token}, headers=no_store)
-            return JSONResponse({"ok": False, "error": "Invalid or expired key"},
-                                status_code=401, headers=no_store)
+            result = self._pairing.sign_in(str((await body(req)).get("pin", "")))
+            if not result:
+                return JSONResponse({"ok": False, "error": "Invalid or expired key"},
+                                    status_code=401, headers=fresh)
+            self._call(self._on_connect)
+            asyncio.create_task(self.broadcast({"type": "sys", "text": "Remote connection established."}))
+            return JSONResponse({"ok": True, **result}, headers=fresh)
 
         @app.post("/api/device-login")
         async def device_login(req: Request):
-            try:
-                body = await req.json()
-            except Exception:
-                body = {}
-            dev = str(body.get("device_token", "")).strip()
-            sess = self._device_sessions.get(dev) if dev else None
-            if not sess:
+            result = self._pairing.reconnect(str((await body(req)).get("device_token", "")))
+            if not result:
                 return JSONResponse({"ok": False, "error": "Phone not paired"},
-                                    status_code=401, headers=no_store)
-            tok = self._issue_token(sess["key"])
-            self._connected()
-            return JSONResponse({"ok": True, "token": tok, "key": sess["key"]},
-                                headers=no_store)
+                                    status_code=401, headers=fresh)
+            self._call(self._on_connect)
+            return JSONResponse({"ok": True, **result}, headers=fresh)
 
         @app.post("/api/command")
         async def command(req: Request):
-            if not _auth(req):
-                return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            try:
-                body = await req.json()
-            except Exception:
-                body = {}
-            enc = body.get("enc", "")
-            if enc:
-                text = self._decrypt(_token_of(req), enc)
+            token = token_of(req)
+            if not self._pairing.valid(token):
+                return denied()
+            data = await body(req)
+            if data.get("enc"):
+                text = self._pairing.open(token, data["enc"])
                 if text is None:
                     return JSONResponse({"error": "Decryption failed"}, status_code=400)
             else:
-                text = (body.get("text") or "").strip()
-            await self._queue_command(text)
+                text = str(data.get("text") or "")
+            await self._command(text)
             return JSONResponse({"ok": True})
 
         @app.post("/api/wake")
         async def wake(req: Request):
-            if not _auth(req):
-                return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            if self._wake_callback:
-                try:
-                    self._wake_callback()
-                except Exception:
-                    pass
+            if not self._pairing.valid(token_of(req)):
+                return denied()
+            self._call(self._on_wake)
             await self.broadcast({"type": "status", "state": "active"})
             return JSONResponse({"ok": True})
 
         if _UPLOAD_OK:
-            from fastapi import UploadFile, File as FastAPIFile
+            from fastapi import File, UploadFile
 
             @app.post("/api/upload")
-            async def upload(req: Request, file: UploadFile = FastAPIFile(...)):
-                if not _auth(req):
-                    return JSONResponse({"error": "Unauthorized"}, status_code=401)
-                name = _safe_filename(file.filename)
-                dest = self._uploads_dir / name
-                stem, suffix, n = dest.stem, dest.suffix, 1
-                while dest.exists():
-                    dest = self._uploads_dir / f"{stem} ({n}){suffix}"
+            async def upload(req: Request, file: UploadFile = File(...)):
+                if not self._pairing.valid(token_of(req)):
+                    return denied()
+                target = self._uploads_dir / _safe_name(file.filename)
+                n = 1
+                while target.exists():
+                    target = target.with_name(f"{Path(_safe_name(file.filename)).stem} ({n})"
+                                              f"{Path(file.filename or '').suffix}")
                     n += 1
-                size, limit = 0, MAX_UPLOAD_MB * 1024 * 1024
+                written, limit = 0, MAX_UPLOAD_MB * 1024 * 1024
                 try:
-                    with open(dest, "wb") as f:
-                        while chunk := await file.read(1024 * 1024):
-                            size += len(chunk)
-                            if size > limit:
+                    with open(target, "wb") as out:
+                        while chunk := await file.read(1 << 20):
+                            written += len(chunk)
+                            if written > limit:
                                 raise ValueError(f"File is over {MAX_UPLOAD_MB} MB")
-                            f.write(chunk)
-                except Exception as e:
-                    dest.unlink(missing_ok=True)
-                    return JSONResponse({"error": str(e)}, status_code=400)
-                await self.broadcast({"type": "file_received", "name": dest.name, "size": size})
-                await self._queue_command(
-                    f"[FILE_UPLOADED] path={dest} | name={dest.name} | size={size} bytes | "
-                    f"Briefly tell the user the file '{dest.name}' arrived from their phone "
-                    f"and ask what they'd like to do with it."
-                )
-                return JSONResponse({"ok": True, "name": dest.name, "size": size})
+                            out.write(chunk)
+                except Exception as exc:
+                    target.unlink(missing_ok=True)
+                    return JSONResponse({"error": str(exc)}, status_code=400)
+                await self.broadcast({"type": "file_received", "name": target.name, "size": written})
+                await self._command(
+                    f"[FILE_UPLOADED] path={target} | name={target.name} | size={written} bytes | "
+                    f"Briefly tell the user the file '{target.name}' arrived from their phone "
+                    f"and ask what they'd like to do with it.")
+                return JSONResponse({"ok": True, "name": target.name, "size": written})
         else:
             @app.post("/api/upload")
             async def upload_unavailable():
-                return JSONResponse({"error": "Uploads need: pip install python-multipart"},
-                                    status_code=501)
+                return JSONResponse({"error": "Uploads are not available in this build."}, status_code=501)
 
         @app.get("/uploads/{name}")
         async def download(name: str, req: Request):
-            if not _auth(req):
-                return JSONResponse({"error": "Unauthorized"}, status_code=401)
-            path = (self._uploads_dir / _safe_filename(name)).resolve()
-            if path.parent != self._uploads_dir.resolve() or not path.is_file():
+            if not self._pairing.valid(token_of(req)):
+                return denied()
+            folder = self._uploads_dir.resolve()
+            path = (folder / _safe_name(name)).resolve()
+            if path.parent != folder or not path.is_file():
                 return JSONResponse({"error": "Not found"}, status_code=404)
             return FileResponse(str(path), filename=path.name)
 
         @app.websocket("/ws")
-        async def ws_ep(websocket: WebSocket, token: str = ""):
-            tok = token.strip()
-            await websocket.accept()
-            if not tok or tok not in self._tokens:
-                # Accept first so the phone sees code 4001 and signs in again.
-                await websocket.close(code=4001)
+        async def live(ws: WebSocket, token: str = ""):
+            await ws.accept()
+            token = token.strip()
+            if not self._pairing.valid(token):
+                await ws.close(code=4001)          # the phone signs in again
                 return
-            self._clients.add(websocket)
-            for entry in self._history[-50:]:
-                try:
-                    await websocket.send_json(entry)
-                except Exception:
-                    break
+            self._clients.add(ws)
             try:
+                for message in self._history[-50:]:
+                    await ws.send_json(message)
                 while True:
-                    data = await websocket.receive_json()
-                    if data.get("type") == "command":
-                        enc = data.get("enc", "")
-                        t   = self._decrypt(tok, enc) if enc else (data.get("text") or "")
-                        await self._queue_command(t or "")
-                    elif data.get("type") == "ping":
-                        await websocket.send_json({"type": "pong"})
+                    data = await ws.receive_json()
+                    kind = data.get("type")
+                    if kind == "ping":
+                        await ws.send_json({"type": "pong"})
+                    elif kind == "command":
+                        text = (self._pairing.open(token, data["enc"]) if data.get("enc")
+                                else data.get("text"))
+                        await self._command(text or "")
             except (WebSocketDisconnect, RuntimeError):
                 pass
             except Exception:
                 pass
             finally:
-                self._clients.discard(websocket)
+                self._clients.discard(ws)
 
         return app
 
     async def serve(self) -> None:
         if not self._sock:
-            print(f"[Dashboard] {self.error}")
+            print(f"[Remote] {self.error}")
             return
-        cfg = uvicorn.Config(self.app, log_level="warning", ws="auto")
-        server = uvicorn.Server(cfg)
-        # Uvicorn's own signal handlers would steal Ctrl+C from AURON.
-        server.install_signal_handlers = lambda: None
-        print(f"[Dashboard] Phone remote at {self.get_url()}")
+        self._uvicorn = uvicorn.Server(uvicorn.Config(self.app, log_level="warning", ws="auto"))
+        self._uvicorn.install_signal_handlers = lambda: None   # leave Ctrl+C to AURON
         self.running = True
+        print(f"[Remote] Phone remote at {self.get_url()}")
         try:
-            await server.serve(sockets=[self._sock])
-        except Exception as e:
-            self.error = f"Phone remote stopped: {e}"
-            print(f"[Dashboard] {self.error}")
+            await self._uvicorn.serve(sockets=[self._sock])
+        except Exception as exc:
+            self.error = f"Phone remote stopped: {exc}"
+            print(f"[Remote] {self.error}")
         finally:
             self.running = False
 
-
-def ensure_firewall_rule_async(on_done=None) -> None:
-    """Run ensure_firewall_rule() off the UI thread."""
-    def _work():
-        result = ensure_firewall_rule()
-        if on_done:
+    def stop(self) -> None:
+        """Stop serving and free the port (Phone remote switched off)."""
+        if self._uvicorn is not None:
+            self._uvicorn.should_exit = True
+        for ws in list(self._clients):
+            self._clients.discard(ws)
+        sock, self._sock = self._sock, None
+        if sock is not None and not self.running:
             try:
-                on_done(result)
-            except Exception:
+                sock.close()
+            except OSError:
                 pass
-    threading.Thread(target=_work, daemon=True, name="AURON-Firewall").start()

@@ -4,18 +4,19 @@
 degrees", "make it metallic", "duplicate it", "delete the sphere", "undo",
 "save the scene as robot", "export as GLB", "import C:\\models\\chair.glb",
 "gesture mode on" (move objects with your hands through the webcam).
-Scenes are saved in Application/assets/studio_scenes; exports go to
+Scenes are saved in %LOCALAPPDATA%\\AURON\\3D Studio\\Scenes; exports go to
 Application/Data/3D Studio (ignored by Git) unless a full path is given.
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import base64
 import json
 import re
 import time
 from pathlib import Path
 
-OUT_DIR = Path(__file__).resolve().parents[1] / "Data" / "3D Studio"
+OUT_DIR = _app_paths.data_dir() / "3D Studio"
 MODEL_SUFFIXES = (".glb", ".gltf", ".obj", ".fbx")
 MAX_IMPORT_BYTES = 200 * 1024 * 1024
 

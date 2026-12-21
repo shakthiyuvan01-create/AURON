@@ -19,53 +19,22 @@ _POLITE = re.compile(r"^(?:please\s+|can\s+you\s+|could\s+you\s+)+|\s*(?:please|
 _NEGATION = re.compile(r"\b(?:don'?t|do not|never|not|without|no)\b")
 
 
-def _path_in(text: str) -> str:
-    m = re.search(r'([A-Za-z]:[\\/][^"\n\r<>|?*]*)', text or "")
-    return m.group(1).strip().rstrip(".,;") if m else ""
-
-
 def _clean(command: str) -> str:
     text = re.sub(r"\s+", " ", command or "").strip().rstrip(".!?")
     return _POLITE.sub("", text).strip()
 
 
 _ADDRESS = re.compile(r"^\s*(?:hey\s+|ok\s+|okay\s+)?[a-z][\w'-]*\s*[,:]\s+", re.IGNORECASE)
-_PROTOCOL = re.compile(r"\b(?:iris|irish|auron's|auron|aaron's|aaron|aron|arun)\s+protocol\b", re.IGNORECASE)
-_FOLDER_GIVE = re.compile(
-    r"\b(?:giv(?:e|ing)\s+(?:you\s+)?(?:a|the|this|my)?\s*folder|here(?:'s| is)\s+(?:a|the|my)\s+folder"
-    r"|(?:take|use)\s+(?:this|the|my)\s+folder"
-    r"|(?:see|scan|read|check|look\s+at|go\s+through)\s+(?:the|this|my|a)\s+folder"
-    r"|add\s+(?:the\s+)?features?\s+(?:from|in)\s+(?:the|this|my|a)\s+folder)\b",
-    re.IGNORECASE,
-)
-
-
 def match(command: str) -> list[Step] | None:
     text = _clean(command)
     if not text:
         return None
-    # "Xkiro, see the folder..." - drop a leading name the user addressed AURON by.
+    # "AURON, open notepad" - drop a leading name the user addressed AURON by.
     text = _ADDRESS.sub("", text, count=1) if _ADDRESS.match(text) else text
     low = text.lower()
 
-    # Iris protocol: health check and self-repair ("apply" only when said).
-    if _PROTOCOL.search(low) and len(text.split()) <= _MAX_WORDS:
-        return [("iris_protocol", {"apply": bool(re.search(r"\b(?:apply|fix|repair)\b", low))})]
-
-    # Folder intake; the path may be long, so this is checked before the word limit.
-    if _FOLDER_GIVE.search(low):
-        return [("feature_ingest", {"action": "scan", "path": _path_in(text)})]
-
     if len(text.split()) > _MAX_WORDS:
         return None
-
-    m = re.match(r"^(?:add|adopt|install)\s+(?:all\s+)?(?:of\s+)?(?:those|these|the|them|all)?\s*(?:new\s+)?features?$", low)
-    if m:
-        return [("feature_ingest", {"action": "add"})]
-    m = re.match(r"^(?:add|adopt)\s+(?:the\s+)?(.+?)\s+features?$", low)
-    if m and m.group(1) not in ("those", "these", "the", "all", "new"):
-        names = [re.sub(r"\s+", "_", n.strip()) for n in re.split(r",|\band\b", m.group(1)) if n.strip()]
-        return [("feature_ingest", {"action": "add", "names": ",".join(names)})]
 
     m = re.match(r"^play\s+(.+?)\s+on\s+youtube$", low)
     if m:

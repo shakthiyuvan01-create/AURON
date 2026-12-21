@@ -25,8 +25,8 @@ def _user_name() -> str:
     name = os.getenv("USER_NAME", "").strip()
     if not name:
         try:
-            from core.config_manager import get_user_name
-            name = (get_user_name() or "").strip()
+            from core.user_profile import address_name
+            name = (address_name() or "").strip()
         except Exception:
             pass
     return name or "Yuvan"

@@ -73,13 +73,17 @@ def test_unsupported_platform_keeps_mic_open(monkeypatch):
     assert push_to_talk.mic_allowed()
 
 
-def test_sound_actions_and_amounts():
+def test_sound_actions_and_amounts(monkeypatch):
     cs = pytest.importorskip("actions.computer_settings")
-    assert cs._as_int("by 30%") == 30 and cs._as_int(12.6) == 13 and cs._as_int("loud") is None
-    assert cs.ACTION_MAP["unmute"] is cs.volume_unmute
-    assert cs.ACTION_MAP["toggle_mute"] is cs.volume_toggle_mute
-    assert cs._detect_action("next song")["action"] == "next_track"
-    assert cs._detect_action("sound on")["action"] == "unmute"
+    assert cs._number("by 30%") == 30 and cs._number("loud") is None and cs._number(None, 10) == 10
+    calls = []
+    monkeypatch.setattr(cs, "get_volume", lambda: 50)
+    monkeypatch.setattr(cs, "set_volume", lambda level: calls.append(level) or f"Volume set to {level}%.")
+    assert cs.computer_settings({"action": "volume_up", "value": "20"}) == "Volume set to 70%."
+    assert cs.computer_settings({"action": "volume down"}) == "Volume set to 40%."
+    assert calls == [70, 40]
+    assert "Say a volume" in cs.computer_settings({"action": "volume_set", "value": "loud"})
+    assert "can't do" in cs.computer_settings({"action": "make coffee"})
 
 
 def test_video_time_parsing_and_local_files(tmp_path):

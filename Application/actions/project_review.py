@@ -1,6 +1,7 @@
 """Open a named local project and review its readable source files safely."""
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import os
 import re
 import shutil
@@ -123,7 +124,7 @@ def _review_with_gemini(root: Path, files: list[tuple[str, str]]) -> tuple[str, 
     from google import genai
     api_key = os.environ.get("GEMINI_API_KEY", "").strip()
     if not api_key:
-        config_path = Path(__file__).resolve().parents[1] / "core" / "config" / "api_keys.json"
+        config_path = _app_paths.api_keys_file()
         if config_path.is_file():
             config = json.loads(config_path.read_text(encoding="utf-8"))
             api_key = str(config.get("gemini_api_key", "")).strip()

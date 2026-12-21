@@ -19,7 +19,9 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any, Dict
 
-PERSONA_DIR = Path(__file__).resolve().parent / "persona"
+from core.app_paths import persona_dir as _persona_dir
+
+PERSONA_DIR = _persona_dir()
 PROFILE_PATH = PERSONA_DIR / "user_profile.json"
 BACKUP_PATH = PERSONA_DIR / "user_profile.backup.json"
 

@@ -1,4 +1,4 @@
-﻿"""
+"""
 Hand Gesture Control for AURON
 
 Uses MediaPipe Hands + OpenCV to detect hand gestures via webcam
@@ -20,6 +20,7 @@ Gestures:
 
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import math
 import threading
 import time
@@ -97,7 +98,7 @@ _HAND_MODEL_URL = (
 
 
 def _hand_model_path() -> Path:
-    return Path(__file__).resolve().parent.parent / "core" / "config" / "models" / "hand_landmarker.task"
+    return _app_paths.models_dir() / "hand_landmarker.task"
 
 
 def _ensure_hand_model() -> Path:

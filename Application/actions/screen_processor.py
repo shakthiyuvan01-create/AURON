@@ -1,215 +1,129 @@
 """
-Screen & webcam capture for JARVIS vision.
+actions/screen_processor.py: grab the screen or a webcam frame for AURON's vision.
 
-Provides the two capture entry points main.py uses — `_capture_screen()` and
-`_capture_camera()` — plus their helpers (compression, camera auto-detection,
-config access), and `vision_text()` for the Gemini Vision request used by the
-screen_process tool.
+    _capture_screen()  -> (jpeg bytes, "image/jpeg")   primary monitor
+    _capture_camera()  -> (jpeg bytes, "image/jpeg")   one webcam frame
+    vision_text(angle, question, speak)                capture, describe, speak
+
+Images are scaled to fit 1280x720 and sent as JPEG: big enough to read text,
+small enough to upload quickly. The webcam index can be pinned with
+"camera_index" in api_keys.json; otherwise the first camera that returns a
+non-black frame is used and remembered for this run.
 """
 from __future__ import annotations
 
+import base64
 import io
 import json
-import os
 import sys
-from pathlib import Path
-
-import numpy as np
 
 try:
     import cv2
     _CV2 = True
-except ImportError:
+except Exception:                     # vision still works for the screen without OpenCV
+    cv2 = None
     _CV2 = False
 
-try:
-    import mss
-    import mss.tools
-    _MSS = True
-except ImportError:
-    _MSS = False
-
-try:
-    import PIL.Image
-    _PIL = True
-except ImportError:
-    _PIL = False
+MAX_SIZE = (1280, 720)
+QUALITY = 82
+_camera_index: int | None = None
 
 
-def _base_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
-    return Path(__file__).resolve().parent.parent
-
-
-_BASE        = _base_dir()
-_CONFIG_PATH = _BASE / "core" / "config" / "api_keys.json"
-
-
-def _load_config() -> dict:
+def _settings() -> dict:
     try:
-        return json.loads(_CONFIG_PATH.read_text(encoding="utf-8"))
+        from core.app_paths import api_keys_file
+        return json.loads(api_keys_file().read_text(encoding="utf-8"))
     except Exception:
         return {}
 
 
-def _save_config_key(key: str, value) -> None:
-    try:
-        cfg = _load_config()
-        cfg[key] = value
-        _CONFIG_PATH.write_text(json.dumps(cfg, indent=4), encoding="utf-8")
-    except Exception as e:
-        print(f"[Vision] ⚠️  Could not save config key '{key}': {e}")
-
-
-def _get_os() -> str:
-    return _load_config().get("os_system", "windows").lower()
-
-
-_IMG_MAX_W = 1280
-_IMG_MAX_H = 720
-_JPEG_Q    = 82
-
-
-def _compress(img_bytes: bytes, source_format: str = "PNG") -> tuple[bytes, str]:
-    if not _PIL:
-        return img_bytes, f"image/{source_format.lower()}"
-
-    try:
-        img = PIL.Image.open(io.BytesIO(img_bytes)).convert("RGB")
-        img.thumbnail((_IMG_MAX_W, _IMG_MAX_H), PIL.Image.BILINEAR)
-        buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=_JPEG_Q, optimize=False)
-        return buf.getvalue(), "image/jpeg"
-    except Exception as e:
-        print(f"[Vision] ⚠️  Image compress failed: {e}")
-        return img_bytes, f"image/{source_format.lower()}"
+def _to_jpeg(image) -> tuple[bytes, str]:
+    """PIL image -> JPEG bytes no larger than MAX_SIZE."""
+    image = image.convert("RGB")
+    image.thumbnail(MAX_SIZE)
+    out = io.BytesIO()
+    image.save(out, format="JPEG", quality=QUALITY)
+    return out.getvalue(), "image/jpeg"
 
 
 def _capture_screen() -> tuple[bytes, str]:
-
-    if not _MSS:
-        raise RuntimeError("mss is not installed. Run: pip install mss")
-
-    with mss.mss() as sct:
-        monitors = sct.monitors          # [0] = all combined, [1..n] = real screens
-        target   = monitors[1] if len(monitors) > 1 else monitors[0]
-        shot     = sct.grab(target)
-        png      = mss.tools.to_png(shot.rgb, shot.size)
-
-    return _compress(png, "PNG")
+    import mss
+    from PIL import Image
+    with mss.mss() as grabber:
+        shot = grabber.grab(grabber.monitors[1])
+        return _to_jpeg(Image.frombytes("RGB", shot.size, shot.rgb))
 
 
 def _cv2_backend() -> int:
-    """Return the best OpenCV camera backend for the current OS."""
+    """DirectShow on Windows opens webcams fast; AVFoundation on macOS."""
     if not _CV2:
         return 0
-    os_name = _get_os()
-    if os_name == "windows":
+    if sys.platform == "win32":
         return cv2.CAP_DSHOW
-    if os_name == "mac":
+    if sys.platform == "darwin":
         return cv2.CAP_AVFOUNDATION
     return cv2.CAP_ANY
 
 
-def _probe_camera(index: int, backend: int, warmup: int = 5) -> bool:
-
-    if not _CV2:
-        return False
-    cap = cv2.VideoCapture(index, backend)
-    if not cap.isOpened():
+def _frame_from(index: int, warmup: int = 5):
+    """A frame from camera `index`, or None. The first frames are often black."""
+    cap = cv2.VideoCapture(index, _cv2_backend())
+    try:
+        if not cap.isOpened():
+            return None
+        frame = None
+        for _ in range(max(1, warmup)):
+            ok, grabbed = cap.read()
+            if ok:
+                frame = grabbed
+        return frame
+    finally:
         cap.release()
-        return False
-    for _ in range(warmup):
-        cap.read()
-    ret, frame = cap.read()
-    cap.release()
-    if not ret or frame is None:
-        return False
-    return bool(np.mean(frame) > 8)
 
 
 def _detect_camera_index() -> int:
-
-    backend = _cv2_backend()
-    print("[Vision] 🔍 Auto-detecting camera...")
-    for idx in range(6):
-        if _probe_camera(idx, backend):
-            print(f"[Vision] ✅ Camera found at index {idx}")
-            _save_config_key("camera_index", idx)
-            return idx
-        print(f"[Vision] ⚠️  Camera index {idx}: no usable frame")
-
-    print("[Vision] ⚠️  No camera found — defaulting to index 0")
-    _save_config_key("camera_index", 0)
+    """First camera (0-4) that shows something other than black."""
+    global _camera_index
+    if _CV2:
+        for index in range(5):
+            frame = _frame_from(index)
+            if frame is not None and float(frame.mean()) > 8:
+                _camera_index = index
+                return index
+    _camera_index = 0
     return 0
 
 
 def _get_camera_index() -> int:
-    cfg = _load_config()
-    if "camera_index" in cfg:
-        return int(cfg["camera_index"])
-    return _detect_camera_index()
+    pinned = _settings().get("camera_index")
+    if isinstance(pinned, int) or (isinstance(pinned, str) and pinned.isdigit()):
+        return int(pinned)
+    return _camera_index if _camera_index is not None else _detect_camera_index()
 
 
 def _capture_camera() -> tuple[bytes, str]:
     if not _CV2:
-        raise RuntimeError("OpenCV (cv2) is not installed. Run: pip install opencv-python")
-
-    index   = _get_camera_index()
-    backend = _cv2_backend()
-    cap     = cv2.VideoCapture(index, backend)
-
-    if not cap.isOpened():
-        raise RuntimeError(f"Camera index {index} could not be opened.")
-
-    for _ in range(10):
-        cap.read()
-
-    ret, frame = cap.read()
-    cap.release()
-
-    if not ret or frame is None:
+        raise RuntimeError("Webcam vision needs OpenCV (opencv-python).")
+    frame = _frame_from(_get_camera_index(), warmup=8)
+    if frame is None:
         raise RuntimeError("Camera returned no frame.")
-
-    if _PIL:
-        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
-        img = PIL.Image.fromarray(rgb)
-        img.thumbnail((_IMG_MAX_W, _IMG_MAX_H), PIL.Image.BILINEAR)
-        buf = io.BytesIO()
-        img.save(buf, format="JPEG", quality=_JPEG_Q)
-        return buf.getvalue(), "image/jpeg"
-
-    _, buf = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, _JPEG_Q])
-    return buf.tobytes(), "image/jpeg"
+    from PIL import Image
+    return _to_jpeg(Image.fromarray(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)))
 
 
 def vision_text(angle: str = "screen", question: str = "", speak=None) -> str:
-    """Capture the requested view, ask Gemini Vision, and optionally speak it."""
-    import base64
-
+    """Look at the screen (or webcam), describe it with the vision model, and speak it."""
     angle = (angle or "screen").strip().lower()
+    question = question or "Describe what you see in this image briefly."
     if angle == "camera":
         from actions.camera_vision import look
         answer = look(question)
-        if speak:
-            speak(answer)
-        return answer
-    if angle == "camera":
-        image_bytes, mime = _capture_camera()
     elif angle == "screen":
-        image_bytes, mime = _capture_screen()
+        data, mime = _capture_screen()
+        from core import vision
+        answer = vision.describe(question, base64.b64encode(data).decode("ascii"), mime)
     else:
         raise ValueError("Vision angle must be 'screen' or 'camera'.")
-
-    image_b64 = base64.b64encode(image_bytes).decode("ascii")
-    from core import vision
-
-    answer = vision.describe(
-        question or "Describe what you see in this image briefly.",
-        image_b64,
-        mime,
-    )
     if speak:
         speak(answer)
     return answer

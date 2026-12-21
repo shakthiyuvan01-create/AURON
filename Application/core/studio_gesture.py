@@ -21,7 +21,7 @@ import threading
 import time
 from typing import Callable
 
-from core.gesture_utils import HandPoseTracker
+from core.hand_pose import HandPoseTracker
 
 
 class StudioGestureService:

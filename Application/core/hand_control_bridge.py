@@ -16,6 +16,7 @@ Public API:
 
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import socket
 import subprocess
@@ -41,7 +42,7 @@ class HandControlBridge:
     # ── paths ──────────────────────────────────────────────────────────
     def user_folder(self, user: str) -> Path:
         safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in (user or "default"))
-        return Path(__file__).resolve().parent.parent / "Data" / "hand_control" / safe
+        return _app_paths.data_dir() / "hand_control" / safe
 
     def ensure_user_folder(self, user: str) -> Path:
         base = self.user_folder(user)

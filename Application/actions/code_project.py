@@ -1,6 +1,7 @@
 """Review and edit an existing project using AURON's configured AI provider chain."""
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import os
 import shutil
 import subprocess
@@ -182,7 +183,7 @@ def code_project(parameters=None, player=None, speak=None, **_kwargs) -> str:
             return "The coding model proposed no applicable file changes, so nothing was written."
 
         stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
-        backup_root = Path(__file__).resolve().parents[1] / "Data" / "Code Backups" / f"{root.name}_{stamp}"
+        backup_root = _app_paths.data_dir() / "Code Backups" / f"{root.name}_{stamp}"
         written: list[tuple[Path, bytes | None]] = []
         try:
             for target, (updated_text, original_bytes) in planned_writes.items():

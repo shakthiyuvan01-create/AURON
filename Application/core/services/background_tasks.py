@@ -1,11 +1,11 @@
 """
 services/background_tasks.py — Background task orchestrator for AURON.
 
-Manages periodic self-improvement tasks:
-  - Heartbeat: maintenance loop (30 min default)
-  - Eval harness: quality checks (24h)
-  - Self-optimize: prompt tuning (7 days)
-  - Self-improve: failure review (20h)
+Runs AURON's memory upkeep in the background:
+  - Heartbeat: folds new facts from recent chats into MEMORY.md (30 min default)
+  - Curator: archives stale memory entries (checked hourly, runs weekly)
+
+AURON never changes its own code or prompts (Microsoft Store edition).
 
 All tasks run as asyncio background tasks and gracefully handle failures.
 """
@@ -23,7 +23,7 @@ log = logging.getLogger("background_tasks")
 
 
 class BackgroundTaskManager:
-    """Orchestrates periodic self-improvement tasks for AURON."""
+    """Runs AURON's periodic memory upkeep."""
 
     def __init__(self, jarvis=None, ui=None):
         self.jarvis = jarvis
@@ -40,12 +40,9 @@ class BackgroundTaskManager:
         self._start_time = time.time()
 
         self._tasks.append(asyncio.create_task(self._heartbeat_loop()))
-        self._tasks.append(asyncio.create_task(self._eval_loop()))
-        self._tasks.append(asyncio.create_task(self._optimize_loop()))
-        self._tasks.append(asyncio.create_task(self._improve_loop()))
         self._tasks.append(asyncio.create_task(self._curator_loop()))
 
-        self._log("SYS: Background tasks started (heartbeat, eval, optimize, improve, curator)")
+        self._log("SYS: Background tasks started (memory heartbeat, curator)")
 
     async def stop(self):
         """Stop all background tasks."""
@@ -72,76 +69,6 @@ class BackgroundTaskManager:
                 log.debug("heartbeat loop: %s", e)
             # Sleep 15 minutes between checks (supervisor enforces actual interval)
             await asyncio.sleep(900)
-
-    # ── Eval loop ──────────────────────────────────────────────────────────
-
-    async def _eval_loop(self):
-        """Run eval harness every 24 hours."""
-        await asyncio.sleep(300)  # Initial delay
-        # Run one eval on startup to establish baseline
-        try:
-            from core.services.eval_harness import run_eval
-            loop = asyncio.get_event_loop()
-            result = await loop.run_in_executor(None, run_eval)
-            if result and not result.get("error"):
-                overall = result.get("overall", 0)
-                self._log(f"SYS: Eval baseline established: {overall}%")
-        except Exception as e:
-            log.debug("startup eval: %s", e)
-
-        while self._running:
-            await asyncio.sleep(86400)  # 24 hours
-            try:
-                from core.services.eval_harness import run_eval
-                loop = asyncio.get_event_loop()
-                result = await loop.run_in_executor(None, run_eval)
-                if result:
-                    overall = result.get("overall", 0)
-                    regression = result.get("regression")
-                    msg = f"SYS: Eval result: {overall}%"
-                    if regression:
-                        msg += f" ⚠️ {regression}"
-                    self._log(msg)
-            except Exception as e:
-                log.debug("eval loop: %s", e)
-
-    # ── Self-optimize loop ────────────────────────────────────────────────
-
-    async def _optimize_loop(self):
-        """Run self-optimization cycle every 7 days."""
-        # Wait a few hours after startup before first run
-        await asyncio.sleep(7200)  # 2 hours
-        while self._running:
-            try:
-                from core.services.self_optimize import run_cycle
-                loop = asyncio.get_event_loop()
-                result = await loop.run_in_executor(None, run_cycle)
-                if result and result.get("kept"):
-                    self._log(f"SYS: Self-optimize improved {result.get('target')}: "
-                              f"{result.get('baseline')}% -> {result.get('candidate')}%")
-                elif result and "error" not in result and not result.get("skipped"):
-                    self._log(f"SYS: Self-optimize tried ({result.get('target')}) "
-                              f"but no gain — reverted")
-            except Exception as e:
-                log.debug("optimize loop: %s", e)
-            await asyncio.sleep(604800)  # 7 days
-
-    # ── Self-improve review loop ──────────────────────────────────────────
-
-    async def _improve_loop(self):
-        """Run self-improvement review every 20 hours."""
-        await asyncio.sleep(3600)  # 1 hour initial delay
-        while self._running:
-            try:
-                from core.services.self_improve import run_review
-                loop = asyncio.get_event_loop()
-                result = await loop.run_in_executor(None, run_review)
-                if result and result.get("ok") and not result.get("skipped"):
-                    suggestions = (result.get("suggestions") or "")[:100]
-                    self._log(f"SYS: Self-improvement review complete: {suggestions}")
-            except Exception as e:
-                log.debug("improve loop: %s", e)
-            await asyncio.sleep(72000)  # 20 hours
 
     # ── Curator loop ─────────────────────────────────────────────────────────
 
@@ -172,25 +99,6 @@ class BackgroundTaskManager:
         result = await loop.run_in_executor(None, run_tick, True)
         if result.get("updated"):
             self._log("SYS: Heartbeat (manual) updated MEMORY.md")
-        return result
-
-    async def trigger_eval(self) -> dict:
-        """Manually trigger an eval harness run."""
-        from core.services.eval_harness import run_eval
-        loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(None, run_eval)
-        if result and not result.get("error"):
-            self._log(f"SYS: Eval (manual): {result.get('overall')}%")
-        return result
-
-    async def trigger_optimize(self) -> dict:
-        """Manually trigger a self-optimization cycle."""
-        from core.services.self_optimize import run_cycle
-        loop = asyncio.get_event_loop()
-        result = await loop.run_in_executor(None, run_cycle, True)
-        if result.get("kept"):
-            self._log(f"SYS: Self-optimize (manual) improved: "
-                      f"{result.get('baseline')}% -> {result.get('candidate')}%")
         return result
 
     # ── Helpers ───────────────────────────────────────────────────────────

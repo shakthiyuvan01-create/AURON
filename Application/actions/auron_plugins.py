@@ -1,6 +1,7 @@
 """Local ready-to-use AURON tools: shopping lists, quizzes, guides and disk maps."""
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import html
 import json
 import os
@@ -13,7 +14,7 @@ from pathlib import Path
 
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-DATA_DIR = BASE_DIR / "Data" / "Ready Plugins"
+DATA_DIR = _app_paths.data_dir() / "Ready Plugins"
 STATE_FILE = DATA_DIR / "state.json"
 _LOCK = threading.RLock()
 
@@ -179,7 +180,7 @@ def _build_guide(params: dict, player=None) -> str:
     if not guide or guide.startswith("[AI error:"):
         return guide or "The configured AI providers did not return a guide."
     slug = re.sub(r"[^a-z0-9]+", "-", subject.lower()).strip("-")[:48] or "build-guide"
-    guide_dir = BASE_DIR / "Data" / "Build Guides"
+    guide_dir = _app_paths.data_dir() / "Build Guides"
     guide_dir.mkdir(parents=True, exist_ok=True)
     target = guide_dir / f"{slug}.md"
     target.write_text(f"# {subject}\n\n{guide.strip()}\n", encoding="utf-8")

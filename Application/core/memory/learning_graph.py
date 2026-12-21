@@ -80,9 +80,8 @@ class LearningGraph:
 
     def __init__(self, memory_dir: Optional[Path] = None):
         if memory_dir is None:
-            import sys
-            base = Path(__import__("os").environ.get("AURON_APP_DIR") or Path(sys.executable).parent) if getattr(sys, "frozen", False) else Path(__file__).resolve().parent.parent
-            memory_dir = base / "memory"
+            from core.app_paths import memory_dir as _memory_dir
+            memory_dir = _memory_dir()
         self._memory_dir = memory_dir
         self._skill_nodes: Dict[str, SkillNode] = {}
         self._edges: List[Dict[str, Any]] = []

@@ -10,6 +10,7 @@ Only ever touches MEMORY — never other persona files.
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import logging
 import os
@@ -43,7 +44,7 @@ MAINTENANCE_SYSTEM_PROMPT = (
 
 def _recent_activity() -> str:
     """Read recent chat history from the JSONL file."""
-    chat_log = BASE_DIR / "core" / "memory" / "chat_history.jsonl"
+    chat_log = _app_paths.memory_dir() / "chat_history.jsonl"
     if not chat_log.exists():
         return ""
 
@@ -70,7 +71,7 @@ def _recent_activity() -> str:
 
 def _read_memory_md() -> str:
     """Read the current MEMORY.md content."""
-    mem_path = BASE_DIR / "core" / "persona" / "MEMORY.md"
+    mem_path = _app_paths.persona_dir() / "MEMORY.md"
     if mem_path.exists():
         return mem_path.read_text(encoding="utf-8")
     return "# MEMORY\n\nDurable facts about the user and ongoing work.\n"
@@ -81,7 +82,7 @@ def _write_memory_md(content: str) -> bool:
     if not content or not content.startswith("#"):
         log.info("heartbeat: output not applied (not markdown)")
         return False
-    mem_path = BASE_DIR / "core" / "persona" / "MEMORY.md"
+    mem_path = _app_paths.persona_dir() / "MEMORY.md"
     try:
         mem_path.parent.mkdir(parents=True, exist_ok=True)
         mem_path.write_text(content[:12000], encoding="utf-8")
@@ -155,7 +156,7 @@ _last_run: float = 0.0
 def supervisor():
     """Called by background task manager; checks interval before running."""
     global _last_run
-    config_path = BASE_DIR / "core" / "persona" / "persona_config.json"
+    config_path = _app_paths.persona_dir() / "persona_config.json"
     enabled = False
     interval_min = 30
     try:

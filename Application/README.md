@@ -127,33 +127,12 @@ stays as it is. Then talk to it:
 | "move it up 2", "move the cube left", "rotate it 45 degrees", "make it bigger" | Position, rotation, size |
 | "duplicate it", "delete the sphere", "undo", "redo", "clear the scene" | Editing |
 | "top view", "front view", "reset the camera" | Camera |
-| "save the scene as robot", "export as GLB called robot", "export as OBJ" | Files go to `Application/Data/3D Studio` |
+| "save the scene as robot", "export as GLB called robot", "export as OBJ" | Files go to `%LOCALAPPDATA%\AURON\3D Studio` |
 
 "It" means the selected (or last added) object. Simple commands run instantly; anything
 more complex ("group the spheres as eyes", "rename cube1 to body") goes through the AI.
 With the mouse: drag to orbit, scroll to zoom, click to select, **Del** to delete,
 **Ctrl+Z** to undo, **Ctrl+D** to duplicate.
-
-### Iris protocol (self-check and self-repair)
-
-Say **"do Iris protocol"** or press **CHECK** on the dashboard. AURON checks its config,
-AI providers, every action module, tool wiring, globe assets, memory, voice engines,
-dashboard, internet and unit tests. For failures in its own code it proposes a minimal
-fix (searching the web when the first attempt fails) and saves the diff. Say
-**"apply Iris protocol fixes"** and confirm on screen to apply them: each patch keeps a
-backup and is rolled back if the re-check still fails. Config, memory, tests and user
-data are never edited, nothing is committed, and the audit log (secrets redacted) is
-in `Runtime/logs/iris_protocol`.
-
-### Giving AURON a folder
-
-Say **"Auron, I am giving you a folder"** (with a path, or with the path on your clipboard) or
-**"see the folder C:\path and add its features"**. AURON reads the Python files without
-running them and reports new features, ones it already has, risky ones that need your
-review, and ones blocked by missing packages, plus the folder's license. Say
-**"add those features"** (or "add calorie counter feature") and confirm on screen; they
-are copied into `actions/ingested` and become tools immediately. Packages are never
-installed automatically.
 
 Xero is a separate accounting service, not an AI provider. This checkout does not
 currently include a Xero connector.
@@ -208,64 +187,34 @@ Actions auto-import and register as tools the assistant can call:
 
 | Category | Actions |
 |---|---|
-| **System & Desktop** | `open_app`, `computer_control`, `computer_settings`, `desktop`, `command_runner`, `clipboard_manager`, `task_manager`, `system_monitor` |
-| **Web & Search** | `web_search`, `web_scraper`, `browser_control`, `youtube_video`, `rss_collector`, `website_builder` |
-| **Files & Docs** | `file_controller`, `file_processor`, `folder_analyzer`, `pdf_tools`, `docx_tools`, `ppt_builder`, `ppt_template_workflow`, `office_builder` |
-| **Productivity** | `reminder`, `scheduler`, `daily_briefing`, `expense_tracker`, `content_drafter`, `content_writer`, `meeting_assistant`, `attention_monitor` |
+| **System & Desktop** | `open_app`, `app_control`, `computer_control`, `computer_settings`, `command_runner`, `clipboard_manager`, `task_manager`, `system_monitor` |
+| **Web & Search** | `web_search`, `web_scraper`, `browser_control`, `youtube_video`, `rss_collector` |
+| **Files & Docs** | `file_controller`, `file_processor`, `folder_analyzer`, `folder_organizer` |
+| **Productivity** | `reminder`, `scheduler`, `daily_briefing`, `expense_tracker`, `content_drafter`, `content_writer`, `quick_notes` |
 | **Communication** | `send_message`, `gmail_reader`, `mail_reader`, `telegram_control`, `discord_control`, `slack_control` |
-| **Dev & Code** | `code_helper`, `dev_agent` (Gemini), `game_updater` |
-| **Life & Media** | `weather_report`, `flight_finder`, `image_generator`, `screen_overlay`, `screen_processor`, `hand_gesture_control` |
+| **Dev & Code** | `code_project`, `project_review` |
+| **Life & Media** | `weather_report`, `image_generator`, `screen_overlay`, `screen_processor`, `hand_gesture_control` |
 
 ---
 
-## 🔨 Tool Forge
+## 📱 Phone remote
 
-AURON can **write, test, and install its own tools** at runtime (`dashboard/forge/`, ~6,500 lines):
-
-- **`tools_engine.py`** — dynamic tool loading, execution, manifest management, interactive skills
-- **`tool_creator.py`** — AI code generation pipeline (plan → codegen → validate → preview → install)
-- **`tool_verify.py`** — ephemeral venv verification of forged tools
-- **`tool_build_stream.py`** — streaming build pipeline (codegen → validate → sandbox → QA → preview → install)
-- **`build_pipeline.py`** — shared build/install with pip + runtime verification
-- **`build_ui_qa.py`** — interactive skill UI QA (UI validation, API contract tests, automated review)
-- **`forge_batch.py`** — multi-tool batch orchestration (2–10 tools in parallel)
-
-The forge uses LiteLLM for AI code generation when configured, or falls back to AURON's own
-provider chain.
+Off by default. **Settings → Remote → PHONE REMOTE** starts a small web app
+(`dashboard/server.py`, ports 8000-8010) on your Wi-Fi; switching it off stops it.
+Windows asks once for firewall access the first time you open Remote Control.
 
 ---
 
-## 🐳 Tool Runtime (sandboxed execution)
-
-- `dashboard/tool_runtime/` — a **Dockerized Python sandbox** (port **8090**) that runs forged
-  tools in isolated venvs
-- `runner.py` + FastAPI `server.py` + Python 3.12-slim Dockerfile
-- Mounts `dashboard/custom_tools/` and a persistent tool venv
-
-```bash
-docker compose up tool-runtime -d
-```
-
----
-
-## 🖥️ Dashboard & API
-
-- **FastAPI dashboard** on port **8000** (`dashboard/server.py`) — remote control from a browser
-- **22 forge routes** (`dashboard/forge_router.py`):
-  - Tool plans: create, approve, revise, reject, cancel
-  - Tool management: list, delete
-  - Pip packages: list, uninstall
-  - Batch forge: create, approve, reject, cancel, revise, start build
-  - Skill UI: serve files, execute actions, read/write data
-- **Static UI** — `dashboard/static/skill-sdk.js` (SDK for custom interactive skill iframes),
-  `forge-ui.html` (web chat interface), icons and assets
-
----
-
-## 🧬 Self-Improvement (bounded & verifiable)
+## 🧠 Memory upkeep
 
 | System | What it does |
 |---|---|
+| **Heartbeat** | On a timer, folds durable new facts from recent chats into MEMORY.md |
+| **Curator** | Archives stale memory entries (`core/services/curator.py`) |
+
+AURON never edits its own code or prompts in this edition.
+
+---|---|
 | **Heartbeat** | On a timer, reviews recent activity and rewrites its own memory with durable new facts |
 | **Self-optimizer** | Runs the eval, tweaks its system prompt for the weakest area, keeps the change ONLY if the score improves, else reverts |
 | **Eval harness** | Golden prompts scored automatically; regressions reported (`core/services/eval_harness.py`, `self_eval.py`) |
@@ -283,13 +232,9 @@ core/ (main.py) ── Gemini ── actions (46) ── memory (persistent)
           │
 providers/ ── Gemini only (text and vision)
           │
-Self-improvement ── heartbeat · self-optimize · eval harness · experience DB · curator
+Memory upkeep ── heartbeat · curator
           │
-Tool Forge (dashboard/forge) ── tool_creator · tool_verify · tool_build_stream · forge_batch
-          │
-Tool Runtime (Docker, :8090) ── sandboxed venv execution of forged tools
-          │
-Dashboard (FastAPI, :8000) ── 22 forge routes · skill UI · remote control
+Phone remote (FastAPI, :8000, off by default)
 ```
 
 ---
@@ -303,41 +248,28 @@ AURON/
 │   ├── ui.py                # JarvisUI — PyQt6 desktop interface
 │   ├── discord_bot.py       # Discord channel
 │   ├── or_client.py         # OpenRouter client
-│   ├── updater.py           # Self-update logic
+│   ├── app_paths.py         # Where user data lives (%LOCALAPPDATA%\\AURON)
 │   ├── providers/           # Gemini is the active provider
 │   │   ├── manager.py       # Racing + failover + caching
 │   │   ├── base.py          # Abstract provider
 │   │   ├── gemini.py        # Google Gemini (text and vision)
 │   ├── memory/              # memory_manager, memory_tool, session_search
 │   ├── persona/             # SOUL · IDENTITY · USER · TOOLS · AGENTS · HEARTBEAT
-│   ├── agent/               # planner, executor, task_queue, error_handler
-│   ├── services/            # heartbeat, self_optimize, self_eval, eval_harness, curator…
+│   ├── services/            # heartbeat, curator
 │   ├── auth/ · config/ · plugins/ · data/   # auth, secrets (never committed), plugins, runtime data
 ├── actions/                 # 46 built-in tools (web, files, system, comms, dev…)
-├── dashboard/               # Web control + forge + sandboxed tool runtime
-│   ├── server.py            # FastAPI dashboard (port 8000)
-│   ├── forge_router.py      # 22 forge routes
-│   ├── forge/               # Tool Forge — tool_creator, tool_verify, build_pipeline…
-│   ├── tool_runtime/        # Docker sandbox — runner.py, server.py, Dockerfile
-│   ├── custom_tools/        # Forged & installed tools
-│   └── staging/             # Forge verification scratch
-└── smart_home/              # Smart device manager (python-kasa)
+└── dashboard/               # Phone remote (off until switched on)
+    ├── server.py            # FastAPI web app (ports 8000-8010)
+    └── static/              # Phone pages
 ```
-
----
-
-## 🏠 Smart Home
-
-- `smart_home/` — control smart devices via python-kasa (TP-Link Kasa ecosystem)
-- `smart_device_manager.py`, `storage.py`, `service.py`
 
 ---
 
 ## 🔐 Safety & Privacy
 
-- **Secrets never committed** — `.env`, `core/config/api_keys.json`,
-  `core/config/firebase_config.json`, `core/config/smart_home.key`, and certs are all gitignored
-- **Local-first memory** — your data, `core/data/`, and `core/memory/` stay on your machine
+- **Secrets stay in your profile** — `.env` and `api_keys.json` live in `%LOCALAPPDATA%\AURON`,
+  outside the app folder and the repository
+- **Local-first memory** — memory, chats and databases stay in `%LOCALAPPDATA%\AURON` on your machine
 - **Personal & non-commercial** — see the license below
 
 ---

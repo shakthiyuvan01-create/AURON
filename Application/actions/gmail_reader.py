@@ -4,6 +4,7 @@ Adapted from agentic-os-personal-main's server/google/oauth.js and server/google
 Requires: google-api-python-client, google-auth-oauthlib, google-auth-httplib2
 """
 
+from core import app_paths as _app_paths
 import sys
 import os
 import json
@@ -20,7 +21,7 @@ def _get_base_dir():
 
 
 BASE_DIR = _get_base_dir()
-TOKEN_PATH = BASE_DIR / "core" / "config" / "gmail_token.json"
+TOKEN_PATH = _app_paths.config_dir() / "gmail_token.json"
 
 
 def _import_google():
@@ -49,7 +50,7 @@ def _get_credentials():
 
     # Check config for client credentials
     try:
-        with open(str(BASE_DIR / "core" / "config" / "api_keys.json"), "r") as f:
+        with open(str(_app_paths.config_dir() / "api_keys.json"), "r") as f:
             api_config = json.load(f)
     except (FileNotFoundError, json.JSONDecodeError):
         return None, "config/api_keys.json not found"

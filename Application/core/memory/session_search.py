@@ -9,6 +9,7 @@ Designed after Hermes Agent's hermes_state.py FTS5 approach by Nous Research.
 
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import logging
 import os
@@ -36,17 +37,11 @@ def _get_base_dir() -> Path:
 BASE_DIR = _get_base_dir()
 
 # Chat history path (same as memory/memory_manager.py uses)
-_CHAT_HISTORY_DIR_CANDIDATE = Path("D:/AURON_Memory")
-try:
-    from core.legacy_name import adopt_legacy_dir
-    _CHAT_HISTORY_DIR_CANDIDATE = adopt_legacy_dir(_CHAT_HISTORY_DIR_CANDIDATE)
-except ImportError:
-    pass
-CHAT_HISTORY_DIR = _CHAT_HISTORY_DIR_CANDIDATE if _CHAT_HISTORY_DIR_CANDIDATE.exists() else BASE_DIR / "core" / "memory"
+CHAT_HISTORY_DIR = _app_paths.memory_dir()
 CHAT_LOG_PATH = CHAT_HISTORY_DIR / "chat_history.jsonl"
 
 # SQLite DB for FTS index
-DB_PATH = BASE_DIR / "core" / "data" / "session_search.db"
+DB_PATH = _app_paths.db_dir() / "session_search.db"
 
 
 def _get_db() -> sqlite3.Connection:

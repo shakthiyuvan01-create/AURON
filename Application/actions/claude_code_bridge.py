@@ -11,8 +11,8 @@ from typing import Any
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 # Default workspace for generated code. Prefer D: (per user convention: installs
-# and generated projects live on D:, never C:). Falls back to AURON's own folder
-# if D: is unavailable.
+# and generated projects live on D:, never C:). Falls back to Documents if D:
+# is unavailable (never AURON's own, read-only install folder).
 DEFAULT_WORKSPACE = Path("D:/AURON_Projects")
 try:
     from core.legacy_name import adopt_legacy_dir
@@ -20,7 +20,7 @@ try:
 except ImportError:
     pass
 if not DEFAULT_WORKSPACE.parent.exists():
-    DEFAULT_WORKSPACE = BASE_DIR / "Generated"
+    DEFAULT_WORKSPACE = Path.home() / "Documents" / "AURON Projects"
 
 
 def _resolve_claude() -> str:

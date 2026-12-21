@@ -16,6 +16,7 @@ Designed after Hermes Agent's agent/curator.py by Nous Research.
 
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import logging
 import os
@@ -40,7 +41,7 @@ def _get_base_dir() -> Path:
 
 
 BASE_DIR = _get_base_dir()
-STATE_PATH = BASE_DIR / "core" / "memory" / ".curator_state.json"
+STATE_PATH = _app_paths.memory_dir() / ".curator_state.json"
 
 
 # ---------------------------------------------------------------------------
@@ -81,7 +82,7 @@ def _save_state(state: Dict[str, Any]) -> None:
 # Archive helpers
 # ---------------------------------------------------------------------------
 
-ARCHIVE_DIR = BASE_DIR / "core" / "memory" / ".curator_archive"
+ARCHIVE_DIR = _app_paths.memory_dir() / ".curator_archive"
 
 
 def _archive_path(target: str) -> Path:

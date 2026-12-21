@@ -4,6 +4,7 @@ clipboard_manager.py — AURON remembers your clipboard history.
 A background watcher records everything Yuvan copies (deduped, capped), stored
 locally. AURON can list the history and copy any past item back to the clipboard.
 """
+from core import app_paths as _app_paths
 import json
 import os
 import sys
@@ -19,7 +20,7 @@ def _base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-HISTORY_PATH   = _base_dir() / "core" / "memory" / "clipboard_history.json"
+HISTORY_PATH   = _app_paths.memory_dir() / "clipboard_history.json"
 MAX_ITEMS      = 50
 _lock          = threading.Lock()
 _watch_started = False

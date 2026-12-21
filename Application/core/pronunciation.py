@@ -13,13 +13,14 @@ Matches are whole words or phrases, case-insensitive, longest first, so
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import os
 import re
 import threading
 from pathlib import Path
 
-STORE = Path(__file__).resolve().parent / "memory" / "pronunciations.json"
+STORE = _app_paths.memory_dir() / "pronunciations.json"
 _MAX_LEN = 80
 
 _lock = threading.Lock()

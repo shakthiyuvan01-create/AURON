@@ -7,6 +7,7 @@ when the user states it outright; anything else goes through the
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import re
 import secrets
@@ -14,7 +15,7 @@ import threading
 import time
 from pathlib import Path
 
-RULES_FILE = Path(__file__).resolve().parent / "config" / "learned_rules.json"
+RULES_FILE = _app_paths.config_dir() / "learned_rules.json"
 PROMPT_LIMIT = 25
 
 _guard = threading.RLock()

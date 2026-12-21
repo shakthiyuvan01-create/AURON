@@ -14,6 +14,7 @@ system prompt:
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import logging
 import os
@@ -24,7 +25,7 @@ from typing import Any, Dict
 log = logging.getLogger("persona")
 
 BASE_DIR = Path(__file__).resolve().parent.parent
-PERSONA_DIR = BASE_DIR / "core" / "persona"
+PERSONA_DIR = _app_paths.persona_dir()
 PERSONA_CONFIG_FILE = PERSONA_DIR / "persona_config.json"
 
 DEFAULT_PERSONA_CONFIG: Dict[str, Any] = {

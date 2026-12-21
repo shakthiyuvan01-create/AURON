@@ -4,6 +4,18 @@
 
 > **Version 1.0.0**: a personal AI assistant for Windows and macOS that you talk to.
 
+> **Microsoft Store edition.** This copy of AURON is prepared for the Microsoft Store:
+> - It contains only AURON's own code (and bundled MIT-licensed web libraries). Code copied from
+>   other projects with non-commercial or trademark terms was removed or rewritten
+>   (see [`Application/THIRD-PARTY-CODE.md`](Application/THIRD-PARTY-CODE.md)).
+> - Settings, API keys, memory, chats, logs and downloaded models live in
+>   `%LOCALAPPDATA%\AURON` (macOS: `~/Library/Application Support/AURON`), never in the install folder.
+> - AURON never changes its own code: Self Improve, self-repair, the Iris protocol, feature intake
+>   from folders, the dev agent and automatic `pip install` are not included.
+> - Updates come from the Store; the built-in updater is gone.
+> - The phone remote is **off** until you switch it on in **Settings → Remote**. While off,
+>   AURON runs no web server and asks for no firewall access.
+
 ## Contents
 
 1. [What AURON is](#1-what-auron-is)
@@ -121,11 +133,7 @@ Runtime\.venv\Scripts\python.exe Application\core\kokoro_setup.py
 
 ### Staying up to date
 
-AURON updates itself, with no clicks needed. A few seconds after it starts, and every 30 minutes while it is open, it checks GitHub for a newer build and downloads it in the background. A small card then counts down 30 seconds and AURON restarts on the new build by itself, waiting until it has finished speaking. Press **Restart now** to skip the countdown, or **Not now** to put it off for 30 minutes (it also installs when you close AURON). Settings › Updates › **Check for updates** still works as a manual fallback. A folder cloned with git is never auto-updated; use `git pull` there. Your keys, memory and personal files are never overwritten, and if anything goes wrong the previous version is restored.
-
-- To update right away, or to bring an AURON installed **before December 2026** up to date once, close AURON and double-click **`Update AURON.bat`** (after setup it is in the hidden part of the AURON folder; tick **View → Show → Hidden items** to see it).
-- To turn automatic updates off, add `"auto_update": false` to `Application\core\config\ui_settings.json`.
-- What happened during the last update is in `Runtime\updates\update.log`.
+The Microsoft Store keeps AURON up to date. AURON itself never downloads or installs code.
 
 ### Install on a Mac
 
@@ -226,7 +234,7 @@ A summary shows everything you chose. Click **Edit** to change any step, then **
 Control AURON from your phone: type commands, get the answers, and send files to the PC.
 
 1. Put your **phone and PC on the same Wi-Fi**.
-2. In AURON open **Settings → Remote → OPEN REMOTE CONTROL**. A QR code and a 6-letter key appear.
+2. In AURON open **Settings → Remote**, switch **PHONE REMOTE** on, then press **OPEN REMOTE CONTROL**. A QR code and a 6-letter key appear.
 3. The first time, Windows asks to change the firewall so your phone can reach AURON. Click **Yes**.
 4. Scan the QR code with your phone's camera and tap the link. The phone shows **Connected** and the PC shows **CONNECTED**.
 5. Test it: send *"what time is it"* from the phone.

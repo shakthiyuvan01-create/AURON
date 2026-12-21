@@ -23,6 +23,7 @@ The Settings panel calls push_to_talk.configure(key) after saving.
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import platform
 import threading
@@ -31,7 +32,7 @@ from pathlib import Path
 from typing import Callable
 
 BASE_DIR    = Path(__file__).resolve().parent.parent
-CONFIG_PATH = BASE_DIR / "core" / "persona" / "persona_config.json"
+CONFIG_PATH = _app_paths.persona_dir() / "persona_config.json"
 CONFIG_KEY  = "push_to_talk"
 
 # The keys offered in Settings: value saved -> (label, Windows virtual-key codes).

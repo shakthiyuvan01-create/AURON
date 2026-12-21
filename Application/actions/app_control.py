@@ -1,9 +1,8 @@
 """Bring a running app to the front, close it politely, or list what matches a name.
 
-Adapted from Mark-LVII's application identity module (CC BY-NC 4.0, see
-MARK-LVII-ATTRIBUTION.md). A spoken name ("spotify", "vs code") is matched against
-what is actually running. Closing asks the app to close the way its X button does,
-so unsaved work gets a chance to prompt, and AURON's own processes are never a target.
+A spoken name ("spotify", "vs code") is matched against what is actually running
+(core/appidentity.py). Closing asks the app to close the way its X button does, so
+unsaved work gets a chance to prompt, and AURON's own processes are never a target.
 """
 from __future__ import annotations
 

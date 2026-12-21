@@ -12,6 +12,7 @@ Setup (one time, private & local):
 The app password is stored locally on your PC only and is never sent anywhere
 except to Gmail's own IMAP server.
 """
+from core import app_paths as _app_paths
 import email
 import imaplib
 import json
@@ -27,7 +28,7 @@ def _base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-CONFIG_PATH = _base_dir() / "core" / "config" / "api_keys.json"
+CONFIG_PATH = _app_paths.config_dir() / "api_keys.json"
 
 
 def _cfg() -> dict:

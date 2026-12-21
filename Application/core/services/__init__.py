@@ -1,1 +1,1 @@
-"""Services package for AURON's self-improvement system."""
+"""Background services: memory heartbeat and curator."""

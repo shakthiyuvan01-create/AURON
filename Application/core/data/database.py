@@ -14,6 +14,7 @@ Usage:
     tasks = db.list_tasks()
 """
 
+from core import app_paths as _app_paths
 import sqlite3
 import os
 import sys
@@ -29,7 +30,7 @@ def _get_base_dir() -> Path:
 
 
 BASE_DIR = _get_base_dir()
-DATA_DIR = BASE_DIR / "core" / "data"
+DATA_DIR = _app_paths.db_dir()
 DB_PATH = DATA_DIR / "auron_content.db"
 try:
     from core.legacy_name import adopt_legacy_dir

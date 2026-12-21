@@ -11,6 +11,7 @@ Config (config/api_keys.json):
     "slack_bot_token":   "xoxb-..."                                  (inbound)
     "slack_app_token":   "xapp-..."                                  (inbound)
 """
+from core import app_paths as _app_paths
 import json
 import os
 import sys
@@ -26,7 +27,7 @@ def _base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-CONFIG_PATH  = _base_dir() / "core" / "config" / "api_keys.json"
+CONFIG_PATH  = _app_paths.config_dir() / "api_keys.json"
 _bot_started = False
 
 

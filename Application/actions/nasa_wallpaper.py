@@ -6,6 +6,7 @@ as the Windows wallpaper. Uses NASA_API_KEY from .env, or NASA's DEMO_KEY.
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import ctypes
 import os
 import re
@@ -16,7 +17,7 @@ from pathlib import Path
 import requests
 
 _API = "https://api.nasa.gov/planetary/apod"
-_WALLPAPER_DIR = Path(__file__).resolve().parents[1] / "Data" / "Wallpapers"
+_WALLPAPER_DIR = _app_paths.data_dir() / "Wallpapers"
 _SPI_SETDESKWALLPAPER = 20
 _SPIF_UPDATE_AND_BROADCAST = 0x01 | 0x02
 

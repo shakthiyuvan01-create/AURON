@@ -27,6 +27,7 @@ audit to lift the restriction.
 """
 from __future__ import annotations
 
+from core import app_paths as _app_paths
 import json
 import os
 import sys
@@ -41,7 +42,7 @@ def _base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-CONFIG_DIR = _base_dir() / "core" / "config"
+CONFIG_DIR = _app_paths.config_dir()
 CLIENT_SECRET_PATH = CONFIG_DIR / "youtube_client_secret.json"
 TOKEN_PATH = CONFIG_DIR / "youtube_token.json"
 

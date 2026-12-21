@@ -13,30 +13,15 @@ from pathlib import Path
 
 
 def get_user_data_dir() -> Path:
-    """Returns AURON's per-user data directory.
-
-    %LOCALAPPDATA%\\AURON on Windows, ~/Library/Application Support/AURON on macOS.
-    """
-    if sys.platform == "darwin":
-        d = Path.home() / "Library" / "Application Support" / "AURON"
-    else:
-        app_data = os.getenv('LOCALAPPDATA', os.path.expanduser('~'))
-        d = Path(app_data) / 'AURON'
-    from core.legacy_name import adopt_legacy_dir
-    d = adopt_legacy_dir(d)
-    d.mkdir(parents=True, exist_ok=True)
-    return d
-
-
-def _base_dir() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(os.environ.get("AURON_APP_DIR") or Path(sys.executable).parent)
-    return Path(__file__).resolve().parent.parent
+    """AURON's per-user data folder (see core/app_paths.py)."""
+    from core.app_paths import data_dir
+    return data_dir()
 
 
 def _cfg() -> dict:
     try:
-        return json.loads((_base_dir() / "core" / "config" / "api_keys.json").read_text(encoding="utf-8"))
+        from core.app_paths import api_keys_file
+        return json.loads(api_keys_file().read_text(encoding="utf-8"))
     except Exception:
         return {}
 

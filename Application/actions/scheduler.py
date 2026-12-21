@@ -12,6 +12,7 @@ One tool `scheduler` with actions:
 A background thread (start_scheduler) fires due tasks by feeding the prompt
 back into AURON via the same path as a typed command.
 """
+from core import app_paths as _app_paths
 import json
 import os
 import sys
@@ -31,7 +32,7 @@ def _base_dir() -> Path:
     return Path(__file__).resolve().parent.parent
 
 
-SCHED_PATH      = _base_dir() / "core" / "memory" / "schedules.json"
+SCHED_PATH      = _app_paths.memory_dir() / "schedules.json"
 _lock           = threading.Lock()
 _runner_started = False
 
