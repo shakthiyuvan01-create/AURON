@@ -3513,8 +3513,8 @@ class SettingsOverlay(QWidget):
     _FPS = [("saver", "Battery saver — 10 / 20 fps"),
             ("balanced", "Balanced — 15 / 30 fps"),
             ("smooth", "Smooth — 30 / 60 fps")]
-    _ENGINES = [("gemini", "Gemini voice — most natural (cloud)"),
-                ("kokoro", "Kokoro — local, starts fastest"),
+    _ENGINES = [("kokoro", "Kokoro — warm local voice (default, offline)"),
+                ("gemini", "Gemini voice — cloud"),
                 ("edgetts", "Edge voice — online, free")]
     _VOICE_WAIT = [(1.5, "1.5 s — switch to local voice sooner"),
                    (2.5, "2.5 s — balanced"),
@@ -4125,7 +4125,7 @@ class SettingsOverlay(QWidget):
         lay.addWidget(box)
 
         box, bl = self._make_field("speaker", "VOICE ENGINE", "How AURON's replies are spoken")
-        self._perf_engine = self._choice(self._ENGINES, "gemini")
+        self._perf_engine = self._choice(self._ENGINES, "kokoro")
         bl.addWidget(self._perf_engine)
         lay.addWidget(box)
 
@@ -5131,7 +5131,7 @@ class SettingsOverlay(QWidget):
         self._xk_key.setText(p.get("xkiro_api_key", ""))
         self._xk_model.setEditText(p.get("xkiro_model", "") or self._XKIRO_DEFAULT_MODEL)
         self._select_data(self._perf_mode, p.get("provider_mode", "cloud"))
-        self._select_data(self._perf_engine, p.get("tts_engine", "gemini"))
+        self._select_data(self._perf_engine, p.get("tts_engine", "kokoro"))
         self._select_data(self._perf_wait, p.get("gemini_tts_first_audio_seconds", 2.5))
         try:
             from core.settings_store import load_ui_prefs
