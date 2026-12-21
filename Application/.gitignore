@@ -93,3 +93,6 @@ core/persona/contacts.json
 
 # ---- Build stamp written by the self-updater ----
 /version.json
+
+# ---- Neural Memory: on-device embedding model (downloaded on first run) ----
+core/data/models/

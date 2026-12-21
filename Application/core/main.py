@@ -1416,6 +1416,8 @@ TOOL_DECLARATIONS.append({
     key: _BACKGROUND_TASKS_TOOL[key]
     for key in ("name", "description", "parameters")
 })
+from core.neural_memory.tool import DECLARATION as _NEURAL_MEMORY_TOOL
+TOOL_DECLARATIONS.append(_NEURAL_MEMORY_TOOL)
 from actions.nasa_wallpaper import TOOL as _NASA_WALLPAPER_TOOL
 from actions.live_info import TOOL as _LIVE_INFO_TOOL
 from actions.globe_view import TOOL as _GLOBE_TOOL
@@ -3502,6 +3504,15 @@ class JarvisLive:
                     messages.append({"role": "system", "content": recent})
             except Exception:
                 pass
+            # Neural Memory: older exchanges, facts and lessons that relate to
+            # this message, found by meaning (core/neural_memory).
+            try:
+                from core.neural_memory import get_memory
+                recalled = await asyncio.to_thread(get_memory().context_message, text)
+                if recalled:
+                    messages.append({"role": "system", "content": recalled})
+            except Exception as exc:
+                print(f"[NeuralMemory] recall skipped: {exc}")
             messages.append({"role": "user", "content": text})
 
             # Check if this is an image question
@@ -3585,6 +3596,12 @@ class JarvisLive:
                     index_message(datetime.now().isoformat(), "assistant", response_text)
                 except Exception:
                     pass
+                try:
+                    from core.neural_memory import get_memory
+                    threading.Thread(target=get_memory().observe_exchange, args=(text, response_text),
+                                     name="neural-memory-observe", daemon=True).start()
+                except Exception as exc:
+                    print(f"[NeuralMemory] observe skipped: {exc}")
                 if self._dashboard:
                     try:
                         asyncio.create_task(self._dashboard.broadcast({
@@ -4106,6 +4123,20 @@ class JarvisLive:
                 id=fc.id, name=name,
                 response=json.loads(result_json)
             )
+
+        if name == "neural_memory":
+            from core.neural_memory import get_memory
+            from core.neural_memory.tool import run as run_neural_memory
+
+            def _open_memory_window():
+                from core.neural_memory.window import MemoryWindow
+                MemoryWindow.open()
+
+            response = await asyncio.to_thread(
+                run_neural_memory, get_memory(), dict(args), _open_memory_window)
+            if not self.ui.muted:
+                self.ui.set_state("LISTENING")
+            return types.FunctionResponse(id=fc.id, name=name, response=response)
 
         loop   = asyncio.get_event_loop()
         result = "Done."
@@ -5427,6 +5458,13 @@ def main():
         print(f"[Search] Index: {count} messages")
     except Exception as e:
         print(f"[Search] Init skipped: {e}")
+
+    try:
+        from core import neural_memory
+        stats = neural_memory.start().stats()
+        print(f"[NeuralMemory] {stats['total']} memories; embedding model loading in the background.")
+    except Exception as e:
+        print(f"[NeuralMemory] Init skipped: {e}")
 
     try:
         from core.data.database import init_db
