@@ -2,7 +2,13 @@
 
 # AURON V1.0
 
+**Created by Yuvan** · [github.com/shakthiyuvan01-create](https://github.com/shakthiyuvan01-create) · first published 29 November 2026
+
 > **Version 1.0.0**: a personal AI assistant for Windows and macOS that you talk to.
+
+**Highlights:** live voice chat · arc-reactor HUD · camera vision · phone remote · Neural Memory · 3D Studio with hand gestures · 3D globe with routes and live maps · offline brain and voice
+
+AURON is Yuvan's project. Parts of it are adapted from open projects by FatihMakes and titechprabhasolutions, who are credited in [NOTICE.md](NOTICE.md).
 
 ## Contents
 
@@ -527,6 +533,7 @@ AURON updates itself; see [Staying up to date](#staying-up-to-date). If you clon
 - **AURON** was created by **Yuvan** (software and AI developer, Kothagudem, Telangana), who built it as a personal assistant and keeps improving it.
 - Voice and AI: Google Gemini, Xkiro, Ollama with Qwen3, and Kokoro text-to-speech.
 - Parts of AURON's toolset were first adapted from other open projects. They are being rewritten one by one as AURON's own code, and each copied file is removed once its replacement works. Rewritten so far: reminders, weather, web search, opening apps, files, reading files, browser control, computer control, undo, location, messaging, YouTube, the PC health monitor and the daily briefing. The files still borrowed (63, down from 77) are credited in `Application/THIRD-PARTY-CODE.md` until they are replaced.
+- Full credits: [NOTICE.md](NOTICE.md). Licence: [LICENSE](LICENSE) (CC BY-NC 4.0 for Yuvan's own work; other people's code keeps its own terms).
 - A step-by-step install website for non-technical friends lives in `install-site/` (deployable to Render with `render.yaml`).
 
 More technical documentation for developers is in `Application/README.md`.

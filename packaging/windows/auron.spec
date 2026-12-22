@@ -57,7 +57,8 @@ if os.name == "nt":
         ffi=FixedFileInfo(filevers=tuple(nums), prodvers=tuple(nums)),
         kids=[
             StringFileInfo([StringTable("040904B0", [
-                StringStruct("CompanyName", "AURON"),
+                StringStruct("CompanyName", "Yuvan"),
+                StringStruct("LegalCopyright", "AURON (c) 2026 Yuvan. Third-party credits: NOTICE.md"),
                 StringStruct("FileDescription", "AURON personal voice assistant"),
                 StringStruct("FileVersion", VERSION),
                 StringStruct("InternalName", "AURON"),
