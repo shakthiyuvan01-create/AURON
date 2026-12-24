@@ -21,7 +21,7 @@
 <header class="topbar">
   <a class="brand" href="#top"><img src="assets/favicon.png" alt="" width="28" height="28"> AURON</a>
   <div class="progress" aria-hidden="true"><span id="progressFill"></span></div>
-  <span class="progress-label" id="progressLabel">0 of 8 done</span>
+  <span class="progress-label" id="progressLabel">0 of 9 done</span>
   <button class="theme-toggle" id="themeToggle" type="button" aria-label="Switch to light mode" title="Light / dark">
     <svg class="sun" viewBox="0 0 24 24" width="20" height="20"><circle cx="12" cy="12" r="4.5" fill="currentColor"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></g></svg>
     <svg class="moon" viewBox="0 0 24 24" width="20" height="20"><path d="M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z" fill="currentColor"/></svg>
@@ -53,7 +53,7 @@
     <article class="card">
       <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><defs><linearGradient id="fg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><circle cx="32" cy="32" r="28" fill="none" stroke="url(#fg1)" stroke-width="3"/><g stroke="url(#fg1)" stroke-width="4" stroke-linecap="round"><path d="M18 32v0M25 24v16M32 18v28M39 24v16M46 32v0"/></g></svg>
       <h3>Voice HUD</h3>
-      <p>Just talk. A glowing orb listens, thinks and answers out loud, in any language. You can type too.</p>
+      <p>Just talk. A glowing orb listens, thinks and answers out loud. You can type too.</p>
     </article>
     <article class="card">
       <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><g fill="url(#fg1)"><circle cx="32" cy="32" r="6"/><circle cx="12" cy="20" r="4"/><circle cx="52" cy="16" r="3"/><circle cx="50" cy="46" r="4"/><circle cx="16" cy="48" r="3"/></g><g stroke="url(#fg1)" stroke-width="1.5" opacity=".7"><path d="M32 32L12 20M32 32L52 16M32 32L50 46M32 32L16 48M12 20L16 48"/></g></svg>
@@ -62,8 +62,8 @@
     </article>
     <article class="card">
       <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true"><g fill="none" stroke="url(#fg1)" stroke-width="3" stroke-linecap="round"><path d="M8 20V12a4 4 0 0 1 4-4h8M44 8h8a4 4 0 0 1 4 4v8M56 44v8a4 4 0 0 1-4 4h-8M20 56h-8a4 4 0 0 1-4-4v-8"/><circle cx="32" cy="28" r="9"/><path d="M18 50c3-8 9-11 14-11s11 3 14 11"/></g></svg>
-      <h3>Face unlock</h3>
-      <p>AURON can recognise your face through the webcam and unlock itself, with a password as backup.</p>
+      <h3>Camera vision</h3>
+      <p>Ask "what are you seeing through my camera?" and AURON looks through your webcam and tells you.</p>
     </article>
   </div>
 </section>
@@ -94,7 +94,7 @@
   <p>You need:</p>
   <ul class="checks">
     <li>A Windows 10 or 11 PC with <strong>8 GB RAM</strong> or more (16 GB is better) and <strong>15 GB free space</strong>.</li>
-    <li>A <strong>microphone</strong> and <strong>speakers or headphones</strong>. A webcam is optional (for face unlock).</li>
+    <li>A <strong>microphone</strong> and <strong>speakers or headphones</strong>. A webcam is optional (for camera vision and hand gestures).</li>
     <li>Internet, and a <strong>Google account</strong> (Gmail works) for the free Gemini key.</li>
   </ul>
   <details class="explain">
@@ -246,8 +246,7 @@ Runtime\.venv\Scripts\python.exe Application\core\kokoro_setup.py</code></pre>
 <section class="step" id="step-8" data-step="8">
   <div class="step-head"><span class="num">8</span><div><h2>First-time setup inside AURON</h2><p class="meta">⏱ 3 minutes · AURON gets to know you</p></div></div>
   <p>On a new computer, AURON asks a few things before you start. It takes about 5 minutes and only happens once.</p>
-  <div class="callout phone"><strong>First: face unlock.</strong> AURON asks to <strong>register your face</strong> with the webcam, so it can unlock just for you. Look at the camera and follow the prompt. No webcam, or prefer not to? Choose <strong>password</strong> instead.</div>
-  <p>Then the <strong>Welcome to AURON</strong> window walks you through 5 short screens. <span class="hint">Tap any picture to see it bigger.</span></p>
+  <p>The <strong>Welcome to AURON</strong> window walks you through 5 short screens. <span class="hint">Tap any picture to see it bigger.</span></p>
   <div class="gallery">
     <figure><img src="assets/steps/onboarding-step1.png" alt="Welcome to AURON, screen 1: Your AI keys. Boxes for Gemini, Xkiro and Another API" loading="lazy" width="720" height="600"><figcaption><b>1 · Your AI keys.</b> Paste your <strong>Gemini</strong> key (step 4) and <strong>Xkiro</strong> key (step 5). <em>Another API</em> is optional. Lost? Click <em>How to get it?</em> next to each box. Click <strong>NEXT</strong>.</figcaption></figure>
     <figure><img src="assets/steps/onboarding-step2.png" alt="Screen 2: Install Ollama, with buttons to open the download page, check again and download the model" loading="lazy" width="720" height="600"><figcaption><b>2 · Install Ollama.</b> If you did step 6 it shows as ready. If not, use <strong>OPEN OLLAMA DOWNLOAD PAGE</strong>, then <strong>I'VE INSTALLED IT · CHECK AGAIN</strong>, then <strong>DOWNLOAD MODEL</strong>.</figcaption></figure>
@@ -290,7 +289,7 @@ Runtime\.venv\Scripts\python.exe Application\core\kokoro_setup.py</code></pre>
     <details><summary>"No Python at …" or "py -3.11" not found</summary><p>You have a different Python version. Install <a href="https://www.python.org/downloads/release/python-3119/" target="_blank" rel="noopener">Python 3.11.9</a> as in step 1.</p></details>
     <details><summary>The install in step 3 stopped with red text</summary><p>Usually the internet dropped. Double-click <code>Setup AURON.bat</code> again; it picks up where it stopped. If it mentions <em>Microsoft Visual C++</em>, install <a href="https://aka.ms/vs/17/release/vc_redist.x64.exe" target="_blank" rel="noopener">the Visual C++ Redistributable</a> and retry.</p></details>
     <details><summary>AURON doesn't open, or says it isn't set up</summary><p>Step 3 didn't finish, so <code>Runtime\.venv</code> is missing. Double-click <code>Setup AURON</code> again and wait for <em>Setup finished!</em>. Also check that <code>Launch AURON</code> is directly inside the AURON folder, not one folder deeper. To see every message AURON prints, run <code>Application\tools\Launch AURON (debug).bat</code>.</p></details>
-    <details><summary>Face unlock doesn't recognise me / the camera won't start</summary><p>Use the <strong>password</strong> option instead. Close other apps using the webcam (Zoom, Teams, Camera) and check Windows Settings → Privacy &amp; security → <strong>Camera</strong> is on for desktop apps.</p></details>
+    <details><summary>The camera won't start</summary><p>Close other apps using the webcam (Zoom, Teams, Camera) and check Windows Settings → Privacy &amp; security → <strong>Camera</strong> is on for desktop apps.</p></details>
     <details id="sac"><summary>Smart App Control blocked AURON ("Part of this app has been blocked")</summary>
       <p><strong>Smart App Control</strong> is a Windows 11 safety feature that only runs apps Microsoft already knows. AURON is a free hobby project without a paid signing certificate, so Windows doesn't know it yet, and this message has no <em>Run anyway</em> button. Try these in order:</p>
       <ol>
@@ -315,7 +314,7 @@ cmd /c ".\Setup AURON.bat"</code></pre></li>
 
 <footer class="footer">
   <img src="assets/favicon.png" alt="" width="32" height="32">
-  <p><a href="https://github.com/shakthiyuvan01-create/AURON" target="_blank" rel="noopener">AURON on GitHub</a> · Built by Yuvan</p>
+  <p><a href="https://github.com/shakthiyuvan01-create/AURON" target="_blank" rel="noopener">AURON on GitHub</a> · Created by <a href="https://github.com/shakthiyuvan01-create" target="_blank" rel="noopener">Yuvan</a> · <a href="https://github.com/shakthiyuvan01-create/AURON/blob/main/NOTICE.md" target="_blank" rel="noopener">Credits</a></p>
   <p class="small">AURON is a personal project. Gemini, xKiro, Ollama and Python are their owners' products.</p>
 </footer>
 

@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<!-- AURON thumbnails. Open source.html?v=1 or ?v=2 at 1280x720 and take a screenshot. -->
+<html lang="en"><head><meta charset="utf-8"><title>AURON thumbnail</title><style>
+*{box-sizing:border-box;margin:0}
+body{width:1280px;height:720px;overflow:hidden;background:#03060a;color:#fff;font-family:"Inter Display",Inter,"Segoe UI",Arial,sans-serif;position:relative}
+canvas{position:absolute;inset:0}
+h1{position:absolute;left:64px;font-weight:900;line-height:.98;letter-spacing:-.025em}
+h1 em{font-style:normal;color:var(--c)}
+.by{position:absolute;left:68px;bottom:52px;font-size:38px;font-weight:700;color:#d5e3ea}
+.by b{color:var(--c)}
+</style></head><body><canvas width="1280" height="720"></canvas><h1></h1><p class="by"><b>AURON</b> by Yuvan</p>
+<script>
+const v = new URLSearchParams(location.search).get("v") === "2" ? 2 : 1;
+const S = v === 1
+  ? {c:"#2bc4dd", rgb:"43,196,221", x:940, y:350, size:142, top:96, html:"I BUILT<br>MY OWN<br><em>AI</em>"}
+  : {c:"#f0b92e", rgb:"240,185,46", x:985, y:350, size:88, top:178, html:"IT SEES.<br>IT TALKS.<br><em>IT REMEMBERS.</em>"};
+document.body.style.setProperty("--c", S.c);
+const h = document.querySelector("h1");
+h.innerHTML = S.html; h.style.fontSize = S.size + "px"; h.style.top = S.top + "px";
+const g = document.querySelector("canvas").getContext("2d"), T = Math.PI * 2;
+g.translate(S.x, S.y);
+const glow = (r, stops) => { const q = g.createRadialGradient(0,0,0,0,0,r); stops.forEach(([o,c]) => q.addColorStop(o,c)); g.fillStyle = q; g.beginPath(); g.arc(0,0,r,0,T); g.fill(); };
+const arc = (r, a, b, w) => { g.lineWidth = w; g.beginPath(); g.arc(0,0,r,a,b); g.stroke(); };
+glow(620, [[0,`rgba(${S.rgb},.38)`],[1,`rgba(${S.rgb},0)`]]);
+g.strokeStyle = S.c;
+arc(318, -2.2, -.3, 6); arc(318, .9, 2.8, 6);
+for (let i = 0; i < 96; i++) {
+  const a = i / 96 * T, len = 16 + (v === 2 ? 44 : 20) * Math.abs(Math.sin(i * .21) * Math.cos(i * .07));
+  g.lineWidth = 5; g.beginPath(); g.moveTo(Math.cos(a)*212, Math.sin(a)*212); g.lineTo(Math.cos(a)*(212+len), Math.sin(a)*(212+len)); g.stroke();
+}
+for (let i = 0; i < 8; i++) arc(174, i*T/8 + .1, (i+1)*T/8 - .1, 24);
+arc(134, 0, T, 4);
+glow(128, [[0,"#fff"],[.25,"#fff"],[.5,`rgba(${S.rgb},.95)`],[1,`rgba(${S.rgb},.25)`]]);
+</script></body></html>

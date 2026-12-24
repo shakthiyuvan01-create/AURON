@@ -101,6 +101,10 @@ def app_files() -> list[tuple[str, str]]:
         pairs.append((str(lic), "."))
     for att in APP.glob("*ATTRIBUTION*.md"):
         pairs.append((str(att), "."))
+    # AURON's licence and credits travel with every copy of the app.
+    for doc in (APP.parent / "LICENSE", APP.parent / "NOTICE.md", APP / "THIRD-PARTY-CODE.md"):
+        if doc.exists():
+            pairs.append((str(doc), "."))
     # Optional pre-fetched models (packaging/windows/fetch_models.py).
     models = APP / "models"
     if models.exists():

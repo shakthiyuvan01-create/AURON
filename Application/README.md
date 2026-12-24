@@ -6,7 +6,7 @@
 
 **The Ultimate Cross-Platform Personal AI Assistant**
 
-[![Made by Yuvan](https://img.shields.io/badge/Made%20by-Yuvan-gold?style=for-the-badge)](https://github.com)
+[![Made by Yuvan](https://img.shields.io/badge/Made%20by-Yuvan-gold?style=for-the-badge)](https://github.com/shakthiyuvan01-create)
 [![Python](https://img.shields.io/badge/Python-3.11%2B-blue?style=for-the-badge&logo=python)](https://python.org)
 [![Voice](https://img.shields.io/badge/Real--Time-Voice-purple?style=for-the-badge)](https://github.com)
 [![Providers](https://img.shields.io/badge/Providers-4--chain%20failover-46E3B7?style=for-the-badge)](https://github.com)
@@ -14,8 +14,6 @@
 
 > *A real-time voice AI that can hear, see, understand, and control your computer — on any OS.*
 > — Made by Yuvan
-
-> 📺 **[Watch the full setup video on YouTube](https://www.youtube.com/watch?v=BhOsnGC_sAA)**
 
 </div>
 
@@ -359,6 +357,7 @@ See `requirements.txt`. Highlights:
 
 Personal and non-commercial use only.
 Licensed under **[Creative Commons BY-NC 4.0](https://creativecommons.org/licenses/by-nc/4.0/)**.
+This covers Yuvan's own work; code from other projects is credited in `NOTICE.md` and `THIRD-PARTY-CODE.md`.
 
 ---
 
