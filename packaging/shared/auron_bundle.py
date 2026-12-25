@@ -54,7 +54,7 @@ METADATA = [
     "kokoro-onnx", "onnxruntime", "kokoro", "misaki", "spacy", "transformers", "torch", "tqdm", "regex",
     "requests", "packaging", "filelock", "numpy", "tokenizers",
     "huggingface-hub", "safetensors", "pyyaml", "google-genai",
-    "google-generativeai", "google-api-python-client", "playwright",
+    "google-api-python-client", "playwright",
     "composio", "openwakeword", "mediapipe", "edge-tts", "fastapi",
     "uvicorn", "httpx", "pydantic",
 ]

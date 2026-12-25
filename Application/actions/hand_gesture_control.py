@@ -1,4 +1,4 @@
-﻿"""
+"""
 Hand Gesture Control for AURON
 
 Uses MediaPipe Hands + OpenCV to detect hand gestures via webcam

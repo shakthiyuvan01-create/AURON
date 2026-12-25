@@ -255,8 +255,7 @@ docker compose up tool-runtime -d
   - Pip packages: list, uninstall
   - Batch forge: create, approve, reject, cancel, revise, start build
   - Skill UI: serve files, execute actions, read/write data
-- **Static UI** — `dashboard/static/skill-sdk.js` (SDK for custom interactive skill iframes),
-  `forge-ui.html` (web chat interface), icons and assets
+- **Static UI** — `dashboard/static/app.html`, `login.html`, `auto-login.html`, icons and bundled `crypto-js.min.js`
 
 ---
 

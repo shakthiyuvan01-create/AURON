@@ -1,7 +1,6 @@
 python-dotenv
 sounddevice
 google-genai
-google-generativeai
 pillow
 requests
 beautifulsoup4

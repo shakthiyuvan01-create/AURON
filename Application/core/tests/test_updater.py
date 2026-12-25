@@ -189,6 +189,31 @@ class DownloadTests(unittest.TestCase):
                 staged = updater.staged_update()
                 self.assertEqual((staged.sha, staged.staged_dir), (info.sha, root))
 
+    def test_rejects_bad_sha256_and_accepts_good_sha256(self):
+        with tempfile.TemporaryDirectory() as d:
+            d = Path(d)
+            z = d / "src.zip"
+            with zipfile.ZipFile(z, "w") as zf:
+                zf.writestr("AURON-abc123/Application/core/main.py", "x")
+            good_hash = updater._file_sha256(z)
+            ups = d / "Runtime" / "updates"
+
+            bad_info = updater.UpdateInfo(
+                sha="deadbeef" * 2, version="1.0.8", url=z.as_uri(), sha256="0" * 64
+            )
+            with mock.patch.multiple(updater, UPDATES_DIR=ups, FROZEN=False):
+                with self.assertRaises(RuntimeError) as cm:
+                    updater.download(bad_info)
+            self.assertIn("SHA-256 mismatch", str(cm.exception))
+            self.assertFalse((ups / bad_info.sha[:12]).exists())
+
+            good_info = updater.UpdateInfo(
+                sha="abc12345" * 2, version="1.0.8", url=z.as_uri(), sha256=good_hash
+            )
+            with mock.patch.multiple(updater, UPDATES_DIR=ups, FROZEN=False):
+                root = updater.download(good_info)
+            self.assertTrue((root / "Application" / "core" / "main.py").exists())
+
 
 if __name__ == "__main__":
     unittest.main()

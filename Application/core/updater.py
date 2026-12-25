@@ -30,6 +30,9 @@ which is what ``Update AURON.bat`` does.  Turn automatic updates off by putting
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import os
 import shutil
@@ -92,6 +95,9 @@ AUTO_INSTALL_POSTPONE_S = 30 * 60    # "Not now" waits this long before trying a
 AUTO_INSTALL_IDLE_S = 5              # AURON must be quiet this long before restarting
 HTTP_TIMEOUT  = 20
 USER_AGENT    = "AURON-Updater"
+# Optional base64-encoded Ed25519 raw public key (32 bytes) for signed update manifests.
+# Set via AURON_UPDATE_PUBKEY or bake in once release signing keys are provisioned.
+UPDATE_SIGN_PUBKEY = os.getenv("AURON_UPDATE_PUBKEY", "").strip()
 
 
 @dataclass
@@ -102,6 +108,8 @@ class UpdateInfo:
     notes: str = ""
     published: str = ""
     source: str = "release"      # "release" | "commit"
+    sha256: str = ""             # expected lowercase hex SHA-256 of the downloaded asset
+    signature: str = ""          # optional base64 Ed25519 signature over sha:version:sha256
     staged_dir: Path | None = field(default=None, compare=False)
 
     @property
@@ -211,16 +219,32 @@ def latest_build() -> UpdateInfo | None:
         version = str(meta.get("version") or rel.get("tag_name", "")).lstrip("v")
         if not sha:
             sha = _get_json(f"{API}/commits/{rel['tag_name']}").get("sha", "")
+        sha256 = ""
+        signature = ""
+        sha_map = meta.get("sha256")
+        sig_map = meta.get("signatures")
         if FROZEN:
             setup = _asset(rel, SETUP_ASSET)
             url = setup["browser_download_url"] if setup else ""
+            if isinstance(sha_map, dict):
+                sha256 = str(sha_map.get(SETUP_ASSET, "")).strip().lower()
+            elif isinstance(sha_map, str):
+                sha256 = sha_map.strip().lower()
+            if isinstance(sig_map, dict):
+                signature = str(sig_map.get(SETUP_ASSET, "")).strip()
         else:
             url = f"https://codeload.github.com/{REPO}/zip/{sha}"
+            if isinstance(sha_map, dict):
+                sha256 = str(sha_map.get("source_zip", "")).strip().lower()
+            if isinstance(sig_map, dict):
+                signature = str(sig_map.get("source_zip", "")).strip()
         if sha and url:
             return UpdateInfo(sha=sha, version=version, url=url,
                               notes=rel.get("body") or "",
                               published=rel.get("published_at", ""),
-                              source="release")
+                              source="release",
+                              sha256=sha256,
+                              signature=signature)
     except urllib.error.HTTPError as e:
         if e.code != 404:                     # 404 = no releases yet
             raise
@@ -250,6 +274,39 @@ def check_for_update() -> UpdateInfo | None:
 
 
 # ── Download + stage ────────────────────────────────────────────────────────
+
+def _file_sha256(path: Path) -> str:
+    """Compute lowercase hex SHA-256 of a file without loading it all into RAM."""
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def _verify_download(path: Path, info: UpdateInfo) -> None:
+    """Verify SHA-256 digest and optional Ed25519 signature of a downloaded update."""
+    actual = _file_sha256(path)
+    expected = (info.sha256 or "").strip().lower()
+    if expected and not hmac.compare_digest(actual, expected):
+        path.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"Update integrity check failed (SHA-256 mismatch: expected {expected[:12]}..., got {actual[:12]}...)."
+        )
+    if UPDATE_SIGN_PUBKEY:
+        if not info.signature:
+            path.unlink(missing_ok=True)
+            raise RuntimeError("Update refused: missing Ed25519 signature required by AURON_UPDATE_PUBKEY.")
+        try:
+            from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+            pub = Ed25519PublicKey.from_public_bytes(base64.b64decode(UPDATE_SIGN_PUBKEY))
+            sig = base64.b64decode(info.signature)
+            payload = f"{info.sha}:{info.version}:{actual}".encode("utf-8")
+            pub.verify(sig, payload)
+        except Exception as e:
+            path.unlink(missing_ok=True)
+            raise RuntimeError(f"Update signature verification failed: {e}") from e
+
 
 def _find_install_root(extracted: Path) -> Path:
     """The folder inside the zip that holds Application/ (zips wrap it in one folder)."""
@@ -295,11 +352,22 @@ def download(info: UpdateInfo, progress: Callable[[float], None] | None = None) 
     target.mkdir(parents=True)
 
     if FROZEN:
-        _fetch(info.url, target / SETUP_ASSET, progress)
+        asset_path = target / SETUP_ASSET
+        _fetch(info.url, asset_path, progress)
+        try:
+            _verify_download(asset_path, info)
+        except Exception:
+            shutil.rmtree(target, ignore_errors=True)
+            raise
         root = target
     else:
         zip_path = target / "update.zip"
         _fetch(info.url, zip_path, progress)
+        try:
+            _verify_download(zip_path, info)
+        except Exception:
+            shutil.rmtree(target, ignore_errors=True)
+            raise
         extract = target / "files"
         with zipfile.ZipFile(zip_path) as z:
             bad = z.testzip()
