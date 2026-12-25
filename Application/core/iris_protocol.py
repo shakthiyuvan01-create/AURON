@@ -288,8 +288,22 @@ def run_checks(tool_names: Iterable[str]) -> list[Check]:
 # ── healing ────────────────────────────────────────────────────────────────
 
 def _safe_target(path_str: str) -> bool:
+    if not path_str:
+        return False
+    if (
+        len(path_str) >= 3
+        and path_str[1] == ":"
+        and path_str[2] in ("/", "\\")
+        and path_str[0].isalpha()
+        and __import__("os").name != "nt"
+    ):
+        # Reject Windows drive-letter paths (e.g. C:/Windows/...) on POSIX where they look relative.
+        return False
+    p = Path(path_str)
+    if not p.is_absolute():
+        return False
     try:
-        parts = Path(path_str).resolve().relative_to(APP_DIR.resolve()).parts
+        parts = p.resolve().relative_to(APP_DIR.resolve()).parts
     except (ValueError, OSError):
         return False
     return parts[:2] not in _NEVER_PATCH and parts[:1] not in (("Data",), ("memory",))

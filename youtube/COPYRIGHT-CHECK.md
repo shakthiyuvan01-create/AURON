@@ -30,7 +30,7 @@ author is the only sure way to clear that code, for the download as well as the 
 | Map view | OpenStreetMap | Keep the credit visible |
 | Earth pictures on the globe | Source not recorded in the repo | Low risk without monetization. Before monetizing, replace with images downloaded from NASA Visible Earth |
 | NASA picture-of-the-day wallpaper | Some pictures belong to photographers | Don't show it |
-| Unused web bundle (`dashboard/static/assets`, about 89 MB) | Source not recorded, and AURON's Python code does not open it | Never on screen. Best removed later |
+| Unused web bundle (`dashboard/static/assets`, about 89 MB) | Removed from the repository | N/A |
 | Songs or videos played by AURON | Belong to others and can trigger Content ID claims | Don't play any |
 | Iron Man, JARVIS, Marvel names or clips | Owned by others | Don't use them |
 

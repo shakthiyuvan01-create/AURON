@@ -137,4 +137,26 @@ jobs:
         if: steps.rel.outputs.tag != ''
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ steps.rel.outputs.tag }}" dist/AURON.dmg --clobber --repo "$GITHUB_REPOSITORY"
+        run: |
+          TAG="${{ steps.rel.outputs.tag }}"
+          DMG_HASH=$(shasum -a 256 dist/AURON.dmg | awk '{print tolower($1)}')
+          echo "AURON.dmg sha256: $DMG_HASH"
+          gh release upload "$TAG" dist/AURON.dmg --clobber --repo "$GITHUB_REPOSITORY"
+          gh release download "$TAG" --pattern version.json --dir "$RUNNER_TEMP/relmeta" --clobber --repo "$GITHUB_REPOSITORY" || true
+          if [ -f "$RUNNER_TEMP/relmeta/version.json" ]; then
+            DMG_HASH="$DMG_HASH" python3 - "$RUNNER_TEMP/relmeta/version.json" <<'PY'
+          import json, os, sys
+          p = sys.argv[1]
+          with open(p, "r", encoding="utf-8-sig") as f:
+              data = json.load(f)
+          hashes = data.get("sha256")
+          if not isinstance(hashes, dict):
+              hashes = {}
+          hashes["AURON.dmg"] = os.environ["DMG_HASH"]
+          data["sha256"] = hashes
+          with open(p, "w", encoding="utf-8") as f:
+              json.dump(data, f, indent=2)
+              f.write("\n")
+          PY
+            gh release upload "$TAG" "$RUNNER_TEMP/relmeta/version.json" --clobber --repo "$GITHUB_REPOSITORY"
+          fi

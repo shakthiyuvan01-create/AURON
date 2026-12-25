@@ -17,6 +17,7 @@ Flow:
 import asyncio
 import base64
 import hashlib
+import hmac
 import ipaddress
 import json
 import re
@@ -260,6 +261,7 @@ class DashboardServer:
         self._wake_callback               = None
         self._connect_callback            = None
         self._pending_keys: dict[str, float] = {}
+        self._login_failures: dict[str, list[float]] = {}
         self._devices_path                = _devices_file()
         self._device_sessions: dict[str, dict] = self._load_devices()
         self._uploads_dir                 = UPLOADS_DIR
@@ -390,7 +392,25 @@ class DashboardServer:
 
         def _auth(req: Request) -> bool:
             tok = _token_of(req)
-            return bool(tok) and tok in self._tokens
+            if not tok:
+                return False
+            return any(hmac.compare_digest(tok, valid) for valid in list(self._tokens))
+
+        def _client_ip(req: Request) -> str:
+            return req.client.host if req.client and req.client.host else "unknown"
+
+        def _is_rate_limited(ip: str, now: float) -> bool:
+            recent = [t for t in self._login_failures.get(ip, ()) if now - t < 60.0]
+            if recent:
+                self._login_failures[ip] = recent
+            else:
+                self._login_failures.pop(ip, None)
+            return len(recent) >= 8
+
+        def _record_login_failure(ip: str, now: float) -> None:
+            recent = [t for t in self._login_failures.get(ip, ()) if now - t < 60.0]
+            recent.append(now)
+            self._login_failures[ip] = recent
 
         no_store = {"Cache-Control": "no-store"}
 
@@ -430,14 +450,19 @@ class DashboardServer:
 
         @app.post("/login")
         async def login(req: Request):
+            now = time.time()
+            ip = _client_ip(req)
+            if _is_rate_limited(ip, now):
+                return JSONResponse({"ok": False, "error": "Too many attempts. Try again in a minute."},
+                                    status_code=429, headers=no_store)
             try:
                 body = await req.json()
             except Exception:
                 body = {}
             entered = str(body.get("pin", "")).strip().upper()
-            now     = time.time()
             if entered in self._pending_keys and self._pending_keys[entered] > now:
                 del self._pending_keys[entered]          # one-time use
+                self._login_failures.pop(ip, None)
                 tok = self._issue_token(entered)
                 device_token = secrets.token_urlsafe(32)
                 self._device_sessions[device_token] = {"key": entered, "paired": now}
@@ -448,11 +473,17 @@ class DashboardServer:
                 ))
                 return JSONResponse({"ok": True, "token": tok, "key": entered,
                                      "device_token": device_token}, headers=no_store)
+            _record_login_failure(ip, now)
             return JSONResponse({"ok": False, "error": "Invalid or expired key"},
                                 status_code=401, headers=no_store)
 
         @app.post("/api/device-login")
         async def device_login(req: Request):
+            now = time.time()
+            ip = _client_ip(req)
+            if _is_rate_limited(ip, now):
+                return JSONResponse({"ok": False, "error": "Too many attempts. Try again in a minute."},
+                                    status_code=429, headers=no_store)
             try:
                 body = await req.json()
             except Exception:
@@ -460,8 +491,10 @@ class DashboardServer:
             dev = str(body.get("device_token", "")).strip()
             sess = self._device_sessions.get(dev) if dev else None
             if not sess:
+                _record_login_failure(ip, now)
                 return JSONResponse({"ok": False, "error": "Phone not paired"},
                                     status_code=401, headers=no_store)
+            self._login_failures.pop(ip, None)
             tok = self._issue_token(sess["key"])
             self._connected()
             return JSONResponse({"ok": True, "token": tok, "key": sess["key"]},
@@ -475,11 +508,14 @@ class DashboardServer:
                 body = await req.json()
             except Exception:
                 body = {}
+            tok = _token_of(req)
             enc = body.get("enc", "")
             if enc:
-                text = self._decrypt(_token_of(req), enc)
+                text = self._decrypt(tok, enc)
                 if text is None:
                     return JSONResponse({"error": "Decryption failed"}, status_code=400)
+            elif tok in self._token_keys:
+                return JSONResponse({"error": "Encrypted payload required"}, status_code=400)
             else:
                 text = (body.get("text") or "").strip()
             await self._queue_command(text)
@@ -547,7 +583,7 @@ class DashboardServer:
         async def ws_ep(websocket: WebSocket, token: str = ""):
             tok = token.strip()
             await websocket.accept()
-            if not tok or tok not in self._tokens:
+            if not tok or not any(hmac.compare_digest(tok, valid) for valid in list(self._tokens)):
                 # Accept first so the phone sees code 4001 and signs in again.
                 await websocket.close(code=4001)
                 return

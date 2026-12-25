@@ -14,7 +14,7 @@ page credits them. Please keep this file with any copy of AURON.
 | Mark 56 (ULTRON) | FatihMakes | CC BY-NC 4.0 | Ideas only, rewritten. See `Application/MARK-LVI-ULTRON-ATTRIBUTION.md` |
 | Brahma Echo, Brahma Sol, Brahma AI Lite | titechprabhasolutions | Conflicting: Brahma Sol has a GPL-3.0 licence file, but its README says personal use only. Its trademark notice restricts rebranded forks | Office and PDF builders, planner, smart home, PC settings and more. Modified for AURON |
 
-The exact file list (63 files) is in
+The exact file list (61 files) is in
 [Application/THIRD-PARTY-CODE.md](Application/THIRD-PARTY-CODE.md). AURON is not
 endorsed by any of these authors.
 
@@ -27,7 +27,6 @@ The comments in these files name their source, but the source's licence still ha
 | `actions/content_writer.py` | Jarvis AI Assistant |
 | `actions/task_manager.py`, `expense_tracker.py`, `gmail_reader.py`, `rss_collector.py`, `web_scraper.py`, `content_drafter.py` | agentic-os-personal |
 | `core/memory/persona.py`, `core/services/experience_db.py`, `heartbeat.py`, `self_improve.py` | Aurum |
-| `dashboard/static/assets/*`, `dashboard/static/forge-ui.html` | Prebuilt web bundle, source not recorded. AURON's Python code does not open it |
 
 ## Bundled libraries
 

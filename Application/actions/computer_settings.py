@@ -270,13 +270,7 @@ def brightness_up():
                 capture_output=True).returncode == 0:
             subprocess.run(["brightnessctl", "set", "+10%"], capture_output=True)
         else:
-            subprocess.run(
-                'xrandr --output $(xrandr | grep " connected" | head -1 | cut -d " " -f1)'
-                ' --brightness $(python3 -c "import subprocess; '
-                'b=float(subprocess.check_output([\"xrandr\",\"--verbose\"]).decode()'
-                '.split(\"Brightness:\")[1].split()[0]); print(min(1.0,b+0.1))")',
-                shell=True, capture_output=True
-            )
+            _adjust_xrandr_brightness(+0.1)
     else:
         try:
             subprocess.run(
@@ -289,6 +283,28 @@ def brightness_up():
         except Exception as e:
             print(f"[Settings] Brightness up failed on Windows: {e}")
 
+def _adjust_xrandr_brightness(delta: float) -> None:
+    """Adjust the first connected X11 display's brightness without shell=True."""
+    try:
+        query = subprocess.run(["xrandr", "--verbose"], capture_output=True, text=True, timeout=5)
+        output_name = None
+        current = None
+        for line in query.stdout.splitlines():
+            if " connected" in line and output_name is None:
+                output_name = line.split()[0]
+            elif output_name is not None and "Brightness:" in line:
+                current = float(line.split("Brightness:", 1)[1].strip().split()[0])
+                break
+        if output_name is None or current is None:
+            return
+        new_val = max(0.1, min(1.0, round(current + delta, 2)))
+        subprocess.run(
+            ["xrandr", "--output", output_name, "--brightness", str(new_val)],
+            capture_output=True, timeout=5,
+        )
+    except Exception as e:
+        print(f"[Settings] xrandr brightness change failed: {e}")
+
 def brightness_down():
     if _OS == "Darwin":
         subprocess.run(["osascript", "-e",
@@ -299,13 +315,7 @@ def brightness_down():
                 capture_output=True).returncode == 0:
             subprocess.run(["brightnessctl", "set", "10%-"], capture_output=True)
         else:
-            subprocess.run(
-                'xrandr --output $(xrandr | grep " connected" | head -1 | cut -d " " -f1)'
-                ' --brightness $(python3 -c "import subprocess; '
-                'b=float(subprocess.check_output([\"xrandr\",\"--verbose\"]).decode()'
-                '.split(\"Brightness:\")[1].split()[0]); print(max(0.1,b-0.1))")',
-                shell=True, capture_output=True
-            )
+            _adjust_xrandr_brightness(-0.1)
     else:
         try:
             subprocess.run(

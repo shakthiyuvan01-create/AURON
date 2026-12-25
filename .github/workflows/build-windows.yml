@@ -110,7 +110,18 @@ jobs:
         shell: pwsh
         run: |
           7z a -tzip -mx=5 dist\AURON-portable.zip .\dist\AURON\* | Out-Null
-          Copy-Item dist\AURON\version.json dist\version.json
+          $setupHash = (Get-FileHash -Algorithm SHA256 dist\installer\AURON-Setup.exe).Hash.ToLower()
+          $zipHash   = (Get-FileHash -Algorithm SHA256 dist\AURON-portable.zip).Hash.ToLower()
+          $meta = Get-Content dist\AURON\version.json -Raw | ConvertFrom-Json
+          $meta | Add-Member -NotePropertyName sha256 -NotePropertyValue @{
+            "AURON-Setup.exe"    = $setupHash
+            "AURON-portable.zip" = $zipHash
+          } -Force
+          $meta | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 dist\version.json
+          @(
+            "$setupHash  AURON-Setup.exe"
+            "$zipHash  AURON-portable.zip"
+          ) | Set-Content -Encoding ascii dist\SHA256SUMS.txt
           Get-ChildItem dist\installer\AURON-Setup.exe, dist\AURON-portable.zip | ForEach-Object { "{0}  {1:N0} MB" -f $_.Name, ($_.Length / 1MB) }
 
       - name: Upload build artifact
@@ -120,6 +131,7 @@ jobs:
           path: |
             dist/installer/AURON-Setup.exe
             dist/version.json
+            dist/SHA256SUMS.txt
           retention-days: 14
           compression-level: 0
 
@@ -131,7 +143,7 @@ jobs:
         run: |
           $tag = "build-${{ github.run_number }}"
           $notes = "Automatic build of AURON $env:AURON_VERSION from commit ${{ github.sha }}.`n`nDownload **AURON-Setup.exe** and run it. No Python needed."
-          gh release create $tag dist\installer\AURON-Setup.exe dist\AURON-portable.zip dist\version.json `
+          gh release create $tag dist\installer\AURON-Setup.exe dist\AURON-portable.zip dist\version.json dist\SHA256SUMS.txt `
             --target ${{ github.sha }} --title "AURON $env:AURON_VERSION" --notes $notes --latest
 
       - name: Keep only the 5 newest builds

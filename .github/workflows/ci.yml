@@ -1,0 +1,98 @@
+name: CI checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Check Python syntax and UTF-8 BOMs
+        run: |
+          python - <<'PY'
+          import ast, pathlib, sys
+          errors = []
+          for p in sorted(pathlib.Path(".").rglob("*.py")):
+              if any(part in {".git", "__pycache__"} for part in p.parts):
+                  continue
+              raw = p.read_bytes()
+              if raw.startswith(b"\xef\xbb\xbf"):
+                  errors.append(f"{p}: contains UTF-8 BOM")
+                  continue
+              try:
+                  ast.parse(raw.decode("utf-8"), filename=str(p))
+              except (UnicodeDecodeError, SyntaxError) as exc:
+                  errors.append(f"{p}: {exc}")
+          for p in sorted(pathlib.Path(".").rglob("*.bak*")):
+              if ".git" not in p.parts:
+                  errors.append(f"{p}: stray backup file committed")
+          if errors:
+              print("\n".join(errors))
+              sys.exit(1)
+          print("Syntax, BOM, and backup checks passed.")
+          PY
+
+      - name: Install lightweight test dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install pytest ruff python-dotenv requests numpy fastapi uvicorn httpx cryptography python-multipart google-api-python-client
+
+      - name: Ruff fatal-error check
+        run: ruff check --select E9,F63,F7,F82 Application packaging
+
+      - name: Run platform-independent unit tests
+        working-directory: Application
+        env:
+          PYTHONPATH: .
+        run: |
+          python -m pytest -q -p no:cacheprovider \
+            core/tests/test_auron_rename.py \
+            core/tests/test_call_intents.py \
+            core/tests/test_camera_vision.py \
+            core/tests/test_companion.py \
+            core/tests/test_desktop_safe_actions.py \
+            core/tests/test_galaxy.py \
+            core/tests/test_gesture_utils.py \
+            core/tests/test_intake_and_protocol.py \
+            core/tests/test_kokoro_setup.py \
+            core/tests/test_language_gate.py \
+            core/tests/test_launcher_no_console.py \
+            core/tests/test_local_model_gate.py \
+            core/tests/test_mac_support.py \
+            core/tests/test_mouse_control.py \
+            core/tests/test_neural_memory.py \
+            core/tests/test_ollama_and_fast_intents.py \
+            core/tests/test_onboarding.py \
+            core/tests/test_organizer.py \
+            core/tests/test_phone_remote.py \
+            core/tests/test_ported_features.py \
+            core/tests/test_quick_notes.py \
+            core/tests/test_settings_store.py \
+            core/tests/test_smart_home_storage.py \
+            core/tests/test_social.py \
+            core/tests/test_studio.py \
+            core/tests/test_studio_objects.py \
+            core/tests/test_task_agent.py \
+            core/tests/test_task_queue.py \
+            core/tests/test_three_file_layout.py \
+            core/tests/test_update_history.py \
+            core/tests/test_updater.py \
+            core/tests/test_voice_defaults.py \
+            core/tests/test_voice_fresh_install.py \
+            core/tests/test_web_tasks.py

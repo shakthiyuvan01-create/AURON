@@ -35,119 +35,174 @@ def _get_desktop() -> Path:
             return Path(xdg)
     return Path.home() / "Desktop"
 
-def _build_sandbox() -> dict:
-    import time
-
-    safe_builtins = {
-        "print": print,
-        "len": len, "str": str, "int": int, "float": float,
-        "bool": bool, "list": list, "dict": dict, "tuple": tuple,
-        "range": range, "enumerate": enumerate, "sorted": sorted,
-        "isinstance": isinstance, "hasattr": hasattr, "getattr": getattr,
-        "max": max, "min": min, "sum": sum, "abs": abs,
-        "zip": zip, "map": map, "filter": filter,
-    }
-
-    sandbox = {
-        "__builtins__": safe_builtins,
-        "Path": Path,
-        "time": time,
-        "shutil": type("shutil", (), {
-            "copy2":      shutil.copy2,
-            "copytree":   shutil.copytree,
-            "disk_usage": shutil.disk_usage,
-        })(),
-        "os_path": os.path,  
-    }
-
-    if _PYAUTOGUI:
-        sandbox["pyautogui"] = pyautogui
-
-    if _OS == "Windows":
-        try:
-            import ctypes
-            import winreg
-            sandbox["ctypes"] = ctypes
-            sandbox["winreg"] = type("winreg", (), {
-                # Sadece okuma
-                "OpenKey":      winreg.OpenKey,
-                "QueryValueEx": winreg.QueryValueEx,
-                "HKEY_CURRENT_USER": winreg.HKEY_CURRENT_USER,
-            })()
-        except ImportError:
-            pass
-
-    return sandbox
+def _is_within_home(path: Path) -> bool:
+    """Return True if resolved path stays inside the current user's home directory."""
+    try:
+        return path.resolve().is_relative_to(Path.home().resolve())
+    except OSError:
+        return False
 
 
-def _execute_generated_code(code: str, player=None) -> str:
-    if not code or code.strip() == "UNSAFE":
+def _execute_action_plan(raw_plan: str, player=None) -> str:
+    """Execute a validated JSON list of allowlisted desktop actions (no exec/eval)."""
+    if not raw_plan or raw_plan.strip() == "UNSAFE":
         return "This action cannot be performed safely."
 
-    # Kod temizleme
-    if code.startswith("```"):
-        lines = code.split("\n")
-        code  = "\n".join(lines[1:-1]).strip()
-
-    sandbox      = _build_sandbox()
-    output_lines = []
-    sandbox["__builtins__"]["print"] = lambda *a: output_lines.append(" ".join(str(x) for x in a))
+    cleaned = raw_plan.strip()
+    if cleaned.startswith("ERROR:"):
+        return cleaned
+    if cleaned.startswith("```"):
+        lines = cleaned.splitlines()
+        cleaned = "\n".join(lines[1:-1]).strip()
 
     try:
-        exec(compile(code, "<jarvis_desktop>", "exec"), sandbox)
-        return "\n".join(output_lines) if output_lines else "Done."
-    except Exception as e:
-        print(f"[Desktop] Exec error: {e}\nCode:\n{code[:300]}")
-        return f"Execution error: {e}"
+        actions = json.loads(cleaned)
+    except json.JSONDecodeError:
+        return "Could not parse a safe action plan for this request."
+
+    if isinstance(actions, dict):
+        actions = [actions]
+    if not isinstance(actions, list) or not actions:
+        return "This action cannot be performed safely."
+    if len(actions) > 20:
+        return "Refused: action plan exceeds the maximum of 20 steps."
+
+    import time
+
+    results: list[str] = []
+    for step in actions:
+        if not isinstance(step, dict):
+            return "Refused: malformed action step."
+        op = str(step.get("op", "")).strip().lower()
+
+        if op == "list_desktop":
+            results.append(list_desktop())
+        elif op == "stats":
+            results.append(get_desktop_stats())
+        elif op == "disk_usage":
+            usage = shutil.disk_usage(Path.home())
+            free_gb = usage.free / (1024 ** 3)
+            total_gb = usage.total / (1024 ** 3)
+            results.append(f"Disk free: {free_gb:.1f} GB / {total_gb:.1f} GB")
+        elif op == "wait":
+            secs = max(0.0, min(float(step.get("seconds", 0.5)), 10.0))
+            time.sleep(secs)
+            results.append(f"Waited {secs:.1f}s")
+        elif op == "copy_file":
+            src = Path(str(step.get("src", ""))).expanduser().resolve()
+            dst = Path(str(step.get("dst", ""))).expanduser().resolve()
+            if not (_is_within_home(src) and _is_within_home(dst)):
+                return "Refused: copy paths must stay inside your home folder."
+            if not src.is_file():
+                return f"Source file not found: {src}"
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dst)
+            results.append(f"Copied {src.name} -> {dst}")
+        elif op == "copy_dir":
+            src = Path(str(step.get("src", ""))).expanduser().resolve()
+            dst = Path(str(step.get("dst", ""))).expanduser().resolve()
+            if not (_is_within_home(src) and _is_within_home(dst)):
+                return "Refused: copy paths must stay inside your home folder."
+            if not src.is_dir():
+                return f"Source folder not found: {src}"
+            shutil.copytree(src, dst, dirs_exist_ok=True)
+            results.append(f"Copied folder {src.name} -> {dst}")
+        elif op in {"mouse_move", "mouse_click", "double_click", "right_click", "press_key", "hotkey", "type_text", "scroll"}:
+            if not _PYAUTOGUI:
+                return "pyautogui is not installed for GUI actions."
+            if op == "mouse_move":
+                pyautogui.moveTo(int(step["x"]), int(step["y"]))
+                results.append(f"Moved mouse to ({int(step['x'])}, {int(step['y'])})")
+            elif op == "mouse_click":
+                if "x" in step and "y" in step:
+                    pyautogui.click(int(step["x"]), int(step["y"]))
+                else:
+                    pyautogui.click()
+                results.append("Clicked")
+            elif op == "double_click":
+                if "x" in step and "y" in step:
+                    pyautogui.doubleClick(int(step["x"]), int(step["y"]))
+                else:
+                    pyautogui.doubleClick()
+                results.append("Double-clicked")
+            elif op == "right_click":
+                if "x" in step and "y" in step:
+                    pyautogui.rightClick(int(step["x"]), int(step["y"]))
+                else:
+                    pyautogui.rightClick()
+                results.append("Right-clicked")
+            elif op == "press_key":
+                key = str(step.get("key", "")).strip()
+                if not key:
+                    return "Refused: press_key requires a key name."
+                pyautogui.press(key)
+                results.append(f"Pressed {key}")
+            elif op == "hotkey":
+                keys = step.get("keys")
+                if not isinstance(keys, list) or not keys or not all(isinstance(k, str) for k in keys):
+                    return "Refused: hotkey requires a list of key names."
+                pyautogui.hotkey(*keys)
+                results.append(f"Pressed {'+'.join(keys)}")
+            elif op == "type_text":
+                text = str(step.get("text", ""))
+                if len(text) > 2000:
+                    return "Refused: type_text payload too long."
+                pyautogui.write(text)
+                results.append(f"Typed {len(text)} characters")
+            elif op == "scroll":
+                amount = max(-50, min(int(step.get("amount", -3)), 50))
+                pyautogui.scroll(amount)
+                results.append(f"Scrolled {amount}")
+        else:
+            return f"Refused: unsupported desktop action '{op}'."
+
+        if player:
+            try:
+                player.write_log(f"[Desktop] {results[-1]}")
+            except Exception:
+                pass
+
+    return "\n".join(results) if results else "Done."
 
 
 def _ask_gemini_for_desktop_action(task: str) -> str:
-
+    """Ask Gemini for a structured JSON array of allowlisted desktop actions."""
     from google import genai as _genai
     _client = _genai.Client(api_key=_get_api_key())
 
     desktop = str(_get_desktop())
-
-    os_specific = ""
-    if _OS == "Windows":
-        os_specific = "- ctypes (Windows API calls, read-only)\n- winreg (registry READ only)"
-    elif _OS == "Darwin":
-        os_specific = "- subprocess is NOT available; use pyautogui or Path only"
-    else:
-        os_specific = "- subprocess is NOT available; use pyautogui or Path only"
-
-    prompt = f"""You are a desktop automation assistant.
+    prompt = f"""You are a desktop automation planner.
 Current OS: {_OS}
 Desktop path: {desktop}
 
-Generate safe Python code to accomplish the task below.
-Allowed modules ONLY:
-- pyautogui (mouse, keyboard — if needed)
-- pathlib.Path (file/folder inspection only, no deletion)
-- shutil.copy2, shutil.copytree, shutil.disk_usage (NO move, NO rmtree)
-- os_path (os.path equivalent, read-only)
-- time.sleep
-{os_specific}
+Return ONLY a JSON array of actions (no markdown, no explanation) using these ops ONLY:
+- {{"op": "list_desktop"}}
+- {{"op": "stats"}}
+- {{"op": "disk_usage"}}
+- {{"op": "wait", "seconds": 0.5}}
+- {{"op": "copy_file", "src": "<path>", "dst": "<path>"}}  (inside user home only)
+- {{"op": "copy_dir", "src": "<path>", "dst": "<path>"}}   (inside user home only)
+- {{"op": "mouse_move", "x": 100, "y": 200}}
+- {{"op": "mouse_click"}} or {{"op": "mouse_click", "x": 100, "y": 200}}
+- {{"op": "double_click"}} or {{"op": "right_click"}}
+- {{"op": "press_key", "key": "enter"}}
+- {{"op": "hotkey", "keys": ["ctrl", "c"]}}
+- {{"op": "type_text", "text": "hello"}}
+- {{"op": "scroll", "amount": -3}}
 
 Hard rules:
-- NO file deletion (no unlink, no rmtree, no remove)
-- NO subprocess calls
-- NO exec() or eval() inside the code
-- NO import statements (modules are pre-injected)
-- NO file write operations except explicitly requested
-- If task cannot be done safely with these tools, output exactly: UNSAFE
-
-Output ONLY the Python code. No explanation, no markdown, no backticks.
+- NO file deletion, NO moving files, NO shell commands, NO code.
+- If the task cannot be completed safely with the ops above, output exactly: UNSAFE
 
 Task: {task}"""
 
     try:
         response = _client.models.generate_content(model="gemini-flash-latest", contents=prompt)
-        code = response.text.strip()
-        if code.startswith("```"):
-            lines = code.split("\n")
-            code  = "\n".join(lines[1:-1]).strip()
-        return code
+        plan = (response.text or "").strip()
+        if plan.startswith("```"):
+            lines = plan.splitlines()
+            plan = "\n".join(lines[1:-1]).strip()
+        return plan
     except Exception as e:
         return f"ERROR: {e}"
 
@@ -565,13 +620,13 @@ def desktop_control(
             if player:
                 player.write_log("[Desktop] Generating action...")
 
-            code = _ask_gemini_for_desktop_action(actual_task)
-            return _execute_generated_code(code, player=player)
+            plan = _ask_gemini_for_desktop_action(actual_task)
+            return _execute_action_plan(plan, player=player)
 
         else:
             if action:
-                code = _ask_gemini_for_desktop_action(action)
-                return _execute_generated_code(code, player=player)
+                plan = _ask_gemini_for_desktop_action(action)
+                return _execute_action_plan(plan, player=player)
             return "No action or task specified."
 
     except Exception as e:
