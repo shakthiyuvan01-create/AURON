@@ -3245,6 +3245,7 @@ class HandControlOverlay(QWidget):
         lay.addWidget(self._view, stretch=1)
 
         self._user = user
+        from core.hand_control_bridge import HandControlBridge
         self._bridge = HandControlBridge()
         self._load_stage()
 

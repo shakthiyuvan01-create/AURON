@@ -84,10 +84,12 @@ jobs:
             core/tests/test_ported_features.py \
             core/tests/test_quick_notes.py \
             core/tests/test_settings_store.py \
+            core/tests/test_smart_home_storage.py \
             core/tests/test_social.py \
             core/tests/test_studio.py \
             core/tests/test_studio_objects.py \
             core/tests/test_task_agent.py \
+            core/tests/test_task_queue.py \
             core/tests/test_three_file_layout.py \
             core/tests/test_update_history.py \
             core/tests/test_updater.py \
