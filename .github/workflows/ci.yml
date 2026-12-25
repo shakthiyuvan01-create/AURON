@@ -51,7 +51,7 @@ jobs:
       - name: Install lightweight test dependencies
         run: |
           python -m pip install --upgrade pip
-          python -m pip install pytest ruff python-dotenv requests numpy fastapi httpx cryptography python-multipart
+          python -m pip install pytest ruff python-dotenv requests numpy fastapi uvicorn httpx cryptography python-multipart google-api-python-client
 
       - name: Ruff fatal-error check
         run: ruff check --select E9,F63,F7,F82 Application packaging

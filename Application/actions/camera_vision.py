@@ -69,7 +69,7 @@ def match(text: str) -> dict | None:
         return {"action": "watch", "detail": False}
     if any(r.search(t) for r in _LOOK_RE):
         return {"action": "look", "detail": detail}
-    if _FOLLOW_UP_RE.match(t) and (time.monotonic() - _last_look) < FOLLOW_UP_WINDOW:
+    if _last_look > 0 and _FOLLOW_UP_RE.match(t) and (time.monotonic() - _last_look) < FOLLOW_UP_WINDOW:
         return {"action": "look", "detail": detail}
     return None
 
